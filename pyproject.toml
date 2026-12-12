@@ -1,0 +1,138 @@
+[project]
+name = "persome-core"
+version = "0.3.2"
+description = "Local-first macOS Runtime for screen-context memory, personal modeling, and MCP."
+readme = "README.md"
+requires-python = ">=3.12,<3.14"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE", "THIRD_PARTY_NOTICES"]
+authors = [{ name = "Persome contributors" }]
+keywords = ["mcp", "memory", "personal-model", "accessibility", "macos", "agent"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "License :: OSI Approved :: Apache Software License",
+    "Operating System :: MacOS",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Utilities",
+]
+dependencies = [
+    "typer>=0.12",
+    "rich>=13.7",
+    "python-frontmatter>=1.1",
+    "mss>=9.0",
+    "Pillow>=10.0",
+    "mcp>=1.23.0",
+    "fastapi>=0.115",
+    # Imported directly by the local API/streaming surface. Declare these instead
+    # of relying on FastAPI or MCP to keep pulling them transitively.
+    "pydantic>=2.7",
+    "starlette>=0.40",
+    # Directly required: the daemon serves the FastAPI/MCP ASGI app via uvicorn.
+    # Currently pulled in transitively by `mcp`, but we depend on it ourselves —
+    # declare it so a future `mcp` slim-down can't silently break the server.
+    "uvicorn>=0.30",
+    "httpx[socks]>=0.27",
+    "certifi>=2024.2",
+    # cryptography 49 dropped macOS x86_64/universal wheels. Keep Intel on the
+    # newest line that still ships a binary so locked `--no-build` installs stay
+    # reproducible; other platforms continue receiving the current release.
+    "cryptography>=42.0,<49; platform_system == 'Darwin' and platform_machine == 'x86_64'",
+    "cryptography>=50.0.0; platform_system != 'Darwin' or platform_machine != 'x86_64'",
+    "anthropic>=0.50",
+    "openai>=1.75,<3",
+    "tomlkit>=0.13,<1",
+    # On-device OCR for AX-poor apps (WeChat/Feishu). PP-OCRv6 via paddleocr on the
+    # paddlepaddle CPU runtime; weights are vendored in ocr_models/ and loaded from a
+    # local dir (no network). Paddle's macOS wheel is arm64-only; Intel installs
+    # use the system Apple Vision OCR helper instead.
+    "paddleocr==3.7.0; platform_system == 'Darwin' and platform_machine == 'arm64'",
+    "paddlepaddle==3.3.1; platform_system == 'Darwin' and platform_machine == 'arm64'",
+    # Vector retrieval and the OCR in-process decode path import numpy directly;
+    # do not rely on the transitive copy pulled in by Paddle on arm64.
+    "numpy>=1.26",
+]
+
+[project.scripts]
+persome = "persome.cli:app"
+personal-model = "persome.cli:app"
+
+[project.urls]
+Homepage = "https://github.com/Intuition-Lab/personal-model"
+Repository = "https://github.com/Intuition-Lab/personal-model"
+Issues = "https://github.com/Intuition-Lab/personal-model/issues"
+Documentation = "https://github.com/Intuition-Lab/personal-model/tree/main/docs"
+
+[tool.persome.release]
+# Keep the root project name as `persome-core` so the v0.3.0 updater can still
+# validate and install future source checkouts. Public PyPI artifacts are built
+# from the same tagged tree with this distribution name.
+pypi-distribution = "personal-model"
+
+[build-system]
+requires = ["hatchling==1.31.0"]
+build-backend = "hatchling.build"
+
+[tool.uv]
+# Lock the complete PEP 517 backend closure for `uv sync`/`uv run`. Release
+# builds additionally verify the wheel hashes in build-constraints.txt.
+build-constraint-dependencies = [
+    "hatchling==1.31.0",
+    "packaging==26.2",
+    "pathspec==1.1.1",
+    "pluggy==1.6.0",
+    "trove-classifiers==2026.6.1.19",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/persome"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"resources/mac-ax-helper.swift" = "persome/_bundled/mac-ax-helper.swift"
+"resources/build-mac-ax-helper.sh" = "persome/_bundled/build-mac-ax-helper.sh"
+"resources/mac-ax-watcher.swift" = "persome/_bundled/mac-ax-watcher.swift"
+"resources/build-mac-ax-watcher.sh" = "persome/_bundled/build-mac-ax-watcher.sh"
+"resources/mac-vision-ocr.swift" = "persome/_bundled/mac-vision-ocr.swift"
+"resources/mac-url-handlers.swift" = "persome/_bundled/mac-url-handlers.swift"
+"resources/model_assets" = "persome/_bundled/model_assets"
+"ocr_models" = "persome/_bundled/ocr_models"
+
+[dependency-groups]
+dev = [
+    "pip-audit==2.10.1",
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+    "pytest-cov>=7.1.0",
+    "httpx2>=2.0",
+    "ruff>=0.6",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+exclude = [".claude/worktrees"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM"]
+ignore = ["E501"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Project root on sys.path so the `tests` package is importable from test
+# modules and subprocesses.
+pythonpath = ["."]
+asyncio_mode = "auto"
+markers = [
+    "macos: tests that require macOS-specific capture / Swift helpers",
+    "integration: tests that touch real LLM providers",
+]
+
+[tool.coverage.run]
+source = ["src/persome"]
+omit = ["src/persome/_bundled/*"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false

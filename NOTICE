@@ -1,0 +1,21 @@
+Lavania Runtime (lavania-core)
+Copyright 2026 Lavania
+
+This product is derived from Intuition-Lab/personal-model
+(https://github.com/Intuition-Lab/personal-model),
+Persome Runtime (persome-core), Copyright 2026 Persome,
+licensed under the Apache License, Version 2.0
+(baseline version/tag v0.3.2, upstream commit SHA
+b7a28ffadaed3d83d9522efc8c171d6d642fd91b).
+
+Persome Runtime (persome-core)
+Copyright 2026 Persome
+
+This product is derived from OpenChronicle
+(https://github.com/Einsia/OpenChronicle), Copyright (c) 2026 Einsia,
+licensed under the MIT License. See THIRD_PARTY_NOTICES for the full
+license text. It has since been substantially extended in this repository.
+
+On-device OCR uses PP-OCRv6 model weights from the PaddleOCR project
+(https://github.com/PaddlePaddle/PaddleOCR), licensed under the
+Apache License, Version 2.0.

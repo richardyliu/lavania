@@ -1,0 +1,993 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Persome API",
+    "description": "Local-first screen-context memory and personal-model REST API.",
+    "version": "0.3.2"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Health",
+        "description": "Return liveness plus OCR readiness and coarse index/capture health.\n\nThis is the one unauthenticated route, so it only exposes non-personal\ncomponent states (``ok`` / ``degraded`` / ``unknown``), never counts,\npaths, or capture content — those live on the bearer-protected /status.",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/auth/browser-bootstrap": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Create Browser Bootstrap",
+        "description": "Issue a short-lived URL that opens the authenticated local model viewer.\n\nThis POST itself requires the normal bearer token.  The returned URL holds\nonly a one-minute, single-use nonce — never the long-lived daemon token.",
+        "operationId": "create_browser_bootstrap_auth_browser_bootstrap_post",
+        "parameters": [
+          {
+            "name": "view",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(model|onboarding)$",
+              "default": "model",
+              "title": "View"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/permissions": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Permissions",
+        "description": "Return the daemon's current macOS permission state.\n\nAccessibility is self-probed by the configured bundled AX helper(s);\nScreen Recording is preflighted by the Runtime executable. A GUI onboarding\nflow should poll this aggregate instead of creating another TCC identity.\nFields are ``granted``, ``denied``, or mode-aware ``not_applicable``.",
+        "operationId": "permissions_permissions_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/status": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Status",
+        "description": "Return runtime status; provider probes run only when explicitly requested.",
+        "operationId": "status_status_get",
+        "parameters": [
+          {
+            "name": "check_models",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Check Models"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/captures/ingest": {
+      "post": {
+        "tags": [
+          "capture"
+        ],
+        "summary": "Ingest Capture",
+        "description": "Ingest one frame from a trusted local producer.\n\nThis replay/embedding path shares enrichment, deduplication, and persistence\nwith the daemon's native macOS AX watcher.",
+        "operationId": "ingest_capture_captures_ingest_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaptureIngestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health-events/import": {
+      "post": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Import Health Events",
+        "description": "Import a normalized, idempotent batch from a trusted local connector.",
+        "operationId": "import_health_events_health_events_import_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HealthEventsImportBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/mobile/events/ingest": {
+      "post": {
+        "tags": [
+          "capture"
+        ],
+        "summary": "Ingest Mobile Event",
+        "description": "Ingest one high-signal observation from a paired mobile companion.\n\nPairing and transport terminate in an owner-controlled desktop bridge. This\nRuntime endpoint remains bearer-authenticated and loopback-only; the bridge\nforwards the validated event into the canonical capture pipeline.",
+        "operationId": "ingest_mobile_event_mobile_events_ingest_post",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Must equal the immutable event_id",
+              "title": "Idempotency-Key"
+            },
+            "description": "Must equal the immutable event_id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MobileEventIngestBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/model": {
+      "get": {
+        "tags": [
+          "model"
+        ],
+        "summary": "Model View",
+        "description": "Render the local Point/Line/Face/Volume/Root model explorer.",
+        "operationId": "model_view_model_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/model/graph": {
+      "get": {
+        "tags": [
+          "model"
+        ],
+        "summary": "Model Graph",
+        "description": "Return the canonical owner-local Point/Line/Face/Volume/Root snapshot.",
+        "operationId": "model_graph_model_graph_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Model Graph Model Graph Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/model/share-card": {
+      "get": {
+        "tags": [
+          "model"
+        ],
+        "summary": "Model Share Card",
+        "description": "Return a scrubbed projection version-matched to the owner graph cache.",
+        "operationId": "model_share_card_model_share_card_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Model Share Card Model Share Card Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/model/evidence": {
+      "get": {
+        "tags": [
+          "model"
+        ],
+        "summary": "Model Evidence",
+        "description": "Resolve one model receipt or object id into its evidence and nearby context.\n\nExplicit stored lineage is returned in ``sources``. Time-adjacent captures\nare returned separately in ``context`` and are never presented as direct\nprovenance. ``label`` is the human-readable display title; Point version\nlinks are returned separately in ``history``. Unknown or expired references\nfail open with ``status=missing`` so a historical receipt remains inspectable\neven after raw retention ends. When ``as_of`` is present, future successor\nlinks and nearby captures after that cutoff are omitted.",
+        "operationId": "model_evidence_model_evidence_get",
+        "parameters": [
+          {
+            "name": "ref",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024,
+              "title": "Ref"
+            }
+          },
+          {
+            "name": "as_of",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Historical cutoff for version history and nearby context.",
+              "title": "As Of"
+            },
+            "description": "Historical cutoff for version history and nearby context."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Model Evidence Model Evidence Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/model/node": {
+      "get": {
+        "tags": [
+          "model"
+        ],
+        "summary": "Model Node",
+        "description": "Return the symbolic receipts behind one graph node.\n\nThis is the click-through from the visual graph to the symbolic layer. Lazy per-node fetch\nso the graph payload stays lean. Zero-LLM, read-only, fail-open:\n\n- ``event:<source-kind>:<source-id>`` → the canonical Activity source;\n- any other identity → the latest ACTIVE evo_nodes of its typed entity file\n  entity file (newest first, bounded, truncated) — the consolidation\n  trail the point was distilled from.",
+        "operationId": "model_node_model_node_get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Model Node Model Node Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ApiResponse": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "description": "Whether the request succeeded",
+            "default": true
+          },
+          "data": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "items": {},
+                "type": "array"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data",
+            "description": "Response payload"
+          }
+        },
+        "type": "object",
+        "title": "ApiResponse",
+        "description": "Common response envelope for the local runtime API."
+      },
+      "CaptureIngestBody": {
+        "properties": {
+          "timestamp": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timestamp",
+            "description": "ISO 8601 capture time; generated by the server when omitted"
+          },
+          "trigger": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trigger",
+            "description": "Trigger metadata: {event_type, bundle_id, window_title, details?}"
+          },
+          "window_meta": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Window Meta",
+            "description": "{app_name, title, bundle_id}"
+          },
+          "ax_tree": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ax Tree",
+            "description": "Raw AX tree: {apps -> windows -> elements}; omission means AX is unavailable"
+          },
+          "ax_metadata": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ax Metadata",
+            "description": "AX capture metadata"
+          },
+          "screenshot": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Screenshot",
+            "description": "{image_base64, mime_type, width, height}; plaintext in transit and encrypted at rest according to server configuration"
+          },
+          "ocr_jpeg_b64": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 8388608
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ocr Jpeg B64",
+            "description": "Base64 focused-window JPEG for local OCR when AX text is insufficient"
+          },
+          "ocr_tier": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ocr Tier",
+            "description": "Per-capture OCR tier override; uses configuration when omitted"
+          }
+        },
+        "type": "object",
+        "title": "CaptureIngestBody",
+        "description": "One capture frame pushed by a trusted Swift producer.\n\nThe Swift process owns Accessibility and Screen Recording permissions and\nsupplies the AX tree plus an optional focused-window screenshot. The daemon\nperforms enrichment and persistence. Fields align with the native\n``_build_capture`` output and degrade safely when optional data is absent."
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HealthEvent": {
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Event Id"
+          },
+          "source": {
+            "$ref": "#/components/schemas/HealthEventSource"
+          },
+          "metric": {
+            "type": "string",
+            "maxLength": 96,
+            "minLength": 1,
+            "pattern": "^[a-z][a-z0-9_.-]*$",
+            "title": "Metric"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Value"
+          },
+          "unit": {
+            "type": "string",
+            "maxLength": 32,
+            "title": "Unit",
+            "default": ""
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "timezone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timezone"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metadata"
+          }
+        },
+        "type": "object",
+        "required": [
+          "event_id",
+          "source",
+          "metric",
+          "value",
+          "started_at"
+        ],
+        "title": "HealthEvent",
+        "description": "One normalized observation produced by HealthKit or another connector."
+      },
+      "HealthEventDeletion": {
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Event Id"
+          },
+          "provider": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9][a-z0-9_-]*$",
+            "title": "Provider"
+          }
+        },
+        "type": "object",
+        "required": [
+          "event_id",
+          "provider"
+        ],
+        "title": "HealthEventDeletion",
+        "description": "Provider-scoped deletion receipt emitted by an anchored source query."
+      },
+      "HealthEventSource": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9][a-z0-9_-]*$",
+            "title": "Provider"
+          },
+          "device": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device"
+          },
+          "device_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider"
+        ],
+        "title": "HealthEventSource",
+        "description": "Device/provider identity attached to a health event."
+      },
+      "HealthEventsImportBody": {
+        "properties": {
+          "schema_version": {
+            "type": "integer",
+            "const": 1,
+            "title": "Schema Version",
+            "default": 1
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/HealthEvent"
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "title": "Events"
+          },
+          "deleted_events": {
+            "items": {
+              "$ref": "#/components/schemas/HealthEventDeletion"
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "title": "Deleted Events"
+          }
+        },
+        "type": "object",
+        "title": "HealthEventsImportBody",
+        "description": "Bounded atomic batch of normalized health changes."
+      },
+      "MobileDevice": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Id"
+          },
+          "platform": {
+            "type": "string",
+            "pattern": "^(ios|android)$",
+            "title": "Platform"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "platform"
+        ],
+        "title": "MobileDevice",
+        "description": "Stable, non-secret identity attached to a mobile observation."
+      },
+      "MobileEventIngestBody": {
+        "properties": {
+          "schema_version": {
+            "type": "integer",
+            "maximum": 1.0,
+            "minimum": 1.0,
+            "title": "Schema Version",
+            "default": 1
+          },
+          "event_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Event Id"
+          },
+          "captured_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Captured At",
+            "description": "Owner-reported, timezone-aware capture time; server receipt time is separate"
+          },
+          "device": {
+            "$ref": "#/components/schemas/MobileDevice"
+          },
+          "kind": {
+            "type": "string",
+            "pattern": "^(share|text|url|voice|photo|file|location|usage)$",
+            "title": "Kind",
+            "description": "How the mobile observation was produced"
+          },
+          "source_app": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source App"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 512
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 8192
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 4096
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "sensitivity": {
+            "type": "string",
+            "pattern": "^(private|sensitive)$",
+            "title": "Sensitivity",
+            "default": "private"
+          }
+        },
+        "type": "object",
+        "required": [
+          "event_id",
+          "device",
+          "kind"
+        ],
+        "title": "MobileEventIngestBody",
+        "description": "One owner-initiated observation from a paired Persome companion."
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    },
+    "securitySchemes": {
+      "LocalBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Owner-local token from <PERSOME_ROOT>/env"
+      }
+    }
+  },
+  "security": [
+    {
+      "LocalBearer": []
+    }
+  ]
+}
