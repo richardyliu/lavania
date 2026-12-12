@@ -117,4 +117,8 @@ def test_intel_crypto_audit_exceptions_match_narrow_usage() -> None:
             "src/lavania/capture/screenshot_crypto.py",
             "from cryptography.hazmat.primitives.ciphers.aead import AESGCM",
         ),
+        (
+            "src/lavania/privacy/vault.py",
+            "from cryptography.fernet import Fernet, InvalidToken",
+        ),
     ]
