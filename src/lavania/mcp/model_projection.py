@@ -1,4 +1,4 @@
-"""Bounded MCP projections of the canonical Personal Model snapshot.
+"""Bounded MCP projections of the canonical Lavania personal model snapshot.
 
 The canonical model snapshot is intentionally complete: it retains historical
 Points, evolution Lines, and every evidence receipt.  That object can grow far

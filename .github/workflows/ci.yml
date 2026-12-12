@@ -88,6 +88,11 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/lavania-health-derived" \
             CODE_SIGNING_ALLOWED=NO build
 
+      - name: Contract drift tests (OpenAPI & SQLite schema)
+        env:
+          LAVANIA_LLM_MOCK: "1"
+        run: uv run --no-sync pytest tests/test_openapi_drift.py tests/test_db_schema_drift.py -q
+
       - name: Tests (offline, mocked LLM)
         # The default offline gate: no network, no API key. Markers deselected:
         #   macos       — needs real AX permission / Swift capture helpers
@@ -110,6 +115,9 @@ jobs:
 
       - name: English-language source gate
         run: uv run --no-sync python scripts/language_scan.py
+
+      - name: Commercial license compliance gate
+        run: uv run --no-sync python scripts/license_check.py
 
       - name: Documentation links and assets
         run: uv run --no-sync python scripts/check_doc_links.py

@@ -308,10 +308,10 @@ def _search(  # type: ignore[no-untyped-def]
         }
         faces = _related_faces_for(h.content, h.path, face_index)
         if faces:
-            # E1.5 — the hit's EXPLANATION: promoted regularities covering this
-
-            # path, opt-in via include_bodies). Present only when a face
-            # actually covers the hit; the resident layer as a whole stays
+            # E1.5 — the hit's explanation: promoted regularities covering this
+            # hit (level-1 Faces by default; level-2 Volumes opt-in via
+            # include_bodies). Present only when a regularity actually covers
+            # the hit; the resident layer as a whole stays in behavior_patterns.
 
             row["related_faces"] = faces
         results.append(row)
@@ -329,7 +329,7 @@ def _face_membership_index(  # type: ignore[no-untyped-def]
     Level-1 Faces store fact-body member-key hashes, so a fact hit's
     covering regularity is a deterministic lookup (the read-side twin of the
     membership link Phase 3's utility credit walks on the write side). Level-2
-    Level-2 Volumes store parent schema file names because no direct Face-to-Volume
+    Volumes store parent schema file names because no direct Face-to-Volume
     pointer exists yet. Volume coverage is therefore path-based. A store predating
     ``schema_faces`` or containing malformed members fails open to an empty
     index rather than raising."""
@@ -955,7 +955,7 @@ top-down — who they are (resident), what happened (recall), what was on screen
 - `get_pending_model_work()` — inspect the backlog without spending model tokens.
 - `process_pending_model_work(max_sessions?)` — explicitly process up to 1–10
   pending sessions by asking this MCP client to perform Sampling. Call only when
-  the user asks to build/update their Personal Model or approves using the
+  the user asks to build or update their Lavania personal model or approves using the
   current agent's allowance. It requires MCP Sampling with tools and never gives
   Lavania access to the client's login token.
 
@@ -1329,7 +1329,7 @@ def build_server(
         ids: _ModelSnapshotIds = None,
         include_evidence_refs: bool = False,
     ) -> str:
-        """Return a bounded projection of the versioned Personal Model.
+        """Return a bounded projection of the versioned Lavania personal model.
 
         The default ``section=overview`` returns model/build stats plus compact Root, Face, and
         Volume objects. Use ``points``, ``lines``, ``faces``, ``volumes``, ``root``, or
@@ -1749,10 +1749,10 @@ def build_server(
                                         visible_text and focused_element.value
                                         — the actual content on screen.
           recent_timeline_blocks      : the last ~8 1-minute timeline blocks
-                                        eligible normalized/imported activity
-                                        slices, with normalization_status, so
-                                        you can see how the current moment
-                                        was reached.
+                                        (model-eligible normalized or imported
+                                        activity slices) with
+                                        normalization_status, so you can see how
+                                        the current moment was reached.
 
         For drill-down on any specific capture or moment, call
         `read_recent_capture(at=..., app_name=...)` next.
@@ -1822,7 +1822,7 @@ def build_server(
         ctx: Context,
         max_sessions: int = 1,
     ) -> str:
-        """Process pending Personal Model sessions using this MCP client's model.
+        """Process pending Lavania personal model sessions using this MCP client's model.
 
         This is the user-funded modeling path: Lavania requests MCP Sampling from
         the originating client, so Codex, Claude, or another compatible agent uses
@@ -1883,9 +1883,9 @@ def build_server(
 
     @server.tool()
     def remember(content: str, tags: str = "", run_id: str = "") -> str:
-        """Write a durable finding back into Lavania memory so later agents
-        can reuse it. Call this when you learn
-        something durable about the user, their project, a tool, or a decision while running.
+        """Write a durable finding back into Lavania memory so later agents can
+        reuse it. Call this when you learn something durable about the user,
+        their project, a tool, or a decision while running.
 
         Your entry is force-tagged `source:agent-run` (so it stays distinguishable from the
         user's own notes). Pass `run_id` = the value of your `$LAVANIA_TASK_ID` env var so the

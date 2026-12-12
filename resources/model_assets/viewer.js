@@ -2060,7 +2060,7 @@ function editRefusalMessage(detail, status) {
   const known = EDIT_REFUSALS[detail];
   if (known) return known;
   if (typeof detail === "string" && detail.startsWith("edit_failed")) {
-    return "The Runtime could not apply this correction. Check `lavania status`.";
+    return "The Lavania runtime could not apply this correction. Run `lavania status` to check daemon health.";
   }
   return `Could not save: ${detail || `HTTP ${status}`}`;
 }
@@ -2411,8 +2411,8 @@ function updateCutoff() {
 function showModelLoadError(error) {
   const message = document.createElement("p");
   message.textContent = error?.name === "AbortError"
-    ? "The model is taking too long to load. The Runtime may still be building it."
-    : `Unable to load the personal model. ${error?.message || error}`;
+    ? "The model is taking too long to load. The Lavania runtime may still be building it."
+    : `Unable to load your Lavania personal model. ${error?.message || error}`;
   const retry = document.createElement("button");
   retry.type = "button";
   retry.textContent = "Retry";

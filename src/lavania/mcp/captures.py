@@ -453,7 +453,7 @@ def current_context(
 ) -> dict[str, Any]:
     """One-shot snapshot of "what's happening on screen right now".
 
-    Mirrors the payload Einsia-Partner auto-injects every chat turn:
+    Builds the structured current-screen payload used by Lavania MCP clients:
 
       * ``recent_captures_headline`` — last N captures as ``[HH:MM] App — Title [Role]``
       * ``recent_captures_fulltext`` — top M captures deduped by (app, window),

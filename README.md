@@ -1,387 +1,211 @@
-# Personal Model: local-first AI memory for coding agents
-
-<p align="center">
-  <a href="https://github.com/richardyliu/lavania/releases/tag/v0.3.2">
-    <img src="docs/assets/readme/demo-preview.gif" alt="Looping 10-second preview of the Personal Model viewer orbiting an evidence-linked model" width="100%">
-  </a>
-</p>
-<p align="center">
-  <sub>Auto-playing preview · <a href="https://github.com/richardyliu/lavania/releases/tag/v0.3.2">Full-quality demo and v0.3.2 release notes</a></sub>
-</p>
+# Lavania (`lavania-core`)
 
 <!-- mcp-name: io.lavania/lavania -->
 
-![Build your HUMAN.md — local-first AI memory for Claude Code, Codex, and MCP](docs/assets/readme/human-md-hero.png)
+**Commercial-grade, local-first Personal Database and Context Runtime for AI agents.**
 
-Build your `HUMAN.md` — one evidence-linked Personal Model for Claude Code, Codex, Cursor Agent, and other trusted MCP clients.
+Lavania turns focused desktop activity and imported knowledge into an evidence-linked **Personal Model** (`HUMAN.md` + EvoMem + 3D Constellation Viewer), protected by a **3-layer zero-leak Fail-Closed Privacy Firewall** and accelerated by a **hardware-adaptive Liquid AI (`LFM2` / `LFM2.5`) edge sidecar**.
 
-Personal Model is an open-source, local-first long-term memory Runtime. It learns how you think and work from focused activity captured on your Mac after you grant macOS permission, then gives your AI tools inspectable context to continue work and make grounded decisions.
+[![CI](https://github.com/richardyliu/lavania/actions/workflows/ci.yml/badge.svg)](https://github.com/richardyliu/lavania/actions/workflows/ci.yml) [![License: Apache-2.0](https://img.shields.io/badge/code-Apache--2.0-blue)](LICENSE) [![Apple Silicon macOS 14+](https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-black)](#quick-start) [![MCP](https://img.shields.io/badge/interface-MCP-0b7285)](MCP.md)
 
-**Runs locally on your Mac. Private by default. Yours to inspect, correct, export, and delete.**
+**Runs locally on your machine. Private by design. Yours to inspect, correct, export, and delete.**
 
-[![CI](https://github.com/richardyliu/lavania/actions/workflows/ci.yml/badge.svg)](https://github.com/richardyliu/lavania/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/richardyliu/lavania)](https://github.com/richardyliu/lavania/releases) [![GitHub stars](https://img.shields.io/github/stars/richardyliu/lavania?style=flat&logo=github&label=Stars)](https://github.com/richardyliu/lavania) [![License: Apache-2.0](https://img.shields.io/badge/code-Apache--2.0-blue)](LICENSE) [![macOS 13+](https://img.shields.io/badge/macOS-13%2B-black)](#1-install-with-your-data) [![MCP](https://img.shields.io/badge/interface-MCP-0b7285)](MCP.md) [![Official MCP Registry](https://img.shields.io/badge/Official_MCP_Registry-Personal_Model-6f42c1)](https://registry.modelcontextprotocol.io/?q=personal-model)
+<p align="center">
+  <img src="docs/assets/readme/demo-preview.gif" alt="Preview of the Lavania 3D Constellation Viewer orbiting an evidence-linked personal model" width="100%">
+</p>
 
-[Install Personal Model](#1-install-with-your-data) · [Connect your AI tool](#works-with-claude-code-codex-cursor-agent-and-mcp-clients) · [Star Personal Model on GitHub](https://github.com/richardyliu/lavania)
-
-![Illustration of a mature Personal Model with evidence-linked Points, Lines, Faces, Volumes, and a Root](docs/assets/readme/personal-model.png)
-
-_Concept illustration of a mature Personal Model._
+[Quick Start](#quick-start) · [Architecture](ARCHITECTURE.md) · [Hardware Tiers](#hardware--memory-tier-discriminator) · [Privacy Firewall](#3-layer-zero-leak-privacy-firewall) · [MCP Integration](#works-with-claude-code-codex-cursor-agent-and-mcp-clients) · [Licensing](#licensing--commercial-compliance)
 
 ---
 
-## Why Personal Model
+## Why Lavania
 
-Personal Model turns focused activity from the apps you use into a portable context layer, keeps it on your Mac, and makes it available to the trusted AI clients you choose.
+Derived from [`Intuition-Lab/personal-model`](https://github.com/Intuition-Lab/personal-model) (Apache-2.0) and engineered for commercial reliability, Lavania gives coding and knowledge agents a durable, auditable model of how you work without sending raw screen text to third-party servers.
 
-- **One memory across agents.** Connect the same Personal Model to Claude Code,
-  Codex, Cursor Agent, and other MCP-compatible clients.
-- **Evidence, not hidden summaries.** Important claims retain source receipts;
-  new evidence can strengthen, revise, or overturn an earlier inference.
-- **User-owned by design.** Inspect, correct, export, or delete your model and
-  data without depending on a hosted memory service.
-- **More than chat history.** Personal Model learns from focused activity after you
-  explicitly grant macOS permissions.
+- **One evidence-linked memory across agents**: Connect the same Personal Model to Claude Code, Codex, Cursor Agent, Claude Desktop, opencode, and any standard MCP client.
+- **Zero-leak Fail-Closed Privacy Firewall**: Every outbound payload passes `L0` deterministic secret scrubbing, `L1` local Liquid LFM exact-span PII extraction, and `L2` Keychain-encrypted reversible pseudonymization. If the local firewall is unavailable, outbound cloud calls fail closed.
+- **Hardware-adaptive Liquid AI Edge Sidecar**: Process-isolated local inference on `127.0.0.1:8743` adapts automatically across `S / M / L / XL` memory tiers — including 100% offline **Sovereign Tier XL** on 36 GB+ Apple Silicon workstations — behind a pluggable `EdgeModelProvider` protocol.
+- **Cross-platform ready**: Ships v1 production adapters for **Apple Silicon macOS 14+ (`arm64`)** while isolating all OS interactions behind typed `src/lavania/platform/` `Protocol` contracts and Windows/Linux stubs.
+- **Inspectable & owner-editable**: Every claim carries source receipts (`read_receipt`, `resolve_evidence`), renders deterministically to `~/.lavania/HUMAN.md`, and opens in a 100% English offline 3D Constellation Viewer (`/model`).
 
-### Your Personal Model is your `HUMAN.md`
+---
 
-Personal Model connects activity into progressively deeper context:
+## Your Personal Model (`HUMAN.md` & EvoMem)
+
+Lavania distills raw captures and imported Markdown notes through a deterministic pipeline (`Capture -> 1-Minute Timeline -> Sessions -> 5-Minute Reducer -> EvoMem`) into five structural layers:
 
 | Layer | Meaning |
 | --- | --- |
-| **Point** | A sourced observation or event |
-| **Line** | A relationship or change over time |
-| **Face** | A pattern supported by related evidence |
-| **Volume** | A higher-order structure across projects or areas of life |
-| **Root** | The current integrated model of you |
+| **Point** | A sourced observation or factual event with verbatim receipt provenance |
+| **Line** | A temporal evolution (`supersedes`) or typed relation between entities |
+| **Face** | A repeated behavioral pattern verified across at least 3 distinct calendar days |
+| **Volume** | A higher-order structure synthesizing related Faces across domains |
+| **Root** | The current integrated model of what matters now and how you work |
 
-The result is a living model of what matters now, how you tend to decide, and
-where your attention is moving.
+![Concept illustration of a Lavania personal model with evidence-linked Points, Lines, Faces, Volumes, and a Root](docs/assets/readme/personal-model.png)
 
-## Works with Claude Code, Codex, Cursor Agent, and MCP clients
+_Concept illustration of a mature Lavania personal model._
 
-| Client | Connection | Setup |
-| --- | --- | --- |
-| [Claude Code](docs/mcp-clients.md#claude-code) | Native Personal Model installer | `lavania install claude-code` |
-| [Codex CLI and IDE extension](docs/mcp-clients.md#codex-cli-and-ide-extension) | Native Personal Model installer | `lavania install codex` |
-| [Cursor Agent CLI](docs/mcp-clients.md#cursor-agent-cli) | Native Personal Model installer | `lavania install cursor-agent` |
-| [Claude Desktop](docs/mcp-clients.md#claude-desktop) | Managed stdio config | `lavania install claude-desktop` |
-| [opencode](docs/mcp-clients.md#opencode) | Managed local stdio config | `lavania install opencode` |
-| [Other compatible clients](docs/mcp-clients.md#generic-clients) | Generated MCP JSON | `lavania install mcp-json --filename lavania-mcp.json` |
+---
 
-The [MCP client guide](docs/mcp-clients.md) covers prerequisites, verification,
-the permission boundary, transport details, HTTP fallback, and troubleshooting.
+## Hardware & Memory Tier Discriminator
 
-> Personal Model is an MCP server used by trusted MCP clients. Other MCP servers—such
-> as Filesystem, GitHub, Slack, or Google Drive—are separate tools and are not
-> Personal Model integrations unless that path is explicitly built and tested.
+Lavania probes your hardware at startup (`lavania hardware profile`) and never hardcodes heavy models onto constrained machines. A dynamic runtime guard (`can_run_heavy_local_job`) continuously checks kernel memory pressure, available RAM headroom, free disk space, and AC power before launching batch inference.
 
-## Use cases
+| Tier | RAM Range | Free Disk | Tier 1 Edge Sidecar (Clean / Route / L1 PII) | Local Embeddings | Tier 2 Deep Engine | RAM Budget |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Tier S** (`Ultra-Light`) | `< 16 GB` | `>= 3 GB` | `LFM2-350M-Extract` (GGUF `Q4_K_M`, on-demand, 60s idle evict) | Disabled (FTS5 only) | Pseudonymized Cloud (mandatory) | Resident `< 150 MB`, Peak `< 600 MB` |
+| **Tier M** (`Balanced Edge`) | `16 - 23 GB` | `>= 5 GB` | `LFM2-350M-Extract` (GGUF `Q4_K_M`, resident) | `LFM2.5-Encoder-230M` (optional) | Pseudonymized Cloud (default) | Resident `< 700 MB` |
+| **Tier L** (`Rich Hybrid`) | `24 - 31 GB` | `>= 12 GB` | `LFM2.5-1.2B-Instruct` (MLX 4-bit / GGUF, resident) | `LFM2.5-Encoder-350M` | Pseudonymized Cloud or on-demand offline `LFM2.5-8B-A1B` | Resident `< 1.5 GB`, Peak `< 7 GB` |
+| **Tier XL** (`Sovereign Workstation`) | `>= 32 GB` (incl. **36 GB M4 Max**) | `>= 25 GB` | `LFM2.5-1.2B-Instruct` (MLX 4-bit, resident) + `LFM2-350M-Extract` (fast PII) | `LFM2.5-Encoder-350M` | **100% Offline Sovereign Mode**: batch `LFM2.5-24B-A2B` on AC power, or Hybrid Cloud | Resident `< 2.2 GB`, Batch Peak `< 16 GB` |
 
-> These visuals show agent workflows enabled by Personal Model. The Runtime
-> supplies evidence-linked local context through MCP; connected agents own task
-> selection and execution, and external actions still require your authority.
+- **Low-disk & compatibility downgrade**: Automatically steps down if free disk space is below a tier's minimum. Non-Apple-Silicon hosts run in `llama.cpp` compatibility mode under Tier S/M budgets.
+- **Pressure & battery protection**: Heavy `8B`/`24B` builds defer automatically under `warn`/`critical` VM pressure or on battery power (override explicitly with `lavania model build --on-battery`).
 
-### 1. One Root — A Model of You
+---
 
-**Thousands of moments. One evolving model of you.**
+## Process-Isolated Liquid AI Edge Sidecar
 
-Personal Model turns sourced observations into relationships, patterns, higher-order structure, and one current Root: what matters now, how you tend to decide, and where your attention is moving.
+Local edge inference runs in a dedicated OS subprocess bound strictly to `http://127.0.0.1:8743/v1` with an ephemeral per-launch 32-byte Bearer token. Model weights are **never** loaded inside the main Python daemon process.
 
-<p align="center"><img src="docs/assets/readme/one-root.png" alt="One Root — A Model of You. An activity stream becomes 1,000+ Points, 300+ Lines, 80+ Faces, 20+ Volumes, and one evolving model. A Personal Model example on the right shows current goals and quality standards." width="100%"></p>
+All inference flows through the pluggable `EdgeModelProvider` protocol:
 
-From Points to Lines, Faces, Volumes, and one Root—a living model of who you are and what matters now.
+- **`LlamaServerEdgeProvider`**: OpenAI-compatible `llama-server` with strict GBNF / JSON Schema constrained decoding for exact-span L1 PII extraction.
+- **`MlxEdgeProvider`**: Native Apple Silicon Metal acceleration for high-throughput `LFM2.5-1.2B` and `LFM2.5-24B-A2B`.
+- **`FakeEdgeProvider`**: Deterministic offline mock for zero-network CI and test suites.
 
-### 2. Same AI. Different You.
+Because the sidecar is provider-abstracted, deployments can swap Liquid AI LFM models for Apache-2.0 edge checkpoints at any time with zero architecture changes.
 
-<p align="center"><img src="docs/assets/readme/same-ai-different-you.png" alt="The same AI gives two people different answers by using each person's Personal Model." width="100%"></p>
+---
 
-**The model is the same. The person it understands is different.**
+## 3-Layer Zero-Leak Privacy Firewall
 
-Two people can give the same AI the same prompt and deserve different answers. Your Personal Model changes how an agent prioritizes, decides, writes, and acts—because it understands who it is working for.
+Raw screen, Accessibility, and OCR text never leaves your machine unredacted. Every outbound non-loopback LLM call passes through three mandatory stages:
 
-The same prompt should not produce the same answer for everyone. Give AI a model of you.
+1. **L0 — Deterministic Secret Scrubber**: Sub-millisecond regex gate matching API keys (`sk-`, `ghp_`, `AKIA`, `AIza`, `xox`), JWTs, Bearer tokens, passwords, phone numbers, card/ID numbers, POSIX & Windows home paths, and high-entropy secrets. Matches are **irreversibly masked** as `[SECRET_REDACTED]` and never stored in the vault.
+2. **L1 — Local Liquid LFM Exact-Span PII Extractor**: Runs locally at `temperature=0.0` with strict JSON Schema (`PERSON`, `ORG`, `PROJECT`, `ADDRESS`, `FINANCIAL`, `CONTACT`) across multilingual text. Every span is verified verbatim (`span in original_text`) before deterministic replacement — source prose is never rewritten.
+3. **L2 — Keychain-Encrypted Reversible Pseudonym Vault**: Fernet encryption and HMAC-SHA256 deduplication keys live exclusively in OS secret storage (macOS Keychain `com.lavania.vault`). Outbound payloads use stable cross-session tokens (e.g., `[PERSON_0001]`, `[PROJECT_0004]`), selectively rehydrating medium-sensitivity entities locally on write while masking MCP/export surfaces irreversibly (`[REDACTED]`).
+4. **Fail-Closed Policy**: If the local L1 sidecar or Keychain vault is unavailable when targeting a cloud Tier 2 endpoint, Lavania blocks the request and queues it for retry rather than sending plaintext.
 
-### 3. One MCP — Turn coding agents into proactive agents
+Read the complete [Security & Privacy Model](SECURITY_PRIVACY.md).
 
-<p align="center"><img src="docs/assets/readme/one-mcp.png" alt="One Personal Model MCP connection gives trusted coding agents evidence-linked context." width="100%"></p>
+---
 
-**Your coding agent finds its own work**
+## Quick Start
 
-Connect Personal Model once through MCP. Codex, Claude Code, and other trusted agents can use the same model of your goals, priorities, working patterns, and boundaries.
+**Requirements**: macOS 14+ on Apple Silicon (`arm64`), Python 3.12–3.13, `uv`, and Xcode Command Line Tools.
 
-A connected agent can search Personal Model for unfinished work, rank proposed
-next steps against your priorities, and separate local implementation from
-external actions that need your approval.
+### Install from source
 
-#### Continue where you left off
-
-<p align="center"><img src="docs/assets/readme/continue-where-you-left-off.png" alt="Concept illustration of a connected coding agent using Personal Model context to continue unfinished work. The panels show README, onboarding, and MCP tasks alongside restored work state, current goal, next step, project directory, Git status, and unstaged changes." width="100%"></p>
-
-#### Work while you sleep
-
-<p align="center"><img src="docs/assets/readme/work-while-you-sleep.png" alt="Concept illustration of a connected coding agent using Personal Model context to review open loops, filter proposed local work by permission scope, and prepare a morning report while leaving external actions for owner approval." width="100%"></p>
-
-## Install, connect, and verify
-
-**Install Personal Model, connect a trusted MCP client, then verify the local Runtime.**
-
-### 1. Install with your data
-
-Requirements: macOS 13 or newer and Xcode Command Line Tools. For the shortest package-managed installation:
-
-```text
-uv tool install personal-model
+```bash
+git clone https://github.com/richardyliu/lavania.git
+cd lavania
+uv sync --all-extras
 lavania onboard
+lavania doctor
 lavania model open --after 30
 ```
 
-The distribution is named `personal-model`; the installed CLI is `lavania`.
+Or run the guided source installer:
 
-For the most explicit source-based first run:
-
-```text
-git clone https://github.com/richardyliu/lavania.git
-cd personal-model
+```bash
 bash install.sh
 ```
 
-After successful interactive onboarding, the source installer opens the unified
-local setup experience immediately.
+- **Permissions**: `lavania onboard` explains each macOS grant before requesting it. Accessibility is bound to immutable native helpers (`~/.lavania/native/<digest>/lavania-ax-helper` and `lavania-ax-watcher`). Screen Recording is requested only when local OCR or screenshots are enabled. Full Disk Access is never required.
+- **Data root & permissions**: Stored under `~/.lavania` (override via `LAVANIA_ROOT`) with mode `0700` on directories and `0600` on `env`, `config.toml`, `index.db`, `HUMAN.md`, and vault metadata.
+- **Import existing history**: Read-only Markdown, Obsidian, and Notion import is available during onboarding or via `lavania import-data` (see [Importing Guide](docs/importing.md)).
 
-**What onboarding proves**
+### Configure Tier 1 Edge & Tier 2 Deep Models
 
-- `lavania onboard` explains each macOS request before it appears.
-- Accessibility is granted to the versioned `lavania-ax-helper` and, only when event-driven capture is enabled, `lavania-ax-watcher`.
-- Screen Recording is requested only when the effective screenshot or local-OCR policy requires pixels. Personal Model never requires Full Disk Access.
-- On Apple Silicon, local OCR uses bundled PP-OCRv6; on Intel, it uses the macOS
-  Apple Vision framework. Onboarding verifies the isolated worker on both architectures.
-- Unified localhost onboarding offers a read-only, multi-source import and builds the first model
-  from existing Markdown history. Local folders are always available; Obsidian
-  and Notion appear only when detected on the Mac. The same sources remain
-  available through `lavania import-data`; see [the import guide](docs/importing.md).
-- It proves the final lifecycle owner and Runtime generation, then reports a fresh-capture receipt in standard daemon mode or an explicit readiness/privacy receipt for supported alternate modes such as trusted ingest.
-
-An LLM is optional for collection and BM25 recall, but required for semantic modeling. You can configure a hosted/local provider for unattended processing:
-
-```text
+```bash
+lavania hardware profile
+lavania edge pull
+lavania edge status
 lavania llm setup
 lavania llm status --check
 ```
 
-Alternatively, explicitly lend an existing coding-agent subscription to the
-background Runtime. The client CLI keeps and refreshes its own login; Personal Model
-stores only its executable path, routing policy, and a durable daily call cap:
+You can also test the 3-layer privacy firewall directly on synthetic text:
 
-```text
-lavania llm agent setup --client codex --daily-call-limit 50 --check
-# also supported: claude-code, cursor-agent
-lavania llm status
+```bash
+lavania privacy test "Email alice@example.com about Project Apollo with key sk-test-1234567890abcdef"
 ```
-
-A trusted MCP client that supports Sampling with tools can still call
-`process_pending_model_work` for a one-request, 1–10-session batch. Both paths
-use the connected agent allowance without exposing its OAuth token to Personal Model;
-the CLI bridge is the opt-in path that also powers unattended stages.
-
-### 2. Connect a trusted MCP client
-
-Register whichever owner-local clients you use:
-
-```text
-lavania install claude-code
-lavania install codex
-lavania install cursor-agent
-lavania install claude-desktop
-lavania install opencode
-```
-
-The commands above install only the MCP server. To also give background
-semantic stages explicit consent to use a supported coding-agent subscription,
-add `--fund-model`; the default cap is 50 model invocations per local day:
-
-```text
-lavania install codex --fund-model --daily-call-limit 50
-# also supported: claude-code, cursor-agent
-```
-
-`lavania llm agent disable` revokes that consent without logging the client out
-or deleting a fallback provider profile.
-
-These stdio registrations launch the MCP process on demand, so the daemon does
-not need to be running after onboarding has initialized the local database, and
-no HTTP bearer is copied into client configuration. Schema creation and
-migration remain daemon-owned; a brand-new or externally upgraded data root
-must run `lavania start` once before stdio clients use it. Stdio writes remain
-available while the daemon is stopped, but WAL maintenance waits for the daemon;
-start it periodically if you use write tools in that mode so the WAL stays bounded.
-
-For another Cursor-compatible setup, you can still generate a stdio object and
-merge `mcpServers.lavania` manually:
-
-```text
-lavania install mcp-json --filename lavania-mcp.json
-```
-
-> MCP access is a personal-data capability; register only clients you trust.
-
-### 3. Verify and ask grounded questions
-
-```text
-lavania status
-lavania model status
-lavania model open
-
-# Only if you configured a semantic provider:
-lavania llm status --check
-```
-
-A sparse or degraded model can be valid early; Personal Model reports missing geometry instead of fabricating Faces, Volumes, or a Root.
-
-After connecting an MCP client, try one of these recipes:
-
-> Search my Personal Model for **[topic]**. Use `search`, open the strongest result with `read_receipt`, and cite the source path, timestamp, and receipt ID. If the evidence is missing or conflicting, say so instead of guessing.
-
-> Help me continue where I left off on **[project]**. Search recent Personal Model context, distinguish observed facts from inferences, and show the receipts behind the proposed next step.
-
-> Review my current Personal Model with the default `get_model_snapshot` overview. Page only the specific model sections needed for the answer, cite supporting evidence, and call out anything sparse, stale, or conflicted.
-
-Active work is reduced every five minutes by default. With valid capture and a working semantic provider, a first useful recall is operationally expected within about ten minutes—not guaranteed as a benchmark result.
-
-### 4. Update Personal Model
-
-For a `uv tool` installation, upgrade with the package manager and re-run Runtime proof:
-
-```text
-uv tool upgrade --python 3.12 personal-model
-lavania onboard
-lavania model open --after 30
-```
-
-After any upgrade, restart editors that host a Personal Model stdio MCP process before
-resuming Runtime writes. A process loaded from the previous release cannot join
-the new cross-process SQLite maintenance gate until the editor reconnects it.
-
-For an installation created by `install.sh`, run the transactional updater from any directory:
-
-```text
-lavania update
-```
-
-`lavania update` preserves configuration, credentials, personal data, capture policy, and lifecycle intent, and performs its own mode-aware onboarding before committing the update. Do not use it to update a package-manager-managed installation.
 
 ---
 
-## Recipes
+## Works with Claude Code, Codex, Cursor Agent, and MCP Clients
 
-- [Use Personal Model with Claude Code](docs/mcp-clients.md#claude-code)
-- [Use Personal Model with Codex CLI and the IDE extension](docs/mcp-clients.md#codex-cli-and-ide-extension)
-- [Use Personal Model with Cursor Agent](docs/mcp-clients.md#cursor-agent-cli)
-- [Use Personal Model with Claude Desktop](docs/mcp-clients.md#claude-desktop)
-- [Use Personal Model with opencode](docs/mcp-clients.md#opencode)
-- [Connect any compatible MCP client](docs/mcp-clients.md#generic-clients)
+Lavania serves a bounded MCP server (`io.lavania/lavania`) over stdio (with a parent-death watchdog) or authenticated loopback HTTP/SSE (`127.0.0.1:8742`). `get_model_snapshot` defaults to `section="overview"` with a strict **64 KiB** page budget, and `resolve_evidence` cleanly separates stored lineage (`sources`), time-adjacent `context`, and version `history`.
 
-Use the client guide with the prompts above to install, prove the connection,
-test evidence-grounded retrieval, understand the permission boundary, and
-diagnose the most common failures.
+| Client | Connection | Setup Command |
+| --- | --- | --- |
+| [Claude Code](docs/mcp-clients.md#claude-code) | Native stdio installer | `lavania install claude-code` |
+| [Codex CLI & IDE](docs/mcp-clients.md#codex-cli-and-ide-extension) | Native stdio installer | `lavania install codex` |
+| [Cursor Agent CLI](docs/mcp-clients.md#cursor-agent-cli) | Native stdio installer | `lavania install cursor-agent` |
+| [Claude Desktop](docs/mcp-clients.md#claude-desktop) | Managed stdio config | `lavania install claude-desktop` |
+| [opencode](docs/mcp-clients.md#opencode) | Managed stdio config | `lavania install opencode` |
+| [Other MCP clients](docs/mcp-clients.md#generic-clients) | Generated MCP JSON | `lavania install mcp-json --filename lavania-mcp.json` |
 
-## Where Personal Model fits
-
-Personal Model is an owner-local macOS Runtime, not a hosted multi-tenant memory
-service or only a graph library. It can coexist with product-native memory in
-ChatGPT or Claude and with developer memory infrastructure.
-
-[Read the Runtime boundary](ARCHITECTURE.md) and
-[evaluation limits](docs/benchmarks.md#what-is-not-measured-here) before
-treating this as a hosted service or a benchmark claim.
-
-## Privacy, ownership, and evidence
-
-- Personal Model runs owner-locally on macOS and captures activity only after the
-  relevant permissions are explained and granted.
-- Important memories and model objects retain provenance that trusted clients
-  can inspect with `read_receipt` and `resolve_evidence`.
-- Corrections preserve audit history. Exports are redacted by default, and
-  explicit erasure commands are available when history itself must be deleted.
-- MCP access is access to personal data. Register only clients you trust, and
-  do not expose the localhost Runtime through a public tunnel.
-
-Read the complete [security and privacy model](SECURITY_PRIVACY.md),
-[model and evidence contract](MODEL_FORMAT.md), and [MCP tool contract](MCP.md).
-
-## Help us test more MCP clients
-
-If your client is not listed above, start with the
-[generic MCP setup](docs/mcp-clients.md#generic-clients). If it works, open an
-[issue](https://github.com/richardyliu/lavania/issues) with the client
-name, version, transport, verification steps, and any permission caveats. A
-client moves into the verified table only after the path is reproducible.
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the development workflow and DCO
-requirements.
+See the [MCP Client Guide](docs/mcp-clients.md), [MCP Tool Contract](MCP.md), and [Model Format Contract](MODEL_FORMAT.md).
 
 ---
 
-<p align="center"><a href="https://github.com/richardyliu/lavania"><b>Star Personal Model on GitHub</b></a> · <a href="https://registry.modelcontextprotocol.io/?q=personal-model">Official MCP Registry</a> · <a href="https://github.com/richardyliu/lavania/blob/main/docs/mcp-clients.md">MCP client setup</a> · <a href="https://github.com/richardyliu/lavania/blob/main/SECURITY_PRIVACY.md">Security &amp; privacy</a></p>
+## CLI Command Reference
 
-<details>
-<summary>Contributors</summary>
+```text
+lavania
+├── onboard                  # Hardware probe -> permissions -> edge weights -> health proof
+├── doctor                   # Full diagnostics: permissions, tier, sidecar, SQLite/FTS5/vault, licenses
+├── hardware
+│   ├── profile [--json]     # Print detected hardware profile and resolved tier execution plan
+│   └── set-tier <tier|auto> # Override or restore automatic tiering (S / M / L / XL / auto)
+├── edge
+│   ├── status               # Local Liquid sidecar status, active model, RSS memory, latency
+│   ├── start / stop         # Start or stop process-isolated edge inference sidecar (127.0.0.1:8743)
+│   └── pull                 # Download & checksum-verify GGUF/MLX weights for active tier
+├── privacy
+│   ├── status               # Firewall status (L0/L1/L2), vault entry counts, blocked apps
+│   ├── test "<text>"        # Dry-run 3-layer firewall showing redacted + pseudonymized output
+│   └── purge-vault          # Wipe vault and rotate Keychain encryption/HMAC keys
+├── llm
+│   ├── setup                # Configure Tier 2 cloud or local sovereign model
+│   └── status [--check]     # Probe Tier 1 Edge + Tier 2 Deep channels
+├── start / stop / status    # Main daemon lifecycle management (127.0.0.1:8742)
+├── mcp                      # Run stdio MCP server (with parent-death watchdog)
+├── install <client>         # Configure claude-code / codex / cursor-agent / claude-desktop / mcp-json
+└── model
+    ├── build                # Trigger structural build (Points -> Faces -> Volumes -> Root)
+    ├── status               # Snapshot coverage, node counts, build manifest
+    ├── open                 # Open the local English 3D Constellation Viewer (/model)
+    └── export --out <path>  # Redacted versioned JSON snapshot export (mode 0600)
+```
 
-<!-- ALL-CONTRIBUTORS-LIST:START - Do not remove or modify this section -->
-<table>
-  <tbody>
-    <tr>
-      <td valign="middle">
-        <a href="https://github.com/Singularity-tian"><img src="https://avatars.githubusercontent.com/u/113085728?v=4&amp;size=112" width="56" align="left" alt="Singularity" /></a>
-        &nbsp;&nbsp;<strong><a href="https://github.com/Singularity-tian">Singularity</a></strong><br />
-        &nbsp;&nbsp;<sub>💻&nbsp;Code</sub>
-      </td>
-      <td valign="middle">
-        <a href="https://github.com/GouBuliya"><img src="https://avatars.githubusercontent.com/u/163627234?v=4&amp;size=112" width="56" align="left" alt="Li_Xufeng" /></a>
-        &nbsp;&nbsp;<strong><a href="https://github.com/GouBuliya">Li_Xufeng</a></strong><br />
-        &nbsp;&nbsp;<sub>💻&nbsp;Code</sub>
-      </td>
-      <td valign="middle">
-        <a href="https://github.com/SiyiZhu1"><img src="https://avatars.githubusercontent.com/u/132850441?v=4&amp;size=112" width="56" align="left" alt="Siyi" /></a>
-        &nbsp;&nbsp;<strong><a href="https://github.com/SiyiZhu1">Siyi</a></strong><br />
-        &nbsp;&nbsp;<sub>🎨&nbsp;Design</sub>
-      </td>
-    </tr>
-    <tr>
-      <td valign="middle">
-        <a href="https://github.com/kevinaimonster"><img src="https://avatars.githubusercontent.com/u/172621334?v=4&amp;size=112" width="56" align="left" alt="Kevin" /></a>
-        &nbsp;&nbsp;<strong><a href="https://github.com/kevinaimonster">Kevin</a></strong><br />
-        &nbsp;&nbsp;<sub>💻&nbsp;Code</sub>
-      </td>
-      <td valign="middle">
-        <a href="https://github.com/huachenjie238-oss"><img src="https://avatars.githubusercontent.com/u/261379605?v=4&amp;size=112" width="56" align="left" alt="huachenjie238-oss" /></a>
-        &nbsp;&nbsp;<strong><a href="https://github.com/huachenjie238-oss">huachenjie238-oss</a></strong><br />
-        &nbsp;&nbsp;<sub>📈&nbsp;Growth</sub>
-      </td>
-      <td valign="middle">
-        <a href="https://github.com/JingYangGit"><img src="https://avatars.githubusercontent.com/u/169429757?v=4&amp;size=112" width="56" align="left" alt="Jing@Meowy" /></a>
-        &nbsp;&nbsp;<strong><a href="https://github.com/JingYangGit">Jing@Meowy</a></strong><br />
-        &nbsp;&nbsp;<sub>📈&nbsp;Growth</sub>
-      </td>
-    </tr>
-    <tr>
-      <td valign="middle">
-        <a href="https://github.com/AMTso7aw"><img src="https://avatars.githubusercontent.com/u/113247039?v=4&amp;size=112" width="56" align="left" alt="Zhiheng Chen" /></a>
-        &nbsp;&nbsp;<strong><a href="https://github.com/AMTso7aw">Zhiheng Chen</a></strong><br />
-        &nbsp;&nbsp;<sub>💻&nbsp;Code</sub>
-      </td>
-    </tr>
-  </tbody>
-</table>
-<!-- ALL-CONTRIBUTORS-LIST:END -->
+---
 
-</details>
+## Development & Verification Gates
 
-## Star History
+Run the full offline verification suite before every commit or PR:
 
-<p align="center">
-  <a href="https://www.star-history.com/#richardyliu/lavania&amp;Date">
-    <img src="docs/assets/readme/star-history.svg" alt="Star history for richardyliu/lavania through July 31, 2026" width="100%">
-  </a>
-</p>
+```bash
+LAVANIA_LLM_MOCK=1 uv run pytest -m "not macos and not integration"
+uv run pytest tests/test_openapi_drift.py tests/test_db_schema_drift.py -q
+uv run ruff check .
+uv run ruff format --check .
+uv run python scripts/secret_scan.py
+uv run python scripts/pii_scan.py
+uv run python scripts/language_scan.py
+uv run python scripts/license_check.py
+uv run python scripts/check_doc_links.py
+```
 
-<p align="center"><sub>Snapshot through July 31, 2026 · <a href="https://www.star-history.com/#richardyliu/lavania&amp;Date">Open on Star History</a></sub></p>
+See [ARCHITECTURE.md](ARCHITECTURE.md), [CONTRIBUTING.md](CONTRIBUTING.md), [docs/operations.md](docs/operations.md), and [docs/troubleshooting.md](docs/troubleshooting.md) for deep dives.
+
+---
+
+## Licensing & Commercial Compliance
+
+- **Runtime source code**: Licensed under the [Apache License, Version 2.0](LICENSE).
+- **Upstream attributions**: Derived from [`Intuition-Lab/personal-model`](https://github.com/Intuition-Lab/personal-model) (Apache-2.0) and `OpenChronicle` (MIT), with bundled `PaddleOCR PP-OCRv6` on-device OCR weights (Apache-2.0). Full legal attributions are preserved in [NOTICE](NOTICE) and [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
+- **Liquid AI edge model weights**: Governed by the **LFM Open License v1.0** (free for commercial use, fine-tuning, and distribution for legal entities with annual revenue under **$10M USD/year**, with no copyleft propagation; entities at or above $10M ARR require a Liquid AI commercial license or can swap in Apache-2.0 checkpoints via `EdgeModelProvider`). See [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
+- **Zero copyleft guarantee**: CI enforces `scripts/license_check.py` and `pip-audit` on every push and pull request to verify all legal notices and reject any pure GPL/AGPL dependency.

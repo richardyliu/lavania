@@ -1,7 +1,7 @@
 const screen=document.getElementById("screen");const steps=document.getElementById("steps");
 const labels=["Welcome","Permissions","Import","Build","Ready"];let step=0;let state=null;let selected=new Set();let selectionInitialized=false;let poll=null;
 function esc(value){return String(value??"").replace(/[&<>\"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
-async function api(path,options={}){const response=await fetch(`onboarding/${path}`,{headers:{"Content-Type":"application/json"},...options});if(!response.ok)throw new Error((await response.json()).detail||"Something went wrong");return (await response.json()).data}
+async function api(path,options={}){const response=await fetch(`onboarding/${path}`,{headers:{"Content-Type":"application/json"},...options});if(!response.ok)throw new Error((await response.json()).detail||"Something went wrong. Please try again.");return (await response.json()).data}
 function renderSteps(){steps.innerHTML=labels.map((label,index)=>`<button class="step-dot ${index<step?"done":""}" aria-label="${label}" ${index===step?'aria-current="step"':""} disabled></button>`).join("")}
 function actions(back,next,label="Continue"){return `<div class="actions"><button class="link" data-action="${back?"back":"skip"}">${back?"Back":"Skip for now"}</button>${next?`<button class="primary" data-action="next">${label}</button>`:""}</div>`}
 function welcome(){screen.innerHTML=`<p class="kicker">Private by design</p><h1>Meet the model that grows with you.</h1><p>Lavania builds a personal model from your context, entirely on this Mac.</p><div class="body privacy"><span>⌁</span><span>No cloud account required. You choose every source.</span></div>${actions(false,true,"Get started")}`}

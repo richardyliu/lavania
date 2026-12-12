@@ -9,19 +9,19 @@ export const CONSTELLATION_FILE_NAME = "my-lavania-constellation.png";
 export const SHARE_URL = "https://github.com/richardyliu/lavania";
 export const SHARE_TEXTS = Object.freeze([
   [
-    "I let @PersonalModel_ observe how I use my Mac, and apparently this is what I look like 😳",
+    "I let Lavania observe how I use my Mac, and apparently this is what my personal constellation looks like.",
     "",
-    "#PersonalModel @PersonalModel_",
+    "#Lavania #PersonalModel",
   ].join("\n"),
   [
-    "I let my @PersonalModel_ learn from how I use my Mac. I didn’t expect this is how it sees me 😳",
+    "I let Lavania learn locally from how I use my Mac — this is the personal model it built.",
     "",
-    "#PersonalModel @PersonalModel_",
+    "#Lavania #PersonalModel",
   ].join("\n"),
   [
-    "I let @PersonalModel_ observe how I use my Mac, and this is the model it built 🤔",
+    "Built my local-first personal constellation on Mac with Lavania.",
     "",
-    "#PersonalModel @PersonalModel_",
+    "#Lavania #PersonalModel",
   ].join("\n"),
 ]);
 
