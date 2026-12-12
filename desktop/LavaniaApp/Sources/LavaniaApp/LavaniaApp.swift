@@ -20,6 +20,18 @@ struct LavaniaDesktopApp: App {
             }
 
             CommandMenu("Runtime") {
+                Button("Ask Lavania") {
+                    appState.selectedSection = .ask
+                }
+                .keyboardShortcut("k", modifiers: [.command])
+
+                Button("Daily Brief") {
+                    appState.selectedSection = .brief
+                }
+                .keyboardShortcut("b", modifiers: [.command])
+
+                Divider()
+
                 Button("Refresh Now") {
                     Task {
                         await appState.refreshAll()
@@ -46,10 +58,16 @@ struct LavaniaDesktopApp: App {
                 Divider()
 
                 ForEach(Array(DesktopSection.allCases.enumerated()), id: \.element.id) { index, section in
-                    Button(section.title) {
-                        appState.selectedSection = section
+                    if index < 9 {
+                        Button(section.title) {
+                            appState.selectedSection = section
+                        }
+                        .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: [.command])
+                    } else {
+                        Button(section.title) {
+                            appState.selectedSection = section
+                        }
                     }
-                    .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: [.command])
                 }
             }
         }
@@ -151,10 +169,18 @@ private struct MainWindowView: View {
     @ViewBuilder
     private var detailContent: some View {
         switch appState.selectedSection {
-        case .overview:
-            OverviewView(appState: appState)
+        case .ask:
+            AskLavaniaView(appState: appState)
+        case .brief:
+            BriefView(appState: appState)
+        case .playbooks:
+            PlaybooksView(appState: appState)
         case .constellation:
             ConstellationView(appState: appState)
+        case .overview:
+            OverviewView(appState: appState)
+        case .sources:
+            SourcesView(appState: appState)
         case .privacy:
             PrivacyFirewallView(appState: appState)
         case .hardware:

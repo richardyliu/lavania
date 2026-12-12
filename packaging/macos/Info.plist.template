@@ -38,6 +38,8 @@
 	<string>Lavania uses macOS Accessibility permissions to read focused window context locally and build your private Personal Model. Raw capture text never leaves your Mac without passing the local 3-layer Privacy Firewall.</string>
 	<key>NSScreenCaptureUsageDescription</key>
 	<string>Lavania uses Screen Recording permissions only when local on-device OCR or screenshot capture is enabled. Captures remain encrypted on your Mac and are never uploaded raw.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Lavania reads your calendar events locally (read-only) to build daily briefs and answer cross-domain memory questions.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>

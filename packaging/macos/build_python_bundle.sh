@@ -14,12 +14,12 @@ usage() {
   cat <<'EOF'
 Usage: build_python_bundle.sh [OPTIONS]
 
-Compiles the four native macOS Swift helpers into build/helpers/ and, unless
+Compiles the five native macOS Swift helpers into build/helpers/ and, unless
 --helpers-only is passed, builds the standalone PyInstaller runtime into
 build/python-bundle/runtime/.
 
 Options:
-  --helpers-only      Compile only the 4 native Swift helpers (skip PyInstaller)
+  --helpers-only      Compile only the 5 native Swift helpers (skip PyInstaller)
   --force             Force recompilation of helpers even if up to date
   --arch <arch>       Target architecture: arm64 (default on Apple Silicon) or x86_64
   -h, --help          Show this help message
@@ -87,6 +87,7 @@ HELPERS=(
   "lavania-ax-helper"
   "lavania-vision-ocr"
   "lavania-url-handlers"
+  "lavania-calendar-helper"
 )
 
 echo "[build_python_bundle] Compiling ${#HELPERS[@]} native Swift helpers for ${TARGET}..."
@@ -105,12 +106,23 @@ for helper in "${HELPERS[@]}"; do
   fi
 
   echo "[build_python_bundle] Compiling ${helper} -> ${out}"
-  CLANG_MODULE_CACHE_PATH="${CACHE_DIR}" swiftc \
-    "${src}" \
-    -o "${out}" \
-    -O \
-    -target "${TARGET}" \
-    -swift-version 5
+  if [[ "${helper}" == "lavania-calendar-helper" ]]; then
+    CLANG_MODULE_CACHE_PATH="${CACHE_DIR}" swiftc \
+      "${src}" \
+      -o "${out}" \
+      -O \
+      -target "${TARGET}" \
+      -swift-version 5 \
+      -framework EventKit \
+      -framework Foundation
+  else
+    CLANG_MODULE_CACHE_PATH="${CACHE_DIR}" swiftc \
+      "${src}" \
+      -o "${out}" \
+      -O \
+      -target "${TARGET}" \
+      -swift-version 5
+  fi
   chmod 755 "${out}"
 done
 

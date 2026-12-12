@@ -158,6 +158,22 @@ struct MenuBarView: View {
             }
 
             menuActionButton(
+                title: "Ask Lavania",
+                systemImage: "sparkles"
+            ) {
+                appState.selectedSection = .ask
+                openMainWindow()
+            }
+
+            menuActionButton(
+                title: "Daily Brief",
+                systemImage: "checklist"
+            ) {
+                appState.selectedSection = .brief
+                openMainWindow()
+            }
+
+            menuActionButton(
                 title: "Open Lavania Window",
                 systemImage: "macwindow"
             ) {
@@ -166,7 +182,7 @@ struct MenuBarView: View {
 
             menuActionButton(
                 title: "Open 3D Constellation",
-                systemImage: "sparkles"
+                systemImage: "globe"
             ) {
                 appState.selectedSection = .constellation
                 openMainWindow()

@@ -21,7 +21,7 @@ inside-out.
 
 Options:
   --skip-python-bundle   Fast dev mode: skip PyInstaller runtime while still
-                         compiling the 4 Swift helpers and SwiftUI desktop app
+                         compiling the 5 Swift helpers and SwiftUI desktop app
   --skip-helpers         Skip compiling Swift helpers (uses existing build/helpers/ if present)
   --arch <arch>          Target architecture: arm64 (default on Apple Silicon) or x86_64
   --out <path>           Output .app bundle path (default: dist/Lavania.app)
@@ -198,6 +198,7 @@ HELPERS=(
   "lavania-ax-helper"
   "lavania-vision-ocr"
   "lavania-url-handlers"
+  "lavania-calendar-helper"
 )
 for helper in "${HELPERS[@]}"; do
   helper_src="${REPO_ROOT}/build/helpers/${helper}"

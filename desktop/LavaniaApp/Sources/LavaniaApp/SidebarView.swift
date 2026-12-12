@@ -4,8 +4,8 @@ import SwiftUI
 struct SidebarView: View {
     @Bindable var appState: AppState
 
-    private let workspaceSections: [DesktopSection] = [.overview, .constellation]
-    private let runtimeSections: [DesktopSection] = [.privacy, .hardware, .agents]
+    private let workspaceSections: [DesktopSection] = [.ask, .brief, .playbooks, .constellation, .overview]
+    private let dataAndProtectionSections: [DesktopSection] = [.sources, .privacy, .hardware, .agents]
     private let systemSections: [DesktopSection] = [.permissions, .licenses]
 
     private var selectionBinding: Binding<DesktopSection?> {
@@ -28,8 +28,8 @@ struct SidebarView: View {
                     }
                 }
 
-                Section("Runtime & Privacy") {
-                    ForEach(runtimeSections) { section in
+                Section("Data & Protection") {
+                    ForEach(dataAndProtectionSections) { section in
                         sidebarRow(for: section)
                     }
                 }
@@ -76,7 +76,17 @@ struct SidebarView: View {
         case .permissions:
             let allReady = overview.permissions.accessibility && overview.permissions.screenRecording
             return allReady ? .active : .warning
-        case .constellation, .agents, .licenses:
+        case .sources:
+            if let sources = appState.dataSources {
+                if sources.calendarPermission.lowercased() == "denied" {
+                    return .warning
+                }
+                if sources.totalImportedDocs > 0 || sources.calendarEventsCount > 0 {
+                    return .active
+                }
+            }
+            return nil
+        case .ask, .brief, .playbooks, .constellation, .agents, .licenses:
             return nil
         }
     }
