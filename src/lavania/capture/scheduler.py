@@ -359,8 +359,8 @@ def _submit_ocr_async(
     window_meta: dict[str, str] | None = None,
     structured: bool = False,
     placeholder_values: tuple[str, ...] = (),
-    *,
     edge_enabled: bool = True,
+    *,
     edge_provider: Any | None = None,
 ) -> None:
     """Fire-and-forget local OCR + geometry structuring. Runs on a daemon thread.
@@ -1093,8 +1093,8 @@ def _write_capture(out: dict[str, Any], *, capture_id: str | None = None) -> Pat
                 meta,
                 ocr_structured,
                 ocr_placeholder_values,
+                ocr_edge_enabled,
             ),
-            kwargs={"edge_enabled": ocr_edge_enabled},
             name=f"ocr-submit-{path.stem}",
             daemon=True,
         )

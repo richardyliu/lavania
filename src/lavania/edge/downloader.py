@@ -341,7 +341,7 @@ def download_file_verified(
         logger.info(
             "Downloaded and verified edge weight file",
             extra={
-                "filename": destination.name,
+                "weight_file": destination.name,
                 "bytes": bytes_written,
                 "verified": verified,
             },
