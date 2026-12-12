@@ -243,3 +243,16 @@ class DialogAdapter(Protocol):
         Return True if the settings launch command succeeded, False otherwise.
         """
         ...
+
+
+@runtime_checkable
+class CalendarAdapter(Protocol):
+    """OS-specific read-only calendar permission and event fetch adapter."""
+
+    def permission_status(self) -> str:
+        """Return calendar access status: authorized, denied, not_determined, or restricted."""
+        ...
+
+    def fetch_events(self, start_iso: str, end_iso: str) -> list[dict[str, Any]]:
+        """Return normalized read-only calendar events overlapping ``[start_iso, end_iso]``."""
+        ...

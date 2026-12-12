@@ -613,4 +613,296 @@ struct APIClientTests {
         #expect(!nonLoopbackReachable)
         #expect(recorder.calls.map(\.arguments) == [["start"], ["stop"]])
     }
+
+    // MARK: - Wave 1 DTO Decoding & API Client Tests
+
+    @Test("Decodes all Wave 1 snake_case response envelopes")
+    func decodesWave1DTOEnvelopes() throws {
+        let decoder = LavaniaAPIClient.makeDecoder()
+
+        let askJSON = """
+        {
+          "success": true,
+          "data": {
+            "answer": "You reviewed the Wave 1 API spec [1].",
+            "citations": [
+              {
+                "id": "cit-1",
+                "source_type": "session",
+                "app_name": "Cursor",
+                "timestamp": "2026-12-12T10:30:00Z",
+                "title": "Wave 1 API",
+                "quote": "Added wave1_router",
+                "is_direct_evidence": true
+              }
+            ],
+            "cross_domain_links": [
+              {
+                "kind": "calendar_health",
+                "summary": "Travel week overlapped with shorter sleep",
+                "sources": ["calendar", "health"]
+              }
+            ],
+            "mode": "llm",
+            "latency_ms": 142.5
+          }
+        }
+        """
+        let askEnvelope = try decoder.decode(ApiEnvelope<AskResponsePayload>.self, from: Data(askJSON.utf8))
+        let askData = try #require(askEnvelope.data)
+        #expect(askData.citations.first?.isDirectEvidence == true)
+        #expect(askData.crossDomainLinks.first?.sources == ["calendar", "health"])
+
+        let briefJSON = """
+        {
+          "success": true,
+          "data": {
+            "id": "brief-2026-12-12",
+            "period_kind": "daily",
+            "period_key": "2026-12-12",
+            "summary": "Productive engineering day.",
+            "accomplishments": ["Shipped Wave 1 DTOs"],
+            "decisions": ["Keep API loopback-only"],
+            "blockers": [],
+            "time_breakdown": [
+              {"app_name": "Cursor", "minutes": 180.0, "share_pct": 65.5}
+            ],
+            "citations": [],
+            "generated_at": "2026-12-12T18:00:00Z",
+            "markdown": "# Daily Brief"
+          }
+        }
+        """
+        let briefEnvelope = try decoder.decode(ApiEnvelope<BriefPayload>.self, from: Data(briefJSON.utf8))
+        let brief = try #require(briefEnvelope.data)
+        #expect(brief.periodKey == "2026-12-12")
+        #expect(brief.timeBreakdown.first?.sharePct == 65.5)
+
+        let autolistJSON = """
+        {
+          "success": true,
+          "data": {
+            "items": [
+              {
+                "id": "al-1",
+                "title": "Follow up on calendar sync",
+                "context": "Check EventKit permissions",
+                "priority": "high",
+                "source_app": "Calendar",
+                "receipt_quote": "Sync next 14 days",
+                "suggested_agent_prompt": "Verify EventKit read-only helper output",
+                "status": "open",
+                "due_hint": "Tomorrow",
+                "created_at": "2026-12-12T09:00:00Z",
+                "updated_at": "2026-12-12T09:00:00Z"
+              }
+            ],
+            "open_count": 1,
+            "done_count": 0
+          }
+        }
+        """
+        let autolist = try #require(
+            try decoder.decode(ApiEnvelope<AutoListPayload>.self, from: Data(autolistJSON.utf8)).data
+        )
+        #expect(autolist.openCount == 1)
+        #expect(autolist.items.first?.suggestedAgentPrompt.contains("EventKit") == true)
+
+        let exportJSON = """
+        {
+          "success": true,
+          "data": {
+            "playbook": {
+              "schema_version": 1,
+              "id": "skill-release",
+              "title": "Release Checklist",
+              "description": "Verify tests before shipping.",
+              "triggers": ["before release"],
+              "tools": ["pytest", "swift"],
+              "steps": ["Run tests"],
+              "expected_output": "Green build",
+              "troubleshooting": ["Check mock env var"],
+              "exported_at": "2026-12-12T15:00:00Z"
+            },
+            "redaction_report": {
+              "redacted_count": 3,
+              "categories": ["email", "home_path"],
+              "safe_to_share": true
+            }
+          }
+        }
+        """
+        let exported = try #require(
+            try decoder.decode(ApiEnvelope<PlaybookExportPayload>.self, from: Data(exportJSON.utf8)).data
+        )
+        #expect(exported.playbook.schemaVersion == 1)
+        #expect(exported.redactionReport.redactedCount == 3)
+        let reencoded = try exported.playbook.encodedShareableJSON()
+        let parsedJSON = try JSONSerialization.jsonObject(with: reencoded) as? [String: Any]
+        #expect(parsedJSON?["schema_version"] as? Int == 1)
+
+        let sourcesJSON = """
+        {
+          "success": true,
+          "data": {
+            "obsidian_vaults": [
+              {"name": "Notes", "path": "/Users/tester/Notes", "markdown_files": 25, "imported": true}
+            ],
+            "notion_detected": true,
+            "notion_import_count": 8,
+            "total_imported_docs": 33,
+            "calendar_permission": "authorized",
+            "calendar_events_count": 14,
+            "calendar_last_synced_at": "2026-12-12T14:00:00Z",
+            "health_events_count": 90,
+            "ios_companion_connected": true,
+            "ios_companion_events_count": 5
+          }
+        }
+        """
+        let sources = try #require(
+            try decoder.decode(ApiEnvelope<DataSourcesPayload>.self, from: Data(sourcesJSON.utf8)).data
+        )
+        #expect(sources.obsidianVaults.first?.markdownFiles == 25)
+        #expect(sources.calendarPermission == "authorized")
+        #expect(sources.iosCompanionConnected)
+    }
+
+    @Test("Executes all Wave 1 authenticated API client calls with snake_case requests")
+    func wave1AuthenticatedAPICalls() async throws {
+        let handlerID = UUID().uuidString
+        defer { MockURLProtocol.unregister(id: handlerID) }
+
+        let expectedToken = testToken
+        let session = makeMockSession(handlerID: handlerID) { request in
+            #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer \(expectedToken)")
+            let url = try #require(request.url)
+
+            let payload: String
+            switch (request.httpMethod, url.path) {
+            case ("POST", "/desktop/ask"):
+                let body = try #require(requestBodyData(from: request))
+                let decoded = try JSONSerialization.jsonObject(with: body) as? [String: Any]
+                #expect(decoded?["question"] as? String == "Summarize my work")
+                #expect(decoded?["days"] as? Int == 7)
+                #expect(decoded?["include_chains"] as? Bool == true)
+                payload = #"{"success":true,"data":{"answer":"Summary [1]","citations":[],"cross_domain_links":[],"mode":"retrieval_only","latency_ms":12.0}}"#
+            case ("GET", "/desktop/brief"):
+                #expect(url.query == "period_kind=daily&period_key=2026-12-12")
+                payload = ##"{"success":true,"data":{"id":"b1","period_kind":"daily","period_key":"2026-12-12","summary":"Good day","accomplishments":[],"decisions":[],"blockers":[],"time_breakdown":[],"citations":[],"generated_at":"2026-12-12T18:00:00Z","markdown":"# Brief"}}"##
+            case ("POST", "/desktop/brief/generate"):
+                let body = try #require(requestBodyData(from: request))
+                let decoded = try JSONSerialization.jsonObject(with: body) as? [String: Any]
+                #expect(decoded?["period_kind"] as? String == "weekly")
+                payload = ##"{"success":true,"data":{"id":"b2","period_kind":"weekly","period_key":"2026-W50","summary":"Weekly summary","accomplishments":[],"decisions":[],"blockers":[],"time_breakdown":[],"citations":[],"generated_at":"2026-12-12T18:00:00Z","markdown":"# Weekly"}}"##
+            case ("GET", "/desktop/autolist"):
+                #expect(url.query == "status=open")
+                payload = #"{"success":true,"data":{"items":[],"open_count":0,"done_count":2}}"#
+            case ("POST", "/desktop/autolist/refresh"):
+                let body = try #require(requestBodyData(from: request))
+                let decoded = try JSONSerialization.jsonObject(with: body) as? [String: Any]
+                #expect(decoded?["days"] as? Int == 5)
+                payload = #"{"success":true,"data":{"added":2,"total_open":2,"items":[]}}"#
+            case ("PATCH", "/desktop/autolist/al-1"):
+                let body = try #require(requestBodyData(from: request))
+                let decoded = try JSONSerialization.jsonObject(with: body) as? [String: Any]
+                #expect(decoded?["status"] as? String == "done")
+                payload = #"{"success":true,"data":{"id":"al-1","title":"Ship","context":"Ctx","priority":"high","source_app":null,"receipt_quote":null,"suggested_agent_prompt":"Run tests","status":"done","due_hint":null,"created_at":"2026-12-12T09:00:00Z","updated_at":"2026-12-12T10:00:00Z"}}"#
+            case ("GET", "/desktop/playbooks"):
+                #expect(url.query == "source_kind=observed")
+                payload = #"{"success":true,"data":{"playbooks":[],"total":0}}"#
+            case ("PUT", "/desktop/playbooks/pb-1"):
+                let body = try #require(requestBodyData(from: request))
+                let decoded = try JSONSerialization.jsonObject(with: body) as? [String: Any]
+                #expect(decoded?["title"] as? String == "Edited Playbook")
+                payload = #"{"success":true,"data":{"id":"pb-1","title":"Edited Playbook","description":"Desc","source_kind":"observed","enabled":true,"triggers":[],"tools":[],"steps":["Step 1"],"expected_output":"","troubleshooting":[],"evidence_count":1,"updated_at":"2026-12-12T12:00:00Z"}}"#
+            case ("POST", "/desktop/playbooks/pb-1/toggle"):
+                let body = try #require(requestBodyData(from: request))
+                let decoded = try JSONSerialization.jsonObject(with: body) as? [String: Any]
+                #expect(decoded?["enabled"] as? Bool == false)
+                payload = #"{"success":true,"data":{"id":"pb-1","title":"Edited Playbook","description":"Desc","source_kind":"observed","enabled":false,"triggers":[],"tools":[],"steps":["Step 1"],"expected_output":"","troubleshooting":[],"evidence_count":1,"updated_at":"2026-12-12T12:00:00Z"}}"#
+            case ("POST", "/desktop/playbooks/pb-1/export"):
+                payload = #"{"success":true,"data":{"playbook":{"schema_version":1,"id":"pb-1","title":"Edited Playbook","description":"Desc","triggers":[],"tools":[],"steps":["Step 1"],"expected_output":"","troubleshooting":[],"exported_at":"2026-12-12T12:00:00Z"},"redaction_report":{"redacted_count":1,"categories":["email"],"safe_to_share":true}}}"#
+            case ("POST", "/desktop/playbooks/import"):
+                let body = try #require(requestBodyData(from: request))
+                let decoded = try JSONSerialization.jsonObject(with: body) as? [String: Any]
+                #expect(decoded?["schema_version"] as? Int == 1)
+                payload = #"{"success":true,"data":{"playbook":{"id":"imported-1","title":"Shared","description":"Desc","source_kind":"imported","enabled":true,"triggers":[],"tools":[],"steps":[],"expected_output":"","troubleshooting":[],"evidence_count":0,"updated_at":"2026-12-12T12:00:00Z"},"redaction_report":{"redacted_count":0,"categories":[],"safe_to_share":true}}}"#
+            case ("GET", "/desktop/sources"):
+                payload = #"{"success":true,"data":{"obsidian_vaults":[],"notion_detected":false,"notion_import_count":0,"total_imported_docs":0,"calendar_permission":"not_determined","calendar_events_count":0,"calendar_last_synced_at":null,"health_events_count":0,"ios_companion_connected":false,"ios_companion_events_count":0}}"#
+            case ("POST", "/desktop/sources/import"):
+                let body = try #require(requestBodyData(from: request))
+                let decoded = try JSONSerialization.jsonObject(with: body) as? [String: Any]
+                #expect(decoded?["source_kind"] as? String == "obsidian")
+                payload = #"{"success":true,"data":{"source_kind":"obsidian","path":"/tmp/vault","imported_files":5,"skipped_files":0,"message":"Imported 5 files."}}"#
+            case ("POST", "/desktop/sources/calendar/sync"):
+                let body = try #require(requestBodyData(from: request))
+                let decoded = try JSONSerialization.jsonObject(with: body) as? [String: Any]
+                #expect(decoded?["days_back"] as? Int == 14)
+                #expect(decoded?["days_forward"] as? Int == 7)
+                payload = #"{"success":true,"data":{"synced_count":4,"total_events":10,"permission_status":"authorized","redacted_notes_count":1,"synced_at":"2026-12-12T15:00:00Z"}}"#
+            default:
+                Issue.record("Unexpected Wave 1 request: \(request.httpMethod ?? "?") \(url.absoluteString)")
+                payload = #"{"success":false,"data":null}"#
+            }
+
+            let response = HTTPURLResponse(
+                url: url,
+                statusCode: 200,
+                httpVersion: "HTTP/1.1",
+                headerFields: ["Content-Type": "application/json"]
+            )!
+            return (response, Data(payload.utf8))
+        }
+
+        let client = LavaniaAPIClient(
+            baseURL: URL(string: "http://127.0.0.1:8742")!,
+            token: testToken,
+            session: session
+        )
+
+        let ask = try await client.askLavania(question: "Summarize my work", days: 7)
+        #expect(ask.answer == "Summary [1]")
+
+        let brief = try await client.fetchBrief(periodKind: "daily", periodKey: "2026-12-12")
+        #expect(brief.id == "b1")
+
+        let genBrief = try await client.generateBrief(periodKind: "weekly")
+        #expect(genBrief.periodKey == "2026-W50")
+
+        let autoList = try await client.fetchAutoList(status: "open")
+        #expect(autoList.doneCount == 2)
+
+        let refreshed = try await client.refreshAutoList(days: 5)
+        #expect(refreshed.added == 2)
+
+        let updatedItem = try await client.updateAutoListItem(id: "al-1", status: "done")
+        #expect(updatedItem.status == "done")
+
+        let playbooks = try await client.fetchPlaybooks(sourceKind: "observed")
+        #expect(playbooks.total == 0)
+
+        let edited = try await client.updatePlaybook(id: "pb-1", title: "Edited Playbook", steps: ["Step 1"])
+        #expect(edited.title == "Edited Playbook")
+
+        let toggled = try await client.togglePlaybook(id: "pb-1", enabled: false)
+        #expect(!toggled.enabled)
+
+        let exported = try await client.exportPlaybook(id: "pb-1")
+        #expect(exported.redactionReport.safeToShare)
+
+        let imported = try await client.importPlaybook(
+            jsonData: Data(#"{"schema_version":1,"id":"shared","title":"Shared"}"#.utf8)
+        )
+        #expect(imported.playbook.sourceKind == "imported")
+
+        let sources = try await client.fetchDataSources()
+        #expect(sources.calendarPermission == "not_determined")
+
+        let folderImport = try await client.importSourceFolder(path: "/tmp/vault", sourceKind: "obsidian")
+        #expect(folderImport.importedFiles == 5)
+
+        let calSync = try await client.syncCalendar(daysBack: 14, daysForward: 7)
+        #expect(calSync.syncedCount == 4)
+    }
 }

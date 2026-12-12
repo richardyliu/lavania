@@ -8,6 +8,7 @@ from typing import Literal
 from ..paths import KEYCHAIN_SERVICE
 from .errors import PlatformNotSupportedError
 from .linux.adapter import (
+    LinuxCalendarAdapter,
     LinuxCaptureAdapter,
     LinuxDialogAdapter,
     LinuxHardwareProbeAdapter,
@@ -21,6 +22,7 @@ from .macos.ocr import MacOcrAdapter
 from .macos.secrets import MacKeychainSecretStore
 from .macos.service import MacLaunchAgentServiceManager
 from .protocols import (
+    CalendarAdapter,
     CaptureAdapter,
     DialogAdapter,
     HardwareProbeAdapter,
@@ -29,6 +31,7 @@ from .protocols import (
     ServiceManagerAdapter,
 )
 from .windows.adapter import (
+    WindowsCalendarAdapter,
     WindowsCaptureAdapter,
     WindowsDialogAdapter,
     WindowsHardwareProbeAdapter,
@@ -133,3 +136,23 @@ def get_dialog_adapter(os_name: str | None = None) -> DialogAdapter:
     if target == "windows":
         return WindowsDialogAdapter()
     return LinuxDialogAdapter()
+
+
+def get_calendar_adapter(os_name: str | None = None) -> CalendarAdapter:
+    """Return the :class:`CalendarAdapter` implementation for the target OS.
+
+    Lazy-imports ``lavania.platform.macos.calendar.MacCalendarAdapter`` on
+    macOS so the calendar adapter remains decoupled from core platform imports.
+    """
+    target = current_os(os_name)
+    if target == "darwin":
+        try:
+            from .macos.calendar import MacCalendarAdapter
+        except ModuleNotFoundError as exc:
+            raise PlatformNotSupportedError(
+                "macOS calendar adapter is not available in this build."
+            ) from exc
+        return MacCalendarAdapter()
+    if target == "windows":
+        return WindowsCalendarAdapter()
+    return LinuxCalendarAdapter()

@@ -17,8 +17,12 @@ extension ApiEnvelope: Equatable where T: Equatable {}
 // MARK: - Desktop Navigation
 
 public enum DesktopSection: String, CaseIterable, Identifiable, Sendable, Hashable {
-    case overview
+    case ask
+    case brief
+    case playbooks
     case constellation
+    case overview
+    case sources
     case privacy
     case hardware
     case agents
@@ -29,16 +33,24 @@ public enum DesktopSection: String, CaseIterable, Identifiable, Sendable, Hashab
 
     public var title: String {
         switch self {
-        case .overview:
-            return "Overview"
+        case .ask:
+            return "Ask Lavania"
+        case .brief:
+            return "Daily Brief"
+        case .playbooks:
+            return "Playbooks"
         case .constellation:
             return "Constellation"
+        case .overview:
+            return "Overview"
+        case .sources:
+            return "Data Sources"
         case .privacy:
             return "Privacy Firewall"
         case .hardware:
             return "Hardware & Edge"
         case .agents:
-            return "Agents & MCP"
+            return "Connect Agents"
         case .permissions:
             return "Permissions"
         case .licenses:
@@ -48,18 +60,26 @@ public enum DesktopSection: String, CaseIterable, Identifiable, Sendable, Hashab
 
     public var systemImage: String {
         switch self {
-        case .overview:
-            return "square.grid.2x2"
-        case .constellation:
+        case .ask:
             return "sparkles"
+        case .brief:
+            return "checklist"
+        case .playbooks:
+            return "book.pages"
+        case .constellation:
+            return "globe"
+        case .overview:
+            return "gauge.with.dots.needle.33percent"
+        case .sources:
+            return "tray.and.arrow.down"
         case .privacy:
-            return "lock.shield"
+            return "shield.lefthalf.filled"
         case .hardware:
             return "cpu"
         case .agents:
-            return "point.3.connected.trianglepath.dotted"
+            return "link"
         case .permissions:
-            return "checkmark.shield"
+            return "hand.raised"
         case .licenses:
             return "doc.text"
         }
@@ -521,5 +541,443 @@ public struct BrowserBootstrapPayload: Codable, Sendable, Equatable {
     public init(bootstrapUrl: String, expiresInSeconds: Int? = nil) {
         self.bootstrapUrl = bootstrapUrl
         self.expiresInSeconds = expiresInSeconds
+    }
+}
+
+// MARK: - Wave 1 Pillar 1: Ask Lavania Payloads
+
+public struct AskCitation: Codable, Sendable, Equatable, Identifiable {
+    public let id: String
+    public let sourceType: String
+    public let appName: String?
+    public let timestamp: String?
+    public let title: String
+    public let quote: String
+    public let isDirectEvidence: Bool
+
+    public init(
+        id: String,
+        sourceType: String,
+        appName: String? = nil,
+        timestamp: String? = nil,
+        title: String,
+        quote: String,
+        isDirectEvidence: Bool = true
+    ) {
+        self.id = id
+        self.sourceType = sourceType
+        self.appName = appName
+        self.timestamp = timestamp
+        self.title = title
+        self.quote = quote
+        self.isDirectEvidence = isDirectEvidence
+    }
+}
+
+public struct CrossDomainLink: Codable, Sendable, Equatable, Identifiable {
+    public let kind: String
+    public let summary: String
+    public let sources: [String]
+
+    public var id: String { "\(kind):\(summary)" }
+
+    public init(kind: String, summary: String, sources: [String]) {
+        self.kind = kind
+        self.summary = summary
+        self.sources = sources
+    }
+}
+
+public struct AskResponsePayload: Codable, Sendable, Equatable {
+    public let answer: String
+    public let citations: [AskCitation]
+    public let crossDomainLinks: [CrossDomainLink]
+    public let mode: String
+    public let latencyMs: Double
+
+    public init(
+        answer: String,
+        citations: [AskCitation],
+        crossDomainLinks: [CrossDomainLink],
+        mode: String,
+        latencyMs: Double
+    ) {
+        self.answer = answer
+        self.citations = citations
+        self.crossDomainLinks = crossDomainLinks
+        self.mode = mode
+        self.latencyMs = latencyMs
+    }
+}
+
+public struct AskChatTurn: Codable, Sendable, Equatable, Identifiable {
+    public let id: String
+    public let question: String
+    public let response: AskResponsePayload?
+    public let errorMessage: String?
+    public let askedAt: Date
+
+    public init(
+        id: String = UUID().uuidString,
+        question: String,
+        response: AskResponsePayload? = nil,
+        errorMessage: String? = nil,
+        askedAt: Date = Date()
+    ) {
+        self.id = id
+        self.question = question
+        self.response = response
+        self.errorMessage = errorMessage
+        self.askedAt = askedAt
+    }
+}
+
+// MARK: - Wave 1 Pillar 2: Daily Brief & Auto-List Payloads
+
+public struct AppTimeSlice: Codable, Sendable, Equatable, Identifiable {
+    public let appName: String
+    public let minutes: Double
+    public let sharePct: Double
+
+    public var id: String { appName }
+
+    public init(appName: String, minutes: Double, sharePct: Double) {
+        self.appName = appName
+        self.minutes = minutes
+        self.sharePct = sharePct
+    }
+}
+
+public struct BriefPayload: Codable, Sendable, Equatable, Identifiable {
+    public let id: String
+    public let periodKind: String
+    public let periodKey: String
+    public let summary: String
+    public let accomplishments: [String]
+    public let decisions: [String]
+    public let blockers: [String]
+    public let timeBreakdown: [AppTimeSlice]
+    public let citations: [AskCitation]
+    public let generatedAt: String
+    public let markdown: String
+
+    public init(
+        id: String,
+        periodKind: String,
+        periodKey: String,
+        summary: String,
+        accomplishments: [String],
+        decisions: [String],
+        blockers: [String],
+        timeBreakdown: [AppTimeSlice],
+        citations: [AskCitation],
+        generatedAt: String,
+        markdown: String
+    ) {
+        self.id = id
+        self.periodKind = periodKind
+        self.periodKey = periodKey
+        self.summary = summary
+        self.accomplishments = accomplishments
+        self.decisions = decisions
+        self.blockers = blockers
+        self.timeBreakdown = timeBreakdown
+        self.citations = citations
+        self.generatedAt = generatedAt
+        self.markdown = markdown
+    }
+}
+
+public struct AutoListItem: Codable, Sendable, Equatable, Identifiable {
+    public let id: String
+    public let title: String
+    public let context: String
+    public let priority: String
+    public let sourceApp: String?
+    public let receiptQuote: String?
+    public let suggestedAgentPrompt: String
+    public let status: String
+    public let dueHint: String?
+    public let createdAt: String
+    public let updatedAt: String
+
+    public init(
+        id: String,
+        title: String,
+        context: String,
+        priority: String,
+        sourceApp: String? = nil,
+        receiptQuote: String? = nil,
+        suggestedAgentPrompt: String,
+        status: String,
+        dueHint: String? = nil,
+        createdAt: String,
+        updatedAt: String
+    ) {
+        self.id = id
+        self.title = title
+        self.context = context
+        self.priority = priority
+        self.sourceApp = sourceApp
+        self.receiptQuote = receiptQuote
+        self.suggestedAgentPrompt = suggestedAgentPrompt
+        self.status = status
+        self.dueHint = dueHint
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+    }
+}
+
+public struct AutoListPayload: Codable, Sendable, Equatable {
+    public let items: [AutoListItem]
+    public let openCount: Int
+    public let doneCount: Int
+
+    public init(items: [AutoListItem], openCount: Int, doneCount: Int) {
+        self.items = items
+        self.openCount = openCount
+        self.doneCount = doneCount
+    }
+}
+
+public struct AutoListRefreshPayload: Codable, Sendable, Equatable {
+    public let added: Int
+    public let totalOpen: Int
+    public let items: [AutoListItem]
+
+    public init(added: Int, totalOpen: Int, items: [AutoListItem]) {
+        self.added = added
+        self.totalOpen = totalOpen
+        self.items = items
+    }
+}
+
+// MARK: - Wave 1 Pillar 3: Playbook Hub Payloads
+
+public struct PlaybookItem: Codable, Sendable, Equatable, Identifiable {
+    public let id: String
+    public let title: String
+    public let description: String
+    public let sourceKind: String
+    public let enabled: Bool
+    public let triggers: [String]
+    public let tools: [String]
+    public let steps: [String]
+    public let expectedOutput: String
+    public let troubleshooting: [String]
+    public let evidenceCount: Int
+    public let updatedAt: String
+
+    public init(
+        id: String,
+        title: String,
+        description: String,
+        sourceKind: String,
+        enabled: Bool,
+        triggers: [String],
+        tools: [String],
+        steps: [String],
+        expectedOutput: String,
+        troubleshooting: [String],
+        evidenceCount: Int,
+        updatedAt: String
+    ) {
+        self.id = id
+        self.title = title
+        self.description = description
+        self.sourceKind = sourceKind
+        self.enabled = enabled
+        self.triggers = triggers
+        self.tools = tools
+        self.steps = steps
+        self.expectedOutput = expectedOutput
+        self.troubleshooting = troubleshooting
+        self.evidenceCount = evidenceCount
+        self.updatedAt = updatedAt
+    }
+}
+
+public struct PlaybooksListPayload: Codable, Sendable, Equatable {
+    public let playbooks: [PlaybookItem]
+    public let total: Int
+
+    public init(playbooks: [PlaybookItem], total: Int) {
+        self.playbooks = playbooks
+        self.total = total
+    }
+}
+
+public struct RedactionReport: Codable, Sendable, Equatable {
+    public let redactedCount: Int
+    public let categories: [String]
+    public let safeToShare: Bool
+
+    public init(redactedCount: Int, categories: [String], safeToShare: Bool) {
+        self.redactedCount = redactedCount
+        self.categories = categories
+        self.safeToShare = safeToShare
+    }
+}
+
+public struct ShareablePlaybookDocument: Codable, Sendable, Equatable, Identifiable {
+    public let schemaVersion: Int
+    public let id: String
+    public let title: String
+    public let description: String
+    public let triggers: [String]
+    public let tools: [String]
+    public let steps: [String]
+    public let expectedOutput: String
+    public let troubleshooting: [String]
+    public let exportedAt: String
+
+    public init(
+        schemaVersion: Int = 1,
+        id: String,
+        title: String,
+        description: String,
+        triggers: [String],
+        tools: [String],
+        steps: [String],
+        expectedOutput: String,
+        troubleshooting: [String],
+        exportedAt: String
+    ) {
+        self.schemaVersion = schemaVersion
+        self.id = id
+        self.title = title
+        self.description = description
+        self.triggers = triggers
+        self.tools = tools
+        self.steps = steps
+        self.expectedOutput = expectedOutput
+        self.troubleshooting = troubleshooting
+        self.exportedAt = exportedAt
+    }
+
+    public func encodedShareableJSON() throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try encoder.encode(self)
+    }
+}
+
+public struct PlaybookExportPayload: Codable, Sendable, Equatable {
+    public let playbook: ShareablePlaybookDocument
+    public let redactionReport: RedactionReport
+
+    public init(playbook: ShareablePlaybookDocument, redactionReport: RedactionReport) {
+        self.playbook = playbook
+        self.redactionReport = redactionReport
+    }
+}
+
+public struct PlaybookImportPayload: Codable, Sendable, Equatable {
+    public let playbook: PlaybookItem
+    public let redactionReport: RedactionReport
+
+    public init(playbook: PlaybookItem, redactionReport: RedactionReport) {
+        self.playbook = playbook
+        self.redactionReport = redactionReport
+    }
+}
+
+// MARK: - Wave 1 Pillar 4: Data Sources & Calendar Payloads
+
+public struct ObsidianVaultInfo: Codable, Sendable, Equatable, Identifiable {
+    public let name: String
+    public let path: String
+    public let markdownFiles: Int
+    public let imported: Bool
+
+    public var id: String { path }
+
+    public init(name: String, path: String, markdownFiles: Int, imported: Bool) {
+        self.name = name
+        self.path = path
+        self.markdownFiles = markdownFiles
+        self.imported = imported
+    }
+}
+
+public struct DataSourcesPayload: Codable, Sendable, Equatable {
+    public let obsidianVaults: [ObsidianVaultInfo]
+    public let notionDetected: Bool
+    public let notionImportCount: Int
+    public let totalImportedDocs: Int
+    public let calendarPermission: String
+    public let calendarEventsCount: Int
+    public let calendarLastSyncedAt: String?
+    public let healthEventsCount: Int
+    public let iosCompanionConnected: Bool
+    public let iosCompanionEventsCount: Int
+
+    public init(
+        obsidianVaults: [ObsidianVaultInfo],
+        notionDetected: Bool,
+        notionImportCount: Int,
+        totalImportedDocs: Int,
+        calendarPermission: String,
+        calendarEventsCount: Int,
+        calendarLastSyncedAt: String?,
+        healthEventsCount: Int,
+        iosCompanionConnected: Bool,
+        iosCompanionEventsCount: Int
+    ) {
+        self.obsidianVaults = obsidianVaults
+        self.notionDetected = notionDetected
+        self.notionImportCount = notionImportCount
+        self.totalImportedDocs = totalImportedDocs
+        self.calendarPermission = calendarPermission
+        self.calendarEventsCount = calendarEventsCount
+        self.calendarLastSyncedAt = calendarLastSyncedAt
+        self.healthEventsCount = healthEventsCount
+        self.iosCompanionConnected = iosCompanionConnected
+        self.iosCompanionEventsCount = iosCompanionEventsCount
+    }
+}
+
+public struct SourceImportPayload: Codable, Sendable, Equatable {
+    public let sourceKind: String
+    public let path: String
+    public let importedFiles: Int
+    public let skippedFiles: Int
+    public let message: String
+
+    public init(
+        sourceKind: String,
+        path: String,
+        importedFiles: Int,
+        skippedFiles: Int,
+        message: String
+    ) {
+        self.sourceKind = sourceKind
+        self.path = path
+        self.importedFiles = importedFiles
+        self.skippedFiles = skippedFiles
+        self.message = message
+    }
+}
+
+public struct CalendarSyncPayload: Codable, Sendable, Equatable {
+    public let syncedCount: Int
+    public let totalEvents: Int
+    public let permissionStatus: String
+    public let redactedNotesCount: Int
+    public let syncedAt: String
+
+    public init(
+        syncedCount: Int,
+        totalEvents: Int,
+        permissionStatus: String,
+        redactedNotesCount: Int,
+        syncedAt: String
+    ) {
+        self.syncedCount = syncedCount
+        self.totalEvents = totalEvents
+        self.permissionStatus = permissionStatus
+        self.redactedNotesCount = redactedNotesCount
+        self.syncedAt = syncedAt
     }
 }

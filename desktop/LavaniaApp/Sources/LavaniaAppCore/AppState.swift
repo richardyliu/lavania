@@ -20,6 +20,15 @@ public final class AppState {
     public var lastRefreshedAt: Date?
     public var runtimeSourceDescription: String
 
+    // MARK: - Wave 1 Productivity State
+
+    public var askHistory: [AskChatTurn] = []
+    public var isAsking: Bool = false
+    public var currentBrief: BriefPayload?
+    public var autoListItems: [AutoListItem] = []
+    public var playbooks: [PlaybookItem] = []
+    public var dataSources: DataSourcesPayload?
+
     // MARK: - Dependencies
 
     @ObservationIgnored
@@ -240,7 +249,253 @@ public final class AppState {
         infoBanner = nil
     }
 
+    // MARK: - Wave 1 Pillar 1: Ask Lavania Actions
+
+    public func sendAskQuestion(_ question: String, days: Int? = nil) async {
+        let trimmed = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            errorBanner = "Enter a question to ask Lavania."
+            return
+        }
+
+        let turnId = UUID().uuidString
+        let askedAt = Date()
+        askHistory.append(
+            AskChatTurn(
+                id: turnId,
+                question: trimmed,
+                response: nil,
+                errorMessage: nil,
+                askedAt: askedAt
+            )
+        )
+        isAsking = true
+        errorBanner = nil
+        defer { isAsking = false }
+
+        do {
+            let response = try await client.askLavania(
+                question: trimmed,
+                days: days,
+                sources: nil,
+                includeChains: true
+            )
+            replaceAskTurn(
+                AskChatTurn(
+                    id: turnId,
+                    question: trimmed,
+                    response: response,
+                    errorMessage: nil,
+                    askedAt: askedAt
+                )
+            )
+        } catch {
+            let message = error.localizedDescription
+            replaceAskTurn(
+                AskChatTurn(
+                    id: turnId,
+                    question: trimmed,
+                    response: nil,
+                    errorMessage: message,
+                    askedAt: askedAt
+                )
+            )
+            errorBanner = message
+        }
+    }
+
+    public func clearAskHistory() {
+        askHistory = []
+    }
+
+    // MARK: - Wave 1 Pillar 2: Daily Brief & Auto-List Actions
+
+    public func loadBrief(periodKind: String = "daily", periodKey: String? = nil) async {
+        errorBanner = nil
+        do {
+            currentBrief = try await client.fetchBrief(
+                periodKind: periodKind,
+                periodKey: periodKey
+            )
+        } catch let error as LavaniaAPIError {
+            if case let .httpError(statusCode, _) = error, statusCode == 404 {
+                currentBrief = nil
+                return
+            }
+            errorBanner = error.localizedDescription
+        } catch {
+            errorBanner = error.localizedDescription
+        }
+    }
+
+    public func generateBrief(periodKind: String = "daily", periodKey: String? = nil) async {
+        await performAction { [self] in
+            let generated = try await client.generateBrief(
+                periodKind: periodKind,
+                periodKey: periodKey
+            )
+            currentBrief = generated
+            infoBanner = "Generated \(generated.periodKind) brief for \(generated.periodKey)."
+        }
+    }
+
+    public func loadAutoList(status: String? = nil) async {
+        errorBanner = nil
+        do {
+            let payload = try await client.fetchAutoList(status: status)
+            autoListItems = payload.items
+        } catch {
+            errorBanner = error.localizedDescription
+        }
+    }
+
+    public func refreshAutoList() async {
+        await performAction { [self] in
+            let result = try await client.refreshAutoList(days: 3)
+            autoListItems = result.items
+            infoBanner = "Auto-List refreshed (\(result.added) added, \(result.totalOpen) open)."
+        }
+    }
+
+    public func updateAutoListStatus(itemId: String, status: String) async {
+        await performAction { [self] in
+            let updated = try await client.updateAutoListItem(id: itemId, status: status)
+            if let index = autoListItems.firstIndex(where: { $0.id == updated.id }) {
+                autoListItems[index] = updated
+            } else {
+                autoListItems.append(updated)
+            }
+            infoBanner = "Updated task '\(updated.title)' to \(updated.status)."
+        }
+    }
+
+    // MARK: - Wave 1 Pillar 3: Playbook Hub Actions
+
+    public func loadPlaybooks() async {
+        errorBanner = nil
+        do {
+            let payload = try await client.fetchPlaybooks(sourceKind: nil)
+            playbooks = payload.playbooks
+        } catch {
+            errorBanner = error.localizedDescription
+        }
+    }
+
+    public func togglePlaybook(id: String, enabled: Bool) async {
+        await performAction { [self] in
+            let updated = try await client.togglePlaybook(id: id, enabled: enabled)
+            upsertPlaybook(updated)
+            infoBanner = updated.enabled
+                ? "Enabled playbook '\(updated.title)' for connected agents."
+                : "Disabled playbook '\(updated.title)' for connected agents."
+        }
+    }
+
+    public func updatePlaybook(
+        id: String,
+        title: String,
+        description: String,
+        triggers: [String],
+        steps: [String]
+    ) async {
+        await performAction { [self] in
+            let updated = try await client.updatePlaybook(
+                id: id,
+                title: title,
+                description: description,
+                triggers: triggers,
+                steps: steps,
+                enabled: nil
+            )
+            upsertPlaybook(updated)
+            infoBanner = "Saved playbook '\(updated.title)'."
+        }
+    }
+
+    public func exportPlaybook(id: String) async -> PlaybookExportPayload? {
+        isBusyAction = true
+        errorBanner = nil
+        defer { isBusyAction = false }
+
+        do {
+            let exported = try await client.exportPlaybook(id: id)
+            infoBanner =
+                "Exported shareable playbook with \(exported.redactionReport.redactedCount) personal items redacted."
+            return exported
+        } catch {
+            errorBanner = error.localizedDescription
+            return nil
+        }
+    }
+
+    public func importPlaybook(jsonData: Data) async -> PlaybookImportPayload? {
+        isBusyAction = true
+        errorBanner = nil
+        defer { isBusyAction = false }
+
+        do {
+            let imported = try await client.importPlaybook(jsonData: jsonData)
+            upsertPlaybook(imported.playbook)
+            infoBanner = "Imported playbook '\(imported.playbook.title)'."
+            return imported
+        } catch {
+            errorBanner = error.localizedDescription
+            return nil
+        }
+    }
+
+    // MARK: - Wave 1 Pillar 4: Data Sources & Calendar Actions
+
+    public func loadDataSources() async {
+        errorBanner = nil
+        do {
+            dataSources = try await client.fetchDataSources()
+        } catch {
+            errorBanner = error.localizedDescription
+        }
+    }
+
+    public func importSourceFolder(path: String, sourceKind: String) async {
+        await performAction { [self] in
+            let result = try await client.importSourceFolder(path: path, sourceKind: sourceKind)
+            infoBanner = result.message
+            if let refreshed = try? await client.fetchDataSources() {
+                dataSources = refreshed
+            }
+        }
+    }
+
+    public func syncCalendar(daysBack: Int = 30, daysForward: Int = 14) async {
+        await performAction { [self] in
+            let result = try await client.syncCalendar(
+                daysBack: daysBack,
+                daysForward: daysForward
+            )
+            infoBanner =
+                "Synced \(result.syncedCount) calendar events (\(result.totalEvents) total)."
+            if let refreshed = try? await client.fetchDataSources() {
+                dataSources = refreshed
+            }
+        }
+    }
+
     // MARK: - Private Helpers
+
+    private func replaceAskTurn(_ turn: AskChatTurn) {
+        if let index = askHistory.firstIndex(where: { $0.id == turn.id }) {
+            askHistory[index] = turn
+        } else {
+            askHistory.append(turn)
+        }
+    }
+
+    private func upsertPlaybook(_ item: PlaybookItem) {
+        if let index = playbooks.firstIndex(where: { $0.id == item.id }) {
+            playbooks[index] = item
+        } else {
+            playbooks.insert(item, at: 0)
+        }
+    }
 
     private func performAction(_ operation: () async throws -> Void) async {
         isBusyAction = true

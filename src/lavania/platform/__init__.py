@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from .errors import PlatformNotSupportedError
 from .protocols import (
+    CalendarAdapter,
     CaptureAdapter,
     DialogAdapter,
     HardwareProbeAdapter,
@@ -17,6 +18,7 @@ from .protocols import (
 from .registry import (
     CanonicalOs,
     current_os,
+    get_calendar_adapter,
     get_capture_adapter,
     get_dialog_adapter,
     get_hardware_probe_adapter,
@@ -30,6 +32,7 @@ from .wire import WIRE_SCHEMA_VERSION, CaptureEvent, iter_ndjson_events
 
 __all__ = [
     "WIRE_SCHEMA_VERSION",
+    "CalendarAdapter",
     "CanonicalOs",
     "CaptureAdapter",
     "CaptureEvent",
@@ -44,6 +47,7 @@ __all__ = [
     "SecretStoreAdapter",
     "ServiceManagerAdapter",
     "current_os",
+    "get_calendar_adapter",
     "get_capture_adapter",
     "get_dialog_adapter",
     "get_hardware_probe_adapter",

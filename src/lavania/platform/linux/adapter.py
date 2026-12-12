@@ -1,10 +1,10 @@
 """Linux typed platform adapter stubs (not yet implemented in v1).
 
-All six platform protocol implementations raise a clear English
+All seven platform protocol implementations raise a clear English
 :class:`PlatformNotSupportedError` describing the planned native Linux
 integration path (AT-SPI2 + Wayland/X11 Portal, ONNX PP-OCRv6 / Tesseract,
-freedesktop Secret Service / libsecret, systemd --user, /proc/meminfo, and
-xdg-desktop-portal dialogs).
+freedesktop Secret Service / libsecret, systemd --user, /proc/meminfo,
+xdg-desktop-portal dialogs, and Evolution Data Server / CalDAV).
 """
 
 from __future__ import annotations
@@ -204,3 +204,14 @@ class LinuxDialogAdapter:
     def open_privacy_settings(self, pane: str) -> bool:
         del pane
         raise _unsupported("privacy settings", "xdg-desktop-portal Settings")
+
+
+class LinuxCalendarAdapter:
+    """Typed Linux stub implementing :class:`CalendarAdapter`."""
+
+    def permission_status(self) -> str:
+        raise _unsupported("calendar", "Evolution Data Server / CalDAV local store")
+
+    def fetch_events(self, start_iso: str, end_iso: str) -> list[dict[str, Any]]:
+        del start_iso, end_iso
+        raise _unsupported("calendar", "Evolution Data Server / CalDAV local store")

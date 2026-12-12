@@ -59,6 +59,34 @@ public protocol LavaniaAPIClientProtocol: Sendable {
     func installMCPClient(_ clientId: String) async throws -> MCPInstallPayload
     func triggerModelBuild() async throws -> ModelBuildPayload
     func createConstellationBootstrapURL() async throws -> URL
+
+    // Wave 1 Productivity API
+    func askLavania(
+        question: String,
+        days: Int?,
+        sources: [String]?,
+        includeChains: Bool
+    ) async throws -> AskResponsePayload
+    func fetchBrief(periodKind: String, periodKey: String?) async throws -> BriefPayload
+    func generateBrief(periodKind: String, periodKey: String?) async throws -> BriefPayload
+    func fetchAutoList(status: String?) async throws -> AutoListPayload
+    func refreshAutoList(days: Int) async throws -> AutoListRefreshPayload
+    func updateAutoListItem(id: String, status: String) async throws -> AutoListItem
+    func fetchPlaybooks(sourceKind: String?) async throws -> PlaybooksListPayload
+    func updatePlaybook(
+        id: String,
+        title: String?,
+        description: String?,
+        triggers: [String]?,
+        steps: [String]?,
+        enabled: Bool?
+    ) async throws -> PlaybookItem
+    func togglePlaybook(id: String, enabled: Bool) async throws -> PlaybookItem
+    func exportPlaybook(id: String) async throws -> PlaybookExportPayload
+    func importPlaybook(jsonData: Data) async throws -> PlaybookImportPayload
+    func fetchDataSources() async throws -> DataSourcesPayload
+    func importSourceFolder(path: String, sourceKind: String) async throws -> SourceImportPayload
+    func syncCalendar(daysBack: Int, daysForward: Int) async throws -> CalendarSyncPayload
 }
 
 public extension LavaniaAPIClientProtocol {
@@ -72,6 +100,78 @@ public extension LavaniaAPIClientProtocol {
 
     func purgeVault(confirm: Bool = true) async throws -> PrivacyPurgePayload {
         try await purgeVault(confirm: confirm)
+    }
+
+    func askLavania(
+        question: String,
+        days: Int? = nil,
+        sources: [String]? = nil,
+        includeChains: Bool = true
+    ) async throws -> AskResponsePayload {
+        try await askLavania(
+            question: question,
+            days: days,
+            sources: sources,
+            includeChains: includeChains
+        )
+    }
+
+    func fetchBrief(
+        periodKind: String = "daily",
+        periodKey: String? = nil
+    ) async throws -> BriefPayload {
+        try await fetchBrief(periodKind: periodKind, periodKey: periodKey)
+    }
+
+    func generateBrief(
+        periodKind: String = "daily",
+        periodKey: String? = nil
+    ) async throws -> BriefPayload {
+        try await generateBrief(periodKind: periodKind, periodKey: periodKey)
+    }
+
+    func fetchAutoList(status: String? = nil) async throws -> AutoListPayload {
+        try await fetchAutoList(status: status)
+    }
+
+    func refreshAutoList(days: Int = 3) async throws -> AutoListRefreshPayload {
+        try await refreshAutoList(days: days)
+    }
+
+    func fetchPlaybooks(sourceKind: String? = nil) async throws -> PlaybooksListPayload {
+        try await fetchPlaybooks(sourceKind: sourceKind)
+    }
+
+    func updatePlaybook(
+        id: String,
+        title: String? = nil,
+        description: String? = nil,
+        triggers: [String]? = nil,
+        steps: [String]? = nil,
+        enabled: Bool? = nil
+    ) async throws -> PlaybookItem {
+        try await updatePlaybook(
+            id: id,
+            title: title,
+            description: description,
+            triggers: triggers,
+            steps: steps,
+            enabled: enabled
+        )
+    }
+
+    func importSourceFolder(
+        path: String,
+        sourceKind: String = "folder"
+    ) async throws -> SourceImportPayload {
+        try await importSourceFolder(path: path, sourceKind: sourceKind)
+    }
+
+    func syncCalendar(
+        daysBack: Int = 30,
+        daysForward: Int = 14
+    ) async throws -> CalendarSyncPayload {
+        try await syncCalendar(daysBack: daysBack, daysForward: daysForward)
     }
 }
 
@@ -99,6 +199,70 @@ private struct PrivacyTestRequest: Encodable, Sendable {
 
 private struct PrivacyPurgeRequest: Encodable, Sendable {
     let confirm: Bool
+}
+
+private struct AskLavaniaRequest: Encodable, Sendable {
+    let question: String
+    let days: Int?
+    let sources: [String]?
+    let includeChains: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case question
+        case days
+        case sources
+        case includeChains = "include_chains"
+    }
+}
+
+private struct BriefGenerateRequest: Encodable, Sendable {
+    let periodKind: String
+    let periodKey: String?
+
+    enum CodingKeys: String, CodingKey {
+        case periodKind = "period_kind"
+        case periodKey = "period_key"
+    }
+}
+
+private struct AutoListRefreshRequest: Encodable, Sendable {
+    let days: Int
+}
+
+private struct AutoListUpdateRequest: Encodable, Sendable {
+    let status: String
+}
+
+private struct PlaybookUpdateRequest: Encodable, Sendable {
+    let title: String?
+    let description: String?
+    let triggers: [String]?
+    let steps: [String]?
+    let enabled: Bool?
+}
+
+private struct PlaybookToggleRequest: Encodable, Sendable {
+    let enabled: Bool
+}
+
+private struct SourceImportRequest: Encodable, Sendable {
+    let path: String
+    let sourceKind: String
+
+    enum CodingKeys: String, CodingKey {
+        case path
+        case sourceKind = "source_kind"
+    }
+}
+
+private struct CalendarSyncRequest: Encodable, Sendable {
+    let daysBack: Int
+    let daysForward: Int
+
+    enum CodingKeys: String, CodingKey {
+        case daysBack = "days_back"
+        case daysForward = "days_forward"
+    }
 }
 
 private struct FastAPIErrorPayload: Decodable {
@@ -398,6 +562,153 @@ public final class LavaniaAPIClient: LavaniaAPIClientProtocol, Sendable {
             throw LavaniaAPIError.nonLoopbackHostRejected(rejectedHost)
         }
         return resolved
+    }
+
+    // MARK: - Wave 1 Productivity API Methods
+
+    public func askLavania(
+        question: String,
+        days: Int?,
+        sources: [String]?,
+        includeChains: Bool
+    ) async throws -> AskResponsePayload {
+        try await send(
+            method: "POST",
+            path: "/desktop/ask",
+            body: AskLavaniaRequest(
+                question: question,
+                days: days,
+                sources: sources,
+                includeChains: includeChains
+            )
+        )
+    }
+
+    public func fetchBrief(periodKind: String, periodKey: String?) async throws -> BriefPayload {
+        var queryItems = [URLQueryItem(name: "period_kind", value: periodKind)]
+        if let periodKey, !periodKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            queryItems.append(URLQueryItem(name: "period_key", value: periodKey))
+        }
+        return try await send(method: "GET", path: "/desktop/brief", queryItems: queryItems)
+    }
+
+    public func generateBrief(periodKind: String, periodKey: String?) async throws -> BriefPayload {
+        try await send(
+            method: "POST",
+            path: "/desktop/brief/generate",
+            body: BriefGenerateRequest(periodKind: periodKind, periodKey: periodKey)
+        )
+    }
+
+    public func fetchAutoList(status: String?) async throws -> AutoListPayload {
+        var queryItems: [URLQueryItem] = []
+        if let status, !status.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            queryItems.append(URLQueryItem(name: "status", value: status))
+        }
+        return try await send(method: "GET", path: "/desktop/autolist", queryItems: queryItems)
+    }
+
+    public func refreshAutoList(days: Int) async throws -> AutoListRefreshPayload {
+        try await send(
+            method: "POST",
+            path: "/desktop/autolist/refresh",
+            body: AutoListRefreshRequest(days: days)
+        )
+    }
+
+    public func updateAutoListItem(id: String, status: String) async throws -> AutoListItem {
+        let encoded = try encodePathSegment(id, label: "auto-list item")
+        return try await send(
+            method: "PATCH",
+            path: "/desktop/autolist/\(encoded)",
+            body: AutoListUpdateRequest(status: status)
+        )
+    }
+
+    public func fetchPlaybooks(sourceKind: String?) async throws -> PlaybooksListPayload {
+        var queryItems: [URLQueryItem] = []
+        if let sourceKind, !sourceKind.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            queryItems.append(URLQueryItem(name: "source_kind", value: sourceKind))
+        }
+        return try await send(method: "GET", path: "/desktop/playbooks", queryItems: queryItems)
+    }
+
+    public func updatePlaybook(
+        id: String,
+        title: String?,
+        description: String?,
+        triggers: [String]?,
+        steps: [String]?,
+        enabled: Bool?
+    ) async throws -> PlaybookItem {
+        let encoded = try encodePathSegment(id, label: "playbook")
+        return try await send(
+            method: "PUT",
+            path: "/desktop/playbooks/\(encoded)",
+            body: PlaybookUpdateRequest(
+                title: title,
+                description: description,
+                triggers: triggers,
+                steps: steps,
+                enabled: enabled
+            )
+        )
+    }
+
+    public func togglePlaybook(id: String, enabled: Bool) async throws -> PlaybookItem {
+        let encoded = try encodePathSegment(id, label: "playbook")
+        return try await send(
+            method: "POST",
+            path: "/desktop/playbooks/\(encoded)/toggle",
+            body: PlaybookToggleRequest(enabled: enabled)
+        )
+    }
+
+    public func exportPlaybook(id: String) async throws -> PlaybookExportPayload {
+        let encoded = try encodePathSegment(id, label: "playbook")
+        return try await send(method: "POST", path: "/desktop/playbooks/\(encoded)/export")
+    }
+
+    public func importPlaybook(jsonData: Data) async throws -> PlaybookImportPayload {
+        try await executeRequest(
+            method: "POST",
+            path: "/desktop/playbooks/import",
+            queryItems: [],
+            bodyData: jsonData
+        )
+    }
+
+    public func fetchDataSources() async throws -> DataSourcesPayload {
+        try await send(method: "GET", path: "/desktop/sources")
+    }
+
+    public func importSourceFolder(path: String, sourceKind: String) async throws -> SourceImportPayload {
+        try await send(
+            method: "POST",
+            path: "/desktop/sources/import",
+            body: SourceImportRequest(path: path, sourceKind: sourceKind)
+        )
+    }
+
+    public func syncCalendar(daysBack: Int, daysForward: Int) async throws -> CalendarSyncPayload {
+        try await send(
+            method: "POST",
+            path: "/desktop/sources/calendar/sync",
+            body: CalendarSyncRequest(daysBack: daysBack, daysForward: daysForward)
+        )
+    }
+
+    private func encodePathSegment(_ identifier: String, label: String) throws -> String {
+        let trimmed = identifier.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              !trimmed.contains("/"),
+              !trimmed.contains("\\"),
+              !trimmed.contains(".."),
+              let encoded = trimmed.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)
+        else {
+            throw LavaniaAPIError.invalidURL("Invalid \(label) identifier: \(identifier)")
+        }
+        return encoded
     }
 
     // MARK: - Internal Transport

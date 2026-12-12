@@ -1,9 +1,10 @@
 """Windows typed platform adapter stubs (not yet implemented in v1).
 
-All six platform protocol implementations raise a clear English
+All seven platform protocol implementations raise a clear English
 :class:`PlatformNotSupportedError` describing the planned native Windows
 integration path (UIAutomation, WinRT OCR / ONNX PP-OCRv6, Credential Manager
-/ DPAPI, Windows Task Scheduler / Service, WMI / DXGI, and Win32 dialogs).
+/ DPAPI, Windows Task Scheduler / Service, WMI / DXGI, Win32 dialogs, and
+AppointmentStore calendar access).
 """
 
 from __future__ import annotations
@@ -203,3 +204,14 @@ class WindowsDialogAdapter:
     def open_privacy_settings(self, pane: str) -> bool:
         del pane
         raise _unsupported("privacy settings", "ms-settings:privacy URI launcher")
+
+
+class WindowsCalendarAdapter:
+    """Typed Windows stub implementing :class:`CalendarAdapter`."""
+
+    def permission_status(self) -> str:
+        raise _unsupported("calendar", "Windows.ApplicationModel.Appointments AppointmentStore")
+
+    def fetch_events(self, start_iso: str, end_iso: str) -> list[dict[str, Any]]:
+        del start_iso, end_iso
+        raise _unsupported("calendar", "Windows.ApplicationModel.Appointments AppointmentStore")
