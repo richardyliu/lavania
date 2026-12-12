@@ -29,6 +29,9 @@ resources/lavania-ax-helper
 resources/lavania-ax-watcher
 resources/mac-ax-actuator
 
+# SwiftPM build artifacts (macOS Desktop App)
+desktop/LavaniaApp/.build/
+
 # Local Lavania data (only if symlinked into the repo for dev)
 .lavania/
 

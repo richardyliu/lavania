@@ -209,3 +209,43 @@ See [ARCHITECTURE.md](ARCHITECTURE.md), [CONTRIBUTING.md](CONTRIBUTING.md), [doc
 - **Upstream attributions**: Derived from [`Intuition-Lab/personal-model`](https://github.com/Intuition-Lab/personal-model) (Apache-2.0) and `OpenChronicle` (MIT), with bundled `PaddleOCR PP-OCRv6` on-device OCR weights (Apache-2.0). Full legal attributions are preserved in [NOTICE](NOTICE) and [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
 - **Liquid AI edge model weights**: Governed by the **LFM Open License v1.0** (free for commercial use, fine-tuning, and distribution for legal entities with annual revenue under **$10M USD/year**, with no copyleft propagation; entities at or above $10M ARR require a Liquid AI commercial license or can swap in Apache-2.0 checkpoints via `EdgeModelProvider`). See [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
 - **Zero copyleft guarantee**: CI enforces `scripts/license_check.py` and `pip-audit` on every push and pull request to verify all legal notices and reject any pure GPL/AGPL dependency.
+
+---
+
+## macOS Desktop App & Packaging
+
+Lavania includes a native SwiftUI macOS 14+ Apple Silicon (`arm64`) desktop application (`desktop/LavaniaApp/`) built with Swift Package Manager and Apple Command Line Tools (no full Xcode installation required). The packaging pipeline in `packaging/macos/` assembles `dist/Lavania.app` with the native executable, generated `AppIcon.icns`, all four compiled `arm64` capture/OCR helpers (`Contents/Helpers/`), legal notices (`LICENSE`, `NOTICE`, `THIRD_PARTY_NOTICES`), and the optional standalone PyInstaller Python runtime (`Contents/Resources/runtime/`).
+
+### Fast Local Dev Build (`.app` + `.dmg`)
+
+Skips the PyInstaller runtime bundle while compiling all four native Swift helpers, generating `AppIcon.icns`, building the SwiftUI release binary, ad-hoc signing `dist/Lavania.app`, and creating a verified UDZO disk image:
+
+```bash
+bash packaging/macos/build_app.sh --skip-python-bundle
+bash packaging/macos/build_dmg.sh
+```
+
+This produces `dist/Lavania.app`, `dist/Lavania-<version>-arm64.dmg`, `dist/SHA256SUMS.txt`, and `dist/RELEASES.json`.
+
+### Full Standalone Bundle (with Embedded Python Runtime)
+
+```bash
+bash packaging/macos/build_app.sh
+bash packaging/macos/build_dmg.sh
+```
+
+### Developer ID Signing & Apple Notarization
+
+Set `LAVANIA_CODESIGN_IDENTITY` before running [build_app.sh](packaging/macos/build_app.sh) and [build_dmg.sh](packaging/macos/build_dmg.sh) to sign inside-out with Hardened Runtime ([Lavania.entitlements](packaging/macos/Lavania.entitlements)), then submit and staple with [notarize.sh](packaging/macos/notarize.sh):
+
+```bash
+export LAVANIA_CODESIGN_IDENTITY="Developer ID Application: Your Name (TEAMID1234)"
+bash packaging/macos/build_app.sh
+bash packaging/macos/build_dmg.sh
+
+# Notarize using a stored notarytool keychain profile (recommended)
+export NOTARYTOOL_KEYCHAIN_PROFILE="lavania-notary"
+bash packaging/macos/notarize.sh
+```
+
+Alternatively, pass `APPLE_ID`, `APPLE_TEAM_ID`, and `APPLE_APP_SPECIFIC_PASSWORD` to [notarize.sh](packaging/macos/notarize.sh).
