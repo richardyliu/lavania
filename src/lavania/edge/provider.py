@@ -113,6 +113,97 @@ class EdgeHealthStatus:
     detail: str = ""
 
 
+@dataclass(frozen=True)
+class WorthinessResult:
+    """Result of Tier 1 local capture noise-gate / worthiness classification."""
+
+    is_high_signal: bool
+    score: float
+    reason: str = ""
+
+
+@dataclass(frozen=True)
+class StructuredOcrResult:
+    """Result of Tier 1 local OCR cleanup and structuring."""
+
+    cleaned_text: str
+    confidence: float
+
+
+WORTHINESS_JSON_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "properties": {
+        "is_high_signal": {"type": "boolean"},
+        "score": {"type": "number", "minimum": 0.0, "maximum": 1.0},
+        "reason": {"type": "string"},
+    },
+    "required": ["is_high_signal", "score", "reason"],
+}
+
+OCR_STRUCTURE_JSON_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "properties": {
+        "cleaned_text": {"type": "string"},
+        "confidence": {"type": "number", "minimum": 0.0, "maximum": 1.0},
+    },
+    "required": ["cleaned_text", "confidence"],
+}
+
+_WORTHINESS_SYSTEM_PROMPT = (
+    "You are a local noise gate for desktop screen captures. "
+    "Classify whether the captured text reflects substantive user activity "
+    "(work, coding, reading, messaging, notes) rather than idle screen chrome "
+    "or transient noise. Return strictly valid JSON matching the schema."
+)
+
+_OCR_STRUCTURE_SYSTEM_PROMPT = (
+    "You are a local OCR cleanup and structuring assistant. "
+    "Normalize noisy OCR text into clean, readable lines while preserving all "
+    "original facts, identifiers, names, numbers, and language verbatim without "
+    "inventing content. Return strictly valid JSON matching the schema."
+)
+
+
+def _format_context_prompt(base_prompt: str, *, app_name: str, window_title: str) -> str:
+    parts: list[str] = []
+    if app_name.strip():
+        parts.append(f"app={app_name.strip()!r}")
+    if window_title.strip():
+        parts.append(f"window_title={window_title.strip()!r}")
+    if not parts:
+        return base_prompt
+    return f"{base_prompt}\nContext: {', '.join(parts)}"
+
+
+def _parse_worthiness_result(data: dict[str, Any]) -> WorthinessResult:
+    if not isinstance(data, dict) or "is_high_signal" not in data:
+        raise EdgeInvalidResponseError("Edge worthiness response missing 'is_high_signal'.")
+    is_high_signal = bool(data["is_high_signal"])
+    raw_score = data.get("score", 1.0 if is_high_signal else 0.0)
+    try:
+        score = max(0.0, min(1.0, float(raw_score)))
+    except (TypeError, ValueError) as exc:
+        raise EdgeInvalidResponseError("Edge worthiness 'score' must be numeric.") from exc
+    reason = str(data.get("reason") or "")
+    return WorthinessResult(is_high_signal=is_high_signal, score=score, reason=reason)
+
+
+def _parse_structured_ocr_result(data: dict[str, Any]) -> StructuredOcrResult:
+    if not isinstance(data, dict) or not isinstance(data.get("cleaned_text"), str):
+        raise EdgeInvalidResponseError("Edge OCR structure response missing 'cleaned_text'.")
+    cleaned_text = data["cleaned_text"].strip()
+    if not cleaned_text:
+        raise EdgeInvalidResponseError("Edge OCR structure response returned empty 'cleaned_text'.")
+    raw_confidence = data.get("confidence", 0.0)
+    try:
+        confidence = max(0.0, min(1.0, float(raw_confidence)))
+    except (TypeError, ValueError) as exc:
+        raise EdgeInvalidResponseError("Edge OCR structure 'confidence' must be numeric.") from exc
+    return StructuredOcrResult(cleaned_text=cleaned_text, confidence=confidence)
+
+
 @runtime_checkable
 class EdgeModelProvider(Protocol):
     """Pluggable interface for process-isolated local edge model inference."""
@@ -155,6 +246,28 @@ class EdgeModelProvider(Protocol):
         timeout_s: float = 15.0,
     ) -> list[list[float]]:
         """Compute dense vector embeddings for ``texts`` locally."""
+        ...
+
+    def classify_worthiness(
+        self,
+        text: str,
+        *,
+        app_name: str = "",
+        window_title: str = "",
+        timeout_s: float = 2.0,
+    ) -> WorthinessResult:
+        """Classify whether captured screen text is high-signal or low-signal noise."""
+        ...
+
+    def structure_ocr(
+        self,
+        raw_ocr_text: str,
+        *,
+        app_name: str = "",
+        window_title: str = "",
+        timeout_s: float = 3.0,
+    ) -> StructuredOcrResult:
+        """Clean and structure noisy OCR text locally without inventing facts."""
         ...
 
     def model_info(self) -> EdgeModelInfo:
@@ -428,6 +541,54 @@ class _LoopbackOpenAIProvider:
                 raise EdgeInvalidResponseError("Edge embeddings entry missing vector list.")
             vectors.append([float(v) for v in entry["embedding"]])
         return vectors
+
+    def classify_worthiness(
+        self,
+        text: str,
+        *,
+        app_name: str = "",
+        window_title: str = "",
+        timeout_s: float = 2.0,
+    ) -> WorthinessResult:
+        prompt = _format_context_prompt(
+            _WORTHINESS_SYSTEM_PROMPT,
+            app_name=app_name,
+            window_title=window_title,
+        )
+        data = self.complete_json(
+            prompt,
+            text,
+            WORTHINESS_JSON_SCHEMA,
+            temperature=0.0,
+            top_k=1,
+            max_tokens=128,
+            timeout_s=timeout_s,
+        )
+        return _parse_worthiness_result(data)
+
+    def structure_ocr(
+        self,
+        raw_ocr_text: str,
+        *,
+        app_name: str = "",
+        window_title: str = "",
+        timeout_s: float = 3.0,
+    ) -> StructuredOcrResult:
+        prompt = _format_context_prompt(
+            _OCR_STRUCTURE_SYSTEM_PROMPT,
+            app_name=app_name,
+            window_title=window_title,
+        )
+        data = self.complete_json(
+            prompt,
+            raw_ocr_text,
+            OCR_STRUCTURE_JSON_SCHEMA,
+            temperature=0.0,
+            top_k=1,
+            max_tokens=1024,
+            timeout_s=timeout_s,
+        )
+        return _parse_structured_ocr_result(data)
 
 
 class LlamaServerEdgeProvider(_LoopbackOpenAIProvider):
@@ -897,6 +1058,54 @@ class FakeEdgeProvider:
             norm = math.sqrt(sum(x * x for x in raw)) or 1.0
             vectors.append([round(x / norm, 6) for x in raw])
         return vectors
+
+    def classify_worthiness(
+        self,
+        text: str,
+        *,
+        app_name: str = "",
+        window_title: str = "",
+        timeout_s: float = 2.0,
+    ) -> WorthinessResult:
+        prompt = _format_context_prompt(
+            _WORTHINESS_SYSTEM_PROMPT,
+            app_name=app_name,
+            window_title=window_title,
+        )
+        data = self.complete_json(
+            prompt,
+            text,
+            WORTHINESS_JSON_SCHEMA,
+            temperature=0.0,
+            top_k=1,
+            max_tokens=128,
+            timeout_s=timeout_s,
+        )
+        return _parse_worthiness_result(data)
+
+    def structure_ocr(
+        self,
+        raw_ocr_text: str,
+        *,
+        app_name: str = "",
+        window_title: str = "",
+        timeout_s: float = 3.0,
+    ) -> StructuredOcrResult:
+        prompt = _format_context_prompt(
+            _OCR_STRUCTURE_SYSTEM_PROMPT,
+            app_name=app_name,
+            window_title=window_title,
+        )
+        data = self.complete_json(
+            prompt,
+            raw_ocr_text,
+            OCR_STRUCTURE_JSON_SCHEMA,
+            temperature=0.0,
+            top_k=1,
+            max_tokens=1024,
+            timeout_s=timeout_s,
+        )
+        return _parse_structured_ocr_result(data)
 
     @staticmethod
     def _detect_pii_entities(text: str) -> list[dict[str, str]]:

@@ -11,6 +11,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from .downloader import EdgeDownloadError, pull_edge_model
 from .provider import (
     EDGE_DEFAULT_HOST,
     EDGE_DEFAULT_PORT,
@@ -162,10 +163,27 @@ def edge_pull(
     ] = None,
     dry_run: Annotated[
         bool,
-        typer.Option("--dry-run", help="Show planned model weights and license notice only."),
-    ] = True,
+        typer.Option(
+            "--dry-run/--no-dry-run",
+            help="Preview planned model weights and license notice without downloading.",
+        ),
+    ] = False,
+    download: Annotated[
+        bool,
+        typer.Option(
+            "--download",
+            help="Download and SHA-256 verify weights from Hugging Face.",
+        ),
+    ] = False,
+    overwrite: Annotated[
+        bool,
+        typer.Option(
+            "--overwrite",
+            help="Re-download weights even if already present locally.",
+        ),
+    ] = False,
 ) -> None:
-    """Inspect or prepare tier-matched Liquid AI edge weights under ~/.lavania/models."""
+    """Download and checksum-verify tier-matched Liquid AI edge weights under ~/.lavania/models."""
     if model:
         if model not in EDGE_MODEL_CATALOG:
             available = ", ".join(sorted(EDGE_MODEL_CATALOG))
@@ -175,9 +193,10 @@ def edge_pull(
     else:
         specs = tier_model_specs(tier)
 
+    should_download = download or not dry_run
     target_dir = models_dir()
     table = Table(title=f"Lavania Edge Weight Plan (Tier {tier.upper()})")
-    table.add_column("Model ID", style="cyan")
+    table.add_column("Model ID", style="cyan", no_wrap=True)
     table.add_column("Backend")
     table.add_column("Quant")
     table.add_column("Size (GB)", justify="right")
@@ -187,7 +206,7 @@ def edge_pull(
     for spec in specs:
         local_path = target_dir / spec.filename
         present = local_path.exists()
-        status_label = "installed" if present else ("planned" if dry_run else "missing")
+        status_label = "installed" if present else ("planned" if not should_download else "pending")
         table.add_row(
             spec.model_id,
             spec.backend,
@@ -203,8 +222,28 @@ def edge_pull(
         "Notice: Liquid AI models are licensed under LFM Open License v1.0 "
         "(free commercial use under $10M annual revenue)."
     )
-    if not dry_run:
-        console.print(
-            "Automatic network weight downloads are disabled in offline CLI mode. "
-            "Place verified weights in the directory above or configure a local mirror."
-        )
+    if not should_download:
+        return
+
+    for spec in specs:
+        try:
+            result = pull_edge_model(
+                spec,
+                target_dir=target_dir,
+                console=console,
+                show_progress=True,
+                overwrite=overwrite,
+            )
+        except EdgeDownloadError as exc:
+            console.print(f"[red]Failed to download {spec.model_id}: {exc}[/red]")
+            raise typer.Exit(1) from exc
+
+        if result.skipped_existing:
+            console.print(
+                f"[green]Verified existing[/green] {result.model_id} at {result.destination}."
+            )
+        else:
+            console.print(
+                f"[green]Downloaded and verified[/green] {result.model_id} "
+                f"({result.total_bytes:,} bytes) -> {result.destination}."
+            )

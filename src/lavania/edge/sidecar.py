@@ -31,6 +31,7 @@ from typing import Any, Literal
 
 from .. import paths
 from ..logger import get
+from .mlx_auth_proxy import MlxAuthProxyServer, allocate_ephemeral_loopback_port
 from .provider import (
     EDGE_DEFAULT_HOST,
     EDGE_DEFAULT_PORT,
@@ -252,6 +253,8 @@ class EdgeSidecarSupervisor:
         popen_factory: Callable[..., Any] | None = None,
         rss_probe: Callable[[int], float | None] | None = None,
         provider_factory: Callable[[EdgeSidecarConfig, str], EdgeModelProvider] | None = None,
+        proxy_factory: Callable[[str, int, str, str], Any] | None = None,
+        port_allocator: Callable[[str, int | None], int] | None = None,
         persist_state: bool = False,
     ) -> None:
         self._config = config or EdgeSidecarConfig()
@@ -261,10 +264,18 @@ class EdgeSidecarSupervisor:
         self._popen_factory = popen_factory or subprocess.Popen
         self._rss_probe = rss_probe or _default_rss_probe
         self._provider_factory = provider_factory
+        self._proxy_factory = proxy_factory
+        self._port_allocator = port_allocator or (
+            lambda host, exclude_port: allocate_ephemeral_loopback_port(
+                host, exclude_port=exclude_port
+            )
+        )
         self._persist_state = persist_state
 
         self._lock = threading.RLock()
         self._proc: Any = None
+        self._auth_proxy: Any = None
+        self._internal_port: int | None = None
         self._fake_running: bool = False
         self._bearer_token: str = ""
         self._provider: EdgeModelProvider | None = None
@@ -281,6 +292,12 @@ class EdgeSidecarSupervisor:
         return self._base_url
 
     @property
+    def internal_port(self) -> int | None:
+        """Internal ephemeral loopback port used by ``mlx_lm.server`` behind the auth proxy."""
+        with self._lock:
+            return self._internal_port
+
+    @property
     def bearer_token(self) -> str:
         """Current ephemeral per-launch 32-byte hex Bearer token (in-memory only)."""
         with self._lock:
@@ -295,19 +312,37 @@ class EdgeSidecarSupervisor:
         with self._lock:
             if self._config.backend == "fake":
                 return self._fake_running
-            return self._proc is not None and self._proc.poll() is None
+            proc_alive = self._proc is not None and self._proc.poll() is None
+            if not proc_alive:
+                return False
+            if self._config.backend == "mlx" and self._auth_proxy is not None:
+                return bool(self._auth_proxy.is_running())
+            return True
 
-    def _build_launch_command(self) -> list[str]:
+    @staticmethod
+    def _validate_llama_extra_args(extra_args: tuple[str, ...]) -> None:
+        """Reject CLI API-key flags so ephemeral Bearer tokens stay env-only and never in argv."""
+        for arg in extra_args:
+            normalized = arg.strip()
+            if normalized == "--api-key" or normalized.startswith("--api-key="):
+                raise EdgeSecurityError(
+                    "Do not pass --api-key in extra_args; Lavania enforces LLAMA_API_KEY via "
+                    "an ephemeral per-launch environment variable."
+                )
+
+    def _build_launch_command(self, *, bind_port: int | None = None) -> list[str]:
         cfg = self._config
         assert_loopback_url(cfg.base_url)
+        target_port = cfg.port if bind_port is None else bind_port
         if cfg.backend == "llama_server":
+            self._validate_llama_extra_args(cfg.extra_args)
             exe = cfg.executable or shutil.which("llama-server") or "llama-server"
             cmd = [
                 exe,
                 "--host",
                 cfg.host,
                 "--port",
-                str(cfg.port),
+                str(target_port),
             ]
             if cfg.model_path is not None:
                 cmd.extend(["--model", str(cfg.model_path)])
@@ -321,13 +356,26 @@ class EdgeSidecarSupervisor:
                 "--host",
                 cfg.host,
                 "--port",
-                str(cfg.port),
+                str(target_port),
                 "--model",
                 model_arg,
             ]
             cmd.extend(cfg.extra_args)
             return cmd
         raise EdgeSecurityError(f"Cannot build subprocess command for backend {cfg.backend!r}.")
+
+    def _create_auth_proxy(self, *, upstream_port: int, token: str) -> Any:
+        host = self._config.host
+        formatted_host = f"[{host}]" if ":" in host and not host.startswith("[") else host
+        upstream_url = assert_loopback_url(f"http://{formatted_host}:{upstream_port}")
+        if self._proxy_factory is not None:
+            return self._proxy_factory(host, self._config.port, upstream_url, token)
+        return MlxAuthProxyServer(
+            listen_host=host,
+            listen_port=self._config.port,
+            upstream_url=upstream_url,
+            bearer_token=token,
+        )
 
     def _create_provider(self, token: str) -> EdgeModelProvider:
         if self._provider_factory is not None:
@@ -366,9 +414,16 @@ class EdgeSidecarSupervisor:
                 self._write_state_file(pid=os.getpid())
                 return self.status()
 
-            cmd = self._build_launch_command()
+            internal_port: int | None = None
+            if self._config.backend == "mlx":
+                internal_port = self._port_allocator(self._config.host, self._config.port)
+                cmd = self._build_launch_command(bind_port=internal_port)
+            else:
+                cmd = self._build_launch_command()
+
             child_env = dict(os.environ)
             # Deliver ephemeral Bearer token via environment so it never appears in process argv.
+            # llama-server enforces LLAMA_API_KEY natively; MLX enforces it via MlxAuthProxyServer.
             child_env["LLAMA_API_KEY"] = token
             child_env["LAVANIA_EDGE_TOKEN"] = token
 
@@ -387,9 +442,21 @@ class EdgeSidecarSupervisor:
                 ) from exc
 
             self._proc = proc
+            self._internal_port = internal_port
             self._bearer_token = token
             self._started_at = now
             self._last_activity = now
+
+            if self._config.backend == "mlx":
+                assert internal_port is not None
+                proxy = self._create_auth_proxy(upstream_port=internal_port, token=token)
+                try:
+                    proxy.start(startup_timeout_s=min(5.0, self._config.startup_timeout_s))
+                except BaseException:
+                    self.stop()
+                    raise
+                self._auth_proxy = proxy
+
             self._provider = self._create_provider(token)
             self._write_state_file(pid=getattr(proc, "pid", None))
 
@@ -422,17 +489,24 @@ class EdgeSidecarSupervisor:
                     "base_url": self._base_url,
                     "tier": self._config.tier,
                     "pid": getattr(proc, "pid", None),
+                    "auth_proxy": self._auth_proxy is not None,
                 },
             )
             return self.status()
 
     def stop(self) -> None:
-        """Gracefully terminate the edge sidecar and clear its ephemeral token."""
+        """Gracefully terminate the edge sidecar, auth proxy, and clear its ephemeral token."""
         with self._lock:
             if self._provider is not None:
                 with contextlib.suppress(Exception):
                     self._provider.close()
                 self._provider = None
+
+            if self._auth_proxy is not None:
+                proxy = self._auth_proxy
+                self._auth_proxy = None
+                with contextlib.suppress(Exception):
+                    proxy.stop(timeout_s=self._config.shutdown_timeout_s)
 
             if self._config.backend == "fake":
                 self._fake_running = False
@@ -450,10 +524,28 @@ class EdgeSidecarSupervisor:
                         with contextlib.suppress(subprocess.TimeoutExpired, OSError):
                             proc.wait(timeout=2.0)
 
+            self._internal_port = None
             self._bearer_token = ""
             self._started_at = None
             self._last_activity = None
             self._remove_state_file()
+
+    def evict_for_pressure(self, *, reason: str = "critical_memory_pressure") -> bool:
+        """Immediately stop the sidecar under critical memory pressure."""
+        with self._lock:
+            if not self.is_running():
+                return False
+            logger.warning(
+                "Evicting edge sidecar due to memory pressure",
+                extra={
+                    "tier": self._config.tier,
+                    "model_id": self._config.model_id,
+                    "reason": reason,
+                },
+            )
+            self.stop()
+            self._evicted_count += 1
+            return True
 
     def touch(self) -> None:
         """Record recent inference activity to reset the idle-eviction timer."""
@@ -555,22 +647,102 @@ class EdgeSidecarSupervisor:
         if not self._persist_state:
             return
         paths.ensure_private_dir(paths.root())
-        payload = {
+        payload: dict[str, Any] = {
             "pid": pid,
             "base_url": self._base_url,
             "backend": self._config.backend,
             "model_id": self._config.model_id,
             "tier": self._config.tier,
         }
+        if self._auth_proxy is not None:
+            payload["auth_proxy"] = True
+            payload["internal_port"] = self._internal_port
         state_path = sidecar_state_file()
-        with paths.open_private_write_text(state_path) as fh:
-            json.dump(payload, fh, indent=2)
+        # Atomically write owner-only (0600) state file; never persist Bearer tokens.
+        paths.atomic_write_private_text(state_path, json.dumps(payload, indent=2))
 
     def _remove_state_file(self) -> None:
         if not self._persist_state:
             return
         with contextlib.suppress(OSError):
             sidecar_state_file().unlink()
+
+
+_ACTIVE_SUPERVISOR_LOCK = threading.RLock()
+_active_supervisor: EdgeSidecarSupervisor | None = None
+
+
+def get_active_supervisor() -> EdgeSidecarSupervisor | None:
+    """Return the daemon-managed active :class:`EdgeSidecarSupervisor`, if any."""
+    with _ACTIVE_SUPERVISOR_LOCK:
+        return _active_supervisor
+
+
+def set_active_supervisor(supervisor: EdgeSidecarSupervisor | None) -> None:
+    """Register or clear the process-wide daemon-managed edge sidecar supervisor."""
+    global _active_supervisor
+    with _ACTIVE_SUPERVISOR_LOCK:
+        _active_supervisor = supervisor
+
+
+def stop_active_sidecar() -> None:
+    """Best-effort stop of the registered daemon-managed edge sidecar."""
+    with _ACTIVE_SUPERVISOR_LOCK:
+        supervisor = _active_supervisor
+        set_active_supervisor(None)
+    if supervisor is not None:
+        with contextlib.suppress(Exception):
+            supervisor.stop()
+
+
+def resolve_sidecar_config_from_hardware(
+    edge_cfg: Any,
+    plan: Any,
+    *,
+    force_fake: bool = False,
+) -> EdgeSidecarConfig:
+    """Build an :class:`EdgeSidecarConfig` from ``Config.edge`` and a ``TierExecutionPlan``."""
+    configured_backend = str(getattr(edge_cfg, "backend", "auto") or "auto").strip().lower()
+    if force_fake or configured_backend == "fake":
+        backend: Literal["llama_server", "mlx", "fake"] = "fake"
+    elif configured_backend == "auto":
+        plan_backend = str(getattr(plan, "backend", "llama.cpp") or "llama.cpp").strip().lower()
+        backend = "mlx" if plan_backend == "mlx" else "llama_server"
+    elif configured_backend == "mlx":
+        backend = "mlx"
+    else:
+        backend = "llama_server"
+
+    tier_obj = getattr(plan, "tier", "M")
+    tier_str = str(getattr(tier_obj, "value", tier_obj)).strip().upper()
+    model_id = str(getattr(plan, "edge_model", "LFM2-350M-Extract") or "LFM2-350M-Extract")
+
+    model_path: Path | None = None
+    spec = EDGE_MODEL_CATALOG.get(model_id)
+    if spec is not None:
+        candidate = models_dir() / spec.filename
+        if candidate.exists():
+            model_path = candidate
+
+    plan_resident = bool(getattr(plan, "edge_resident", tier_str != "S"))
+    cfg_idle = float(getattr(edge_cfg, "idle_evict_seconds", TIER_S_IDLE_EVICT_SECONDS))
+    plan_idle = getattr(plan, "idle_evict_seconds", None)
+    idle_seconds = (
+        float(plan_idle)
+        if plan_idle is not None and cfg_idle <= 0
+        else (cfg_idle if cfg_idle > 0 else TIER_S_IDLE_EVICT_SECONDS)
+    )
+
+    return EdgeSidecarConfig(
+        host=str(getattr(edge_cfg, "host", EDGE_DEFAULT_HOST) or EDGE_DEFAULT_HOST),
+        port=int(getattr(edge_cfg, "port", EDGE_DEFAULT_PORT)),
+        backend=backend,
+        model_id=model_id,
+        model_path=model_path,
+        tier=tier_str,
+        idle_evict_seconds=idle_seconds,
+        auto_evict_on_idle=not plan_resident,
+    )
 
 
 def read_persisted_sidecar_state() -> dict[str, Any] | None:

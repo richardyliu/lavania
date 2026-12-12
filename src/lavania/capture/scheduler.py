@@ -9,14 +9,16 @@ import contextlib
 import fcntl
 import hashlib
 import json
+import os
 import queue
 import threading
 import time
 from collections import OrderedDict
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 from .. import index_health, paths
 from ..config import CaptureConfig, Config
@@ -53,6 +55,244 @@ _last_ocr_ts: dict[str, float] = {}
 # A far-future client timestamp sorts after the reducer watermark and used to
 # evade retention indefinitely. Allow ordinary clock skew, not arbitrary time.
 _MAX_INGEST_FUTURE_SKEW = timedelta(minutes=5)
+
+TIER1_WORTHINESS_TIMEOUT_S = 1.5
+TIER1_OCR_STRUCTURE_TIMEOUT_S = 2.5
+
+_T = TypeVar("_T")
+_TIER1_EDGE_TLS = threading.local()
+
+
+@contextlib.contextmanager
+def _tier1_edge_enabled_scope(enabled: bool):
+    """Thread-local override so ``_CaptureRunner`` keeps ``_build_capture``'s 3-arg call shape."""
+    previous = getattr(_TIER1_EDGE_TLS, "edge_enabled", None)
+    _TIER1_EDGE_TLS.edge_enabled = enabled
+    try:
+        yield
+    finally:
+        _TIER1_EDGE_TLS.edge_enabled = previous
+
+
+def _effective_edge_enabled(explicit: bool | None) -> bool:
+    if explicit is not None:
+        return explicit
+    tls_val = getattr(_TIER1_EDGE_TLS, "edge_enabled", None)
+    return True if tls_val is None else bool(tls_val)
+
+
+@dataclass(frozen=True)
+class Tier1HookResult:
+    """Result of Tier 1 local noise-gate and OCR-structuring pre-processing."""
+
+    text: str
+    raw_text: str
+    applied: bool
+    fallback_reason: str | None = None
+    is_high_signal: bool = True
+    worthiness_score: float | None = None
+    worthiness_reason: str = ""
+    ocr_structured: bool = False
+    ocr_confidence: float | None = None
+
+
+def _call_with_hard_timeout(fn: Callable[[], _T], timeout_s: float) -> _T:
+    """Execute ``fn`` on a daemon thread and enforce a strict wall-clock deadline."""
+    result_box: list[_T] = []
+    error_box: list[BaseException] = []
+    done = threading.Event()
+
+    def _worker() -> None:
+        try:
+            result_box.append(fn())
+        except BaseException as exc:  # noqa: BLE001
+            error_box.append(exc)
+        finally:
+            done.set()
+
+    thread = threading.Thread(target=_worker, name="tier1-edge-hook", daemon=True)
+    thread.start()
+    if not done.wait(timeout=max(0.01, timeout_s)):
+        raise TimeoutError(f"Tier 1 edge call exceeded {timeout_s:.2f}s timeout.")
+    if error_box:
+        raise error_box[0]
+    return result_box[0]
+
+
+def _resolve_tier1_edge_provider() -> tuple[Any | None, str | None]:
+    """Resolve the active local Tier 1 edge provider, honoring config/env gates."""
+    env_toggle = os.environ.get("LAVANIA_TIER1_EDGE_CAPTURE", "").strip().lower()
+    if env_toggle in {"0", "false", "no", "off"}:
+        return None, "disabled"
+
+    mock_env = os.environ.get("LAVANIA_LLM_MOCK", "").strip().lower() in {"1", "true", "yes"}
+    if mock_env and env_toggle not in {"1", "true", "yes", "on"}:
+        return None, "mocked_off"
+
+    from ..edge.provider import EdgeProviderError
+    from ..edge.sidecar import get_active_supervisor
+
+    supervisor = get_active_supervisor()
+    if supervisor is None:
+        return None, "sidecar_inactive"
+
+    try:
+        # Tier S auto-starts lazily on demand; resident tiers respect pressure eviction.
+        provider = supervisor.get_provider(auto_start=supervisor.config.should_auto_evict)
+    except (EdgeProviderError, Exception) as exc:  # noqa: BLE001
+        logger.debug("Tier 1 edge sidecar unavailable for capture hook: %s", exc)
+        return None, "sidecar_unavailable"
+    return provider, None
+
+
+def apply_tier1_edge_hook(
+    text: str,
+    *,
+    meta: dict[str, Any] | None = None,
+    is_ocr: bool = False,
+    edge_enabled: bool = True,
+    edge_provider: Any | None = None,
+    worthiness_timeout_s: float = TIER1_WORTHINESS_TIMEOUT_S,
+    ocr_timeout_s: float = TIER1_OCR_STRUCTURE_TIMEOUT_S,
+) -> Tier1HookResult:
+    """Run config-gated Tier 1 local worthiness classification and OCR structuring.
+
+    Guarantees deterministic passthrough fallback whenever Tier 1 is disabled,
+    mocked-off, unavailable, or times out — never drops valid captures and never
+    mutates capture receipt provenance.
+    """
+    if not text or not text.strip():
+        return Tier1HookResult(
+            text=text,
+            raw_text=text,
+            applied=False,
+            fallback_reason="empty_text",
+        )
+    if not edge_enabled:
+        return Tier1HookResult(
+            text=text,
+            raw_text=text,
+            applied=False,
+            fallback_reason="disabled",
+        )
+
+    provider = edge_provider
+    if provider is None:
+        provider, skip_reason = _resolve_tier1_edge_provider()
+        if provider is None:
+            return Tier1HookResult(
+                text=text,
+                raw_text=text,
+                applied=False,
+                fallback_reason=skip_reason or "unavailable",
+            )
+
+    window_info = meta or {}
+    app_name = str(window_info.get("app_name") or "")
+    window_title = str(window_info.get("title") or "")
+
+    try:
+        worthiness = _call_with_hard_timeout(
+            lambda: provider.classify_worthiness(
+                text,
+                app_name=app_name,
+                window_title=window_title,
+                timeout_s=worthiness_timeout_s,
+            ),
+            worthiness_timeout_s,
+        )
+    except TimeoutError:
+        logger.debug("Tier 1 worthiness gate timed out; falling back to passthrough.")
+        return Tier1HookResult(
+            text=text,
+            raw_text=text,
+            applied=False,
+            fallback_reason="timeout",
+            is_high_signal=True,
+        )
+    except Exception as exc:  # noqa: BLE001
+        reason = "timeout" if "timed out" in str(exc).lower() else "error"
+        logger.debug("Tier 1 worthiness gate failed (%s); falling back to passthrough.", reason)
+        return Tier1HookResult(
+            text=text,
+            raw_text=text,
+            applied=False,
+            fallback_reason=reason,
+            is_high_signal=True,
+        )
+
+    if not is_ocr or not worthiness.is_high_signal:
+        return Tier1HookResult(
+            text=text,
+            raw_text=text,
+            applied=True,
+            fallback_reason=None,
+            is_high_signal=worthiness.is_high_signal,
+            worthiness_score=worthiness.score,
+            worthiness_reason=worthiness.reason,
+            ocr_structured=False,
+        )
+
+    try:
+        structured_ocr = _call_with_hard_timeout(
+            lambda: provider.structure_ocr(
+                text,
+                app_name=app_name,
+                window_title=window_title,
+                timeout_s=ocr_timeout_s,
+            ),
+            ocr_timeout_s,
+        )
+    except TimeoutError:
+        logger.debug("Tier 1 OCR structuring timed out; keeping deterministic OCR text.")
+        return Tier1HookResult(
+            text=text,
+            raw_text=text,
+            applied=True,
+            fallback_reason="timeout",
+            is_high_signal=worthiness.is_high_signal,
+            worthiness_score=worthiness.score,
+            worthiness_reason=worthiness.reason,
+            ocr_structured=False,
+        )
+    except Exception as exc:  # noqa: BLE001
+        reason = "timeout" if "timed out" in str(exc).lower() else "error"
+        logger.debug("Tier 1 OCR structuring failed (%s); keeping deterministic OCR text.", reason)
+        return Tier1HookResult(
+            text=text,
+            raw_text=text,
+            applied=True,
+            fallback_reason=reason,
+            is_high_signal=worthiness.is_high_signal,
+            worthiness_score=worthiness.score,
+            worthiness_reason=worthiness.reason,
+            ocr_structured=False,
+        )
+
+    cleaned = structured_ocr.cleaned_text.strip() if structured_ocr.cleaned_text else ""
+    if not cleaned:
+        return Tier1HookResult(
+            text=text,
+            raw_text=text,
+            applied=True,
+            fallback_reason="empty_structured_ocr",
+            is_high_signal=worthiness.is_high_signal,
+            worthiness_score=worthiness.score,
+            worthiness_reason=worthiness.reason,
+            ocr_structured=False,
+        )
+
+    return Tier1HookResult(
+        text=cleaned,
+        raw_text=text,
+        applied=True,
+        fallback_reason=None,
+        is_high_signal=worthiness.is_high_signal,
+        worthiness_score=worthiness.score,
+        worthiness_reason=worthiness.reason,
+        ocr_structured=True,
+        ocr_confidence=structured_ocr.confidence,
+    )
 
 
 class MobileEventConflictError(ValueError):
@@ -119,6 +359,9 @@ def _submit_ocr_async(
     window_meta: dict[str, str] | None = None,
     structured: bool = False,
     placeholder_values: tuple[str, ...] = (),
+    *,
+    edge_enabled: bool = True,
+    edge_provider: Any | None = None,
 ) -> None:
     """Fire-and-forget local OCR + geometry structuring. Runs on a daemon thread.
 
@@ -157,9 +400,18 @@ def _submit_ocr_async(
     if not backfill_text:
         return
 
+    t1 = apply_tier1_edge_hook(
+        backfill_text,
+        meta=meta,
+        is_ocr=True,
+        edge_enabled=edge_enabled,
+        edge_provider=edge_provider,
+    )
+    final_backfill_text = t1.text or backfill_text
+
     try:
         with fts_store.cursor() as conn:
-            fts_store.backfill_capture_ocr_text(conn, capture_id, backfill_text)
+            fts_store.backfill_capture_ocr_text(conn, capture_id, final_backfill_text)
     except Exception as exc:  # noqa: BLE001
         logger.warning("ocr backfill failed for %s: %s", capture_id, exc)
 
@@ -256,6 +508,8 @@ def _finalize_capture(
     out: dict[str, Any],
     *,
     ocr_jpeg_provider: Callable[[], bytes | None],
+    edge_enabled: bool = True,
+    edge_provider: Any | None = None,
 ) -> dict[str, Any]:
     """Enrich + OCR-decision tail shared by the daemon capture loop and ingest.
 
@@ -311,11 +565,28 @@ def _finalize_capture(
                 out["_ocr_pending_jpeg"] = jpeg
                 out["_ocr_tier"] = cfg.ocr_tier
                 out["_ocr_structured"] = cfg.ocr_structured
+                out["_ocr_edge_enabled"] = edge_enabled
                 # Clear the no-content AX header so the deferred OCR backfill
                 # (writes only when visible_text is empty) takes over.
                 out["visible_text"] = ""
         except Exception as exc:  # noqa: BLE001
             logger.warning("ocr fallback screenshot failed: %s", exc)
+    elif visible_text.strip():
+        t1 = apply_tier1_edge_hook(
+            visible_text,
+            meta=meta,
+            is_ocr=False,
+            edge_enabled=edge_enabled,
+            edge_provider=edge_provider,
+        )
+        if t1.applied:
+            out["tier1_edge"] = {
+                "is_high_signal": t1.is_high_signal,
+                "worthiness_score": t1.worthiness_score,
+                "worthiness_reason": t1.worthiness_reason,
+                "ocr_structured": t1.ocr_structured,
+                "fallback_reason": t1.fallback_reason,
+            }
 
     return out
 
@@ -342,6 +613,9 @@ def _build_capture(
     cfg: CaptureConfig,
     provider: ax_capture.AXProvider,
     trigger: dict[str, Any] | None,
+    *,
+    edge_enabled: bool | None = None,
+    edge_provider: Any | None = None,
 ) -> dict[str, Any] | None:
     """Build an enriched capture dict in memory. Returns None if capturing is paused."""
     if _should_skip_capture(cfg):
@@ -375,7 +649,13 @@ def _build_capture(
         if shot is not None:
             _attach_screenshot(cfg, out, shot.image_base64, shot.mime_type, shot.width, shot.height)
 
-    return _finalize_capture(cfg, out, ocr_jpeg_provider=_daemon_ocr_jpeg_provider(cfg))
+    return _finalize_capture(
+        cfg,
+        out,
+        ocr_jpeg_provider=_daemon_ocr_jpeg_provider(cfg),
+        edge_enabled=_effective_edge_enabled(edge_enabled),
+        edge_provider=edge_provider,
+    )
 
 
 def _reconcile_trigger_surface(
@@ -775,6 +1055,7 @@ def _write_capture(out: dict[str, Any], *, capture_id: str | None = None) -> Pat
     ocr_jpeg = out.pop("_ocr_pending_jpeg", None)
     ocr_tier = out.pop("_ocr_tier", "tiny")
     ocr_structured = out.pop("_ocr_structured", False)
+    ocr_edge_enabled = bool(out.pop("_ocr_edge_enabled", True))
     ocr_placeholder_values = s1_parser.ocr_placeholder_values(out) if ocr_jpeg is not None else ()
     if ocr_jpeg is not None:
         out["ocr_submitted"] = True
@@ -813,6 +1094,7 @@ def _write_capture(out: dict[str, Any], *, capture_id: str | None = None) -> Pat
                 ocr_structured,
                 ocr_placeholder_values,
             ),
+            kwargs={"edge_enabled": ocr_edge_enabled},
             name=f"ocr-submit-{path.stem}",
             daemon=True,
         )
@@ -1015,11 +1297,13 @@ class _CaptureRunner:
         *,
         pre_capture_hook: Callable[[dict[str, Any]], None] | None = None,
         capture_receipt_hook: Callable[[Path | None, str], None] | None = None,
+        edge_enabled: bool = True,
     ) -> None:
         self._cfg = cfg
         self._provider = provider
         self._pre_capture_hook = pre_capture_hook
         self._capture_receipt_hook = capture_receipt_hook
+        self._edge_enabled = edge_enabled
         self._lock = threading.Lock()
         self._last_fingerprint: str | None = None
         self._recent_fingerprints: OrderedDict[str, float] = OrderedDict()
@@ -1173,7 +1457,8 @@ class _CaptureRunner:
                     logger.debug("OS capture skipped: runner is ingest-only")
                     self._publish_receipt(None, capture_gate_reason(self._cfg) or "ingest-ready")
                     return
-                out = _build_capture(self._cfg, self._provider, trigger)
+                with _tier1_edge_enabled_scope(self._edge_enabled):
+                    out = _build_capture(self._cfg, self._provider, trigger)
                 if out is None:
                     self._publish_receipt(None, capture_gate_reason(self._cfg) or "capture-skipped")
                     return
@@ -1190,11 +1475,12 @@ class _CaptureRunner:
                     logger.debug("forced OS capture skipped: runner is ingest-only")
                     self._publish_receipt(None, capture_gate_reason(self._cfg) or "ingest-ready")
                     return None
-                out = _build_capture(
-                    self._cfg,
-                    self._provider,
-                    {"event_type": "OnboardingProbe"},
-                )
+                with _tier1_edge_enabled_scope(self._edge_enabled):
+                    out = _build_capture(
+                        self._cfg,
+                        self._provider,
+                        {"event_type": "OnboardingProbe"},
+                    )
                 if out is None:
                     self._publish_receipt(None, capture_gate_reason(self._cfg) or "capture-skipped")
                     return None
@@ -1332,6 +1618,7 @@ async def run_forever(
     *,
     pre_capture_hook: Callable[[dict[str, Any]], None] | None = None,
     capture_receipt_hook: Callable[[Path | None, str], None] | None = None,
+    edge_enabled: bool = True,
 ) -> None:
     """Run the capture pipeline until cancelled.
 
@@ -1366,6 +1653,7 @@ async def run_forever(
         provider,
         pre_capture_hook=pre_capture_hook,
         capture_receipt_hook=capture_receipt_hook,
+        edge_enabled=edge_enabled,
     )
     runner.start_worker()
     _set_active_runner(runner)

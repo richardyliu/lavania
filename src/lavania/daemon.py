@@ -37,6 +37,20 @@ logger = get("lavania.daemon")
 # "stale", pid still listed as running).
 _SHUTDOWN_TIMEOUT_SECONDS = 10.0
 _HUMAN_UPDATE_POLL_SECONDS = 0.1
+_EDGE_SIDECAR_POLL_SECONDS = 10.0
+
+
+def _llm_mock_enabled() -> bool:
+    """Return True when offline mock mode is active via ``LAVANIA_LLM_MOCK``."""
+    return os.environ.get("LAVANIA_LLM_MOCK", "").strip().lower() in {"1", "true", "yes"}
+
+
+def _edge_sidecar_enabled(cfg: Config, capture_only: bool) -> bool:
+    """Enable the managed edge sidecar unless disabled in config or mock mode."""
+    del capture_only
+    if not cfg.edge.enabled:
+        return False
+    return not _llm_mock_enabled()
 
 
 @dataclass(frozen=True)
@@ -173,8 +187,164 @@ async def _mcp_loop(cfg: Config) -> None:
             delay = min(delay * 2, 60.0)
 
 
+async def _edge_sidecar_loop(
+    cfg: Config,
+    *,
+    profiler: Any | None = None,
+    supervisor_factory: Callable[[Any], Any] | None = None,
+    poll_interval_seconds: float = _EDGE_SIDECAR_POLL_SECONDS,
+) -> None:
+    """Supervise the process-isolated local Liquid AI edge sidecar inside the daemon.
+
+    Lifecycle policy governed by :class:`HardwareProfiler`:
+    - Tier M / L / XL (resident): start at daemon boot, monitor health, evict
+      immediately under ``critical`` memory pressure, and resume once pressure clears.
+    - Tier S (ultra-light): keep stopped at boot for lazy on-demand launch and
+      enforce 60-second idle eviction via :meth:`EdgeSidecarSupervisor.check_idle_evict`.
+    - Always stops cleanly when cancelled during :func:`_shutdown_tasks`.
+    """
+    if not cfg.edge.enabled:
+        return
+
+    from .edge.provider import EdgeProviderError
+    from .edge.sidecar import (
+        EdgeSidecarSupervisor,
+        get_active_supervisor,
+        resolve_sidecar_config_from_hardware,
+        set_active_supervisor,
+    )
+    from .hardware.profiler import HardwareProfiler, can_run_heavy_local_job
+
+    hw_profiler = profiler if profiler is not None else HardwareProfiler()
+    profile = await asyncio.to_thread(hw_profiler.probe)
+    plan = hw_profiler.resolve_plan(profile, tier_override=cfg.hardware.tier_override)
+    sidecar_cfg = resolve_sidecar_config_from_hardware(
+        cfg.edge,
+        plan,
+        force_fake=_llm_mock_enabled(),
+    )
+    supervisor = (
+        supervisor_factory(sidecar_cfg)
+        if supervisor_factory is not None
+        else EdgeSidecarSupervisor(sidecar_cfg, persist_state=True)
+    )
+    set_active_supervisor(supervisor)
+
+    resident = bool(plan.edge_resident)
+    retry_delay = 2.0
+    next_start_allowed_at = 0.0
+
+    try:
+        if resident:
+            if profile.memory_pressure == "critical":
+                logger.warning(
+                    "edge-sidecar: deferring Tier %s startup under critical memory pressure",
+                    sidecar_cfg.tier,
+                )
+            else:
+                try:
+                    await asyncio.to_thread(supervisor.start, wait_ready=True)
+                    logger.info(
+                        "edge-sidecar: started resident Tier %s sidecar (%s)",
+                        sidecar_cfg.tier,
+                        sidecar_cfg.model_id,
+                    )
+                except (EdgeProviderError, Exception) as exc:  # noqa: BLE001
+                    logger.warning(
+                        "edge-sidecar: startup failed (%s); retrying in %.0fs",
+                        exc,
+                        retry_delay,
+                    )
+                    next_start_allowed_at = time.monotonic() + retry_delay
+                    retry_delay = min(retry_delay * 2.0, 60.0)
+        else:
+            logger.info(
+                "edge-sidecar: Tier %s registered in lazy on-demand mode (idle eviction %.0fs)",
+                sidecar_cfg.tier,
+                sidecar_cfg.idle_evict_seconds,
+            )
+
+        while True:
+            await asyncio.sleep(poll_interval_seconds)
+
+            live_profile: Any | None = None
+            try:
+                live_profile = await asyncio.to_thread(hw_profiler.probe)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("edge-sidecar: hardware probe failed: %s", exc)
+
+            if live_profile is not None:
+                pressure_decision = can_run_heavy_local_job(live_profile, 0.0)
+                if (
+                    live_profile.memory_pressure == "critical"
+                    or pressure_decision.evict_idle_sidecar
+                ):
+                    if supervisor.is_running():
+                        logger.warning(
+                            "edge-sidecar: critical memory pressure detected; evicting sidecar"
+                        )
+                        await asyncio.to_thread(
+                            supervisor.evict_for_pressure,
+                            reason="critical_memory_pressure",
+                        )
+                    continue
+
+            if not resident:
+                await asyncio.to_thread(supervisor.check_idle_evict)
+                continue
+
+            if not supervisor.is_running():
+                now_mono = time.monotonic()
+                if now_mono < next_start_allowed_at:
+                    continue
+                try:
+                    await asyncio.to_thread(supervisor.start, wait_ready=True)
+                    retry_delay = 2.0
+                    next_start_allowed_at = 0.0
+                except (EdgeProviderError, Exception) as exc:  # noqa: BLE001
+                    logger.warning(
+                        "edge-sidecar: start failed (%s); retrying in %.0fs",
+                        exc,
+                        retry_delay,
+                    )
+                    next_start_allowed_at = now_mono + retry_delay
+                    retry_delay = min(retry_delay * 2.0, 60.0)
+                continue
+
+            status = await asyncio.to_thread(supervisor.status)
+            if not status.healthy:
+                logger.warning(
+                    "edge-sidecar: health check failed (%s); restarting sidecar",
+                    status.detail,
+                )
+                await asyncio.to_thread(supervisor.stop)
+                now_mono = time.monotonic()
+                if now_mono >= next_start_allowed_at:
+                    try:
+                        await asyncio.to_thread(supervisor.start, wait_ready=True)
+                        retry_delay = 2.0
+                        next_start_allowed_at = 0.0
+                    except (EdgeProviderError, Exception) as exc:  # noqa: BLE001
+                        logger.warning(
+                            "edge-sidecar: restart failed (%s); retrying in %.0fs",
+                            exc,
+                            retry_delay,
+                        )
+                        next_start_allowed_at = now_mono + retry_delay
+                        retry_delay = min(retry_delay * 2.0, 60.0)
+    finally:
+        if get_active_supervisor() is supervisor:
+            set_active_supervisor(None)
+        with suppress(Exception):
+            await asyncio.to_thread(supervisor.stop)
+
+
 def _hard_exit(session_manager: Any, code: int = 0) -> None:
-    """Persist the current session, remove the pidfile, and exit immediately."""
+    """Persist the current session, stop any active edge sidecar, remove pidfile, and exit."""
+    with suppress(Exception):
+        from .edge.sidecar import stop_active_sidecar
+
+        stop_active_sidecar()
     with suppress(Exception):
         session_manager.force_end(reason="daemon-shutdown")
     with suppress(FileNotFoundError):
@@ -196,7 +366,13 @@ def _build_task_registry(
                 cfg.capture,
                 pre_capture_hook=sm.on_event,
                 capture_receipt_hook=capture_receipt_hook,
+                edge_enabled=cfg.edge.enabled,
             ),
+        ),
+        TaskDefinition(
+            name="edge-sidecar",
+            enabled=_edge_sidecar_enabled,
+            create=lambda cfg, sm: _edge_sidecar_loop(cfg),
         ),
         TaskDefinition(
             name="session",
