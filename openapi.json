@@ -892,6 +892,727 @@
           }
         }
       }
+    },
+    "/desktop/ask": {
+      "post": {
+        "tags": [
+          "desktop-wave1"
+        ],
+        "summary": "Ask Lavania a grounded question across local memory and connected sources",
+        "description": "Retrieve grounded citations and synthesize an English answer via the privacy firewall.",
+        "operationId": "desktop_ask_desktop_ask_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskLavaniaRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/desktop/brief": {
+      "get": {
+        "tags": [
+          "desktop-wave1"
+        ],
+        "summary": "Fetch a stored daily or weekly work review brief",
+        "description": "Return an existing brief for the requested period, or 404 when not yet generated.",
+        "operationId": "desktop_get_brief_desktop_brief_get",
+        "parameters": [
+          {
+            "name": "period_kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Brief granularity: 'daily' or 'weekly'.",
+              "default": "daily",
+              "title": "Period Kind"
+            },
+            "description": "Brief granularity: 'daily' or 'weekly'."
+          },
+          {
+            "name": "period_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 32
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional period identifier (YYYY-MM-DD or YYYY-Www).",
+              "title": "Period Key"
+            },
+            "description": "Optional period identifier (YYYY-MM-DD or YYYY-Www)."
+          },
+          {
+            "name": "auto_generate",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "When true, generate a brief on demand if none exists for the period.",
+              "default": false,
+              "title": "Auto Generate"
+            },
+            "description": "When true, generate a brief on demand if none exists for the period."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/desktop/brief/generate": {
+      "post": {
+        "tags": [
+          "desktop-wave1"
+        ],
+        "summary": "Generate and persist a daily or weekly work review brief",
+        "description": "Aggregate recent sessions, timeline blocks, and calendar events into a stored brief.",
+        "operationId": "desktop_generate_brief_desktop_brief_generate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/BriefGenerateRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/desktop/autolist": {
+      "get": {
+        "tags": [
+          "desktop-wave1"
+        ],
+        "summary": "List Auto-List actionable tasks with open and done counts",
+        "description": "Return stored Auto-List tasks and aggregate open/done counts.",
+        "operationId": "desktop_get_autolist_desktop_autolist_get",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional status filter: 'open', 'done', or 'dismissed'.",
+              "title": "Status"
+            },
+            "description": "Optional status filter: 'open', 'done', or 'dismissed'."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/desktop/autolist/refresh": {
+      "post": {
+        "tags": [
+          "desktop-wave1"
+        ],
+        "summary": "Extract and deduplicate actionable Auto-List items from recent memory",
+        "description": "Scan recent sessions, blockers, and upcoming calendar events for open tasks.",
+        "operationId": "desktop_refresh_autolist_desktop_autolist_refresh_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/AutoListRefreshRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/desktop/autolist/{item_id}": {
+      "patch": {
+        "tags": [
+          "desktop-wave1"
+        ],
+        "summary": "Update the status of an Auto-List item",
+        "description": "Transition an Auto-List item to 'open', 'done', or 'dismissed'.",
+        "operationId": "desktop_update_autolist_item_desktop_autolist__item_id__patch",
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutoListUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/desktop/playbooks": {
+      "get": {
+        "tags": [
+          "desktop-wave1"
+        ],
+        "summary": "List local observed, imported, and reusable troubleshooting playbooks",
+        "description": "Return unified playbooks available to Lavania Desktop and MCP agents.",
+        "operationId": "desktop_list_playbooks_desktop_playbooks_get",
+        "parameters": [
+          {
+            "name": "source_kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional filter: 'observed', 'imported', 'case', or 'custom'.",
+              "title": "Source Kind"
+            },
+            "description": "Optional filter: 'observed', 'imported', 'case', or 'custom'."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/desktop/playbooks/import": {
+      "post": {
+        "tags": [
+          "desktop-wave1"
+        ],
+        "summary": "Validate and import a shareable .lavania-playbook.json document",
+        "description": "Import a schema-v1 playbook after L0 secret scanning, rejecting raw credentials.",
+        "operationId": "desktop_import_playbook_desktop_playbooks_import_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "type": "object",
+                "title": "Body"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/desktop/playbooks/{playbook_id}": {
+      "get": {
+        "tags": [
+          "desktop-wave1"
+        ],
+        "summary": "Fetch a single playbook by identifier",
+        "description": "Return detailed playbook metadata and steps.",
+        "operationId": "desktop_get_playbook_desktop_playbooks__playbook_id__get",
+        "parameters": [
+          {
+            "name": "playbook_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Playbook Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "desktop-wave1"
+        ],
+        "summary": "Update editable fields on a local playbook",
+        "description": "Persist edits to a playbook's title, description, triggers, tools, or steps.",
+        "operationId": "desktop_update_playbook_desktop_playbooks__playbook_id__put",
+        "parameters": [
+          {
+            "name": "playbook_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Playbook Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaybookUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/desktop/playbooks/{playbook_id}/toggle": {
+      "post": {
+        "tags": [
+          "desktop-wave1"
+        ],
+        "summary": "Enable or disable a playbook for connected MCP agents",
+        "description": "Toggle whether a playbook is active for MCP agent consumption.",
+        "operationId": "desktop_toggle_playbook_desktop_playbooks__playbook_id__toggle_post",
+        "parameters": [
+          {
+            "name": "playbook_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Playbook Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaybookToggleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/desktop/playbooks/{playbook_id}/export": {
+      "post": {
+        "tags": [
+          "desktop-wave1"
+        ],
+        "summary": "Export a privacy-redacted shareable .lavania-playbook.json document",
+        "description": "Export a playbook after stripping personal data and secrets via L0 + L2 redaction.",
+        "operationId": "desktop_export_playbook_desktop_playbooks__playbook_id__export_post",
+        "parameters": [
+          {
+            "name": "playbook_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Playbook Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/desktop/sources": {
+      "get": {
+        "tags": [
+          "desktop-wave1"
+        ],
+        "summary": "Fetch status summary for all local data sources and connectors",
+        "description": "Return Obsidian vaults, Notion/folder imports, Apple Calendar, Health, and iOS status.",
+        "operationId": "desktop_get_sources_desktop_sources_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/desktop/sources/import": {
+      "post": {
+        "tags": [
+          "desktop-wave1"
+        ],
+        "summary": "Import a local Obsidian vault, Notion export, or Markdown folder",
+        "description": "Run a read-only local folder import and incremental index update.",
+        "operationId": "desktop_import_source_desktop_sources_import_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SourceImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/desktop/sources/calendar/sync": {
+      "post": {
+        "tags": [
+          "desktop-wave1"
+        ],
+        "summary": "Run a read-only Apple Calendar sync into the local index",
+        "description": "Fetch read-only calendar events, scrub secrets from notes/locations, and index locally.",
+        "operationId": "desktop_sync_calendar_desktop_sources_calendar_sync_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/CalendarSyncRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -928,6 +1649,147 @@
         "type": "object",
         "title": "ApiResponse",
         "description": "Common response envelope for the local runtime API."
+      },
+      "AskLavaniaRequest": {
+        "properties": {
+          "question": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Question",
+            "description": "Natural-language question grounded in local memory and connected sources."
+          },
+          "days": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3650.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days",
+            "description": "Optional lookback window in days; omit to search all history."
+          },
+          "sources": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sources",
+            "description": "Optional subset of source identifiers to filter retrieval."
+          },
+          "include_chains": {
+            "type": "boolean",
+            "title": "Include Chains",
+            "description": "Whether to include associative evolution chains in retrieval.",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "question"
+        ],
+        "title": "AskLavaniaRequest",
+        "description": "Request body for grounded memory Q&A."
+      },
+      "AutoListRefreshRequest": {
+        "properties": {
+          "days": {
+            "type": "integer",
+            "maximum": 90.0,
+            "minimum": 1.0,
+            "title": "Days",
+            "description": "Number of recent days to scan for open loops and blockers.",
+            "default": 3
+          }
+        },
+        "type": "object",
+        "title": "AutoListRefreshRequest",
+        "description": "Request body for scanning recent memory to refresh Auto-List items."
+      },
+      "AutoListUpdateRequest": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "done",
+              "dismissed"
+            ],
+            "title": "Status",
+            "description": "Target status: 'open', 'done', or 'dismissed'."
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "AutoListUpdateRequest",
+        "description": "Request body for updating the lifecycle status of an Auto-List item."
+      },
+      "BriefGenerateRequest": {
+        "properties": {
+          "period_kind": {
+            "type": "string",
+            "enum": [
+              "daily",
+              "weekly"
+            ],
+            "title": "Period Kind",
+            "description": "Brief granularity: 'daily' or 'weekly'.",
+            "default": "daily"
+          },
+          "period_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Key",
+            "description": "Optional period identifier such as '2026-12-12' or '2026-W50'."
+          }
+        },
+        "type": "object",
+        "title": "BriefGenerateRequest",
+        "description": "Request body for generating a daily or weekly work review brief."
+      },
+      "CalendarSyncRequest": {
+        "properties": {
+          "days_back": {
+            "type": "integer",
+            "maximum": 365.0,
+            "minimum": 0.0,
+            "title": "Days Back",
+            "description": "Number of past days of calendar events to include.",
+            "default": 30
+          },
+          "days_forward": {
+            "type": "integer",
+            "maximum": 365.0,
+            "minimum": 0.0,
+            "title": "Days Forward",
+            "description": "Number of upcoming days of calendar events to include.",
+            "default": 14
+          }
+        },
+        "type": "object",
+        "title": "CalendarSyncRequest",
+        "description": "Request body for triggering a read-only Apple Calendar sync."
       },
       "CaptureIngestBody": {
         "properties": {
@@ -1423,6 +2285,135 @@
         "title": "MobileEventIngestBody",
         "description": "One owner-initiated observation from a paired Lavania companion."
       },
+      "PlaybookToggleRequest": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "Whether connected agents may load this playbook."
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "title": "PlaybookToggleRequest",
+        "description": "Request body for enabling or disabling a playbook for MCP agents."
+      },
+      "PlaybookUpdateRequest": {
+        "properties": {
+          "title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 4000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "triggers": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Triggers"
+          },
+          "tools": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tools"
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps"
+          },
+          "expected_output": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 4000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Output"
+          },
+          "troubleshooting": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Troubleshooting"
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          }
+        },
+        "type": "object",
+        "title": "PlaybookUpdateRequest",
+        "description": "Request body for updating editable fields on a local playbook."
+      },
       "PrivacyPurgeVaultRequest": {
         "properties": {
           "confirm": {
@@ -1451,6 +2442,30 @@
         ],
         "title": "PrivacyTestRequest",
         "description": "Request body for dry-running the 3-layer privacy firewall in an ephemeral vault."
+      },
+      "SourceImportRequest": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Path",
+            "description": "Absolute local filesystem path to import read-only."
+          },
+          "source_kind": {
+            "type": "string",
+            "maxLength": 32,
+            "title": "Source Kind",
+            "description": "Source category: 'folder', 'obsidian', or 'notion'.",
+            "default": "folder"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "SourceImportRequest",
+        "description": "Request body for importing a local folder, Obsidian vault, or Notion export."
       },
       "ValidationError": {
         "properties": {

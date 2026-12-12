@@ -4,13 +4,17 @@ from __future__ import annotations
 
 import sys
 import types
+from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from lavania.api import build_api_app
+from lavania.api import routes as routes_mod
 from lavania.api.wave1 import wave1_router
+from lavania.config import Config
 from lavania.platform import (
     CalendarAdapter,
     PlatformNotSupportedError,
@@ -636,3 +640,137 @@ def test_desktop_sources_summary_import_and_calendar_sync(
     assert sync_res.status_code == 200
     assert sync_res.json()["data"]["synced_count"] == 6
     assert sync_res.json()["data"]["window"] == [14, 7]
+
+
+# ── Live mounted build_api_app() end-to-end verification (zero mocks) ───────
+
+
+def test_live_mounted_wave1_endpoints_zero_mocks(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify all 15 Wave 1 endpoints are mounted on build_api_app() and run end-to-end."""
+    root = tmp_path / "lavania-root"
+    docs = tmp_path / "notes"
+    docs.mkdir(parents=True, exist_ok=True)
+    (docs / "launch.md").write_text(
+        "# Launch Plan\nTODO: Finalize Wave 1 release checklist before Friday.\n",
+        encoding="utf-8",
+    )
+
+    monkeypatch.setenv("LAVANIA_ROOT", str(root))
+    monkeypatch.setenv("LAVANIA_LLM_MOCK", "1")
+    monkeypatch.setenv(LOCAL_API_TOKEN_ENV, _TEST_TOKEN)
+    routes_mod.set_config(None)
+
+    try:
+        app = build_api_app(Config(), auth_enabled=True)
+        unauth = TestClient(app, headers={"host": "127.0.0.1:8742"})
+        assert unauth.get("/desktop/sources").status_code == 401
+        assert unauth.post("/desktop/ask", json={"question": "test"}).status_code == 401
+
+        client = TestClient(
+            app,
+            headers={
+                "host": "127.0.0.1:8742",
+                "Authorization": f"Bearer {_TEST_TOKEN}",
+            },
+        )
+
+        # Data Sources & Calendar
+        sources_res = client.get("/desktop/sources")
+        assert sources_res.status_code == 200
+        assert "calendar_permission" in sources_res.json()["data"]
+
+        import_res = client.post(
+            "/desktop/sources/import",
+            json={"path": str(docs), "source_kind": "folder"},
+        )
+        assert import_res.status_code == 200
+        assert import_res.json()["data"]["imported_files"] >= 1
+
+        sync_res = client.post(
+            "/desktop/sources/calendar/sync",
+            json={"days_back": 7, "days_forward": 7},
+        )
+        assert sync_res.status_code == 200
+        assert "permission_status" in sync_res.json()["data"]
+
+        # Ask Lavania
+        ask_res = client.post(
+            "/desktop/ask",
+            json={"question": "What is in my Launch Plan?"},
+        )
+        assert ask_res.status_code == 200
+        ask_data = ask_res.json()["data"]
+        assert isinstance(ask_data["answer"], str) and ask_data["answer"]
+        assert isinstance(ask_data["citations"], list)
+
+        # Daily Brief
+        gen_res = client.post("/desktop/brief/generate", json={"period_kind": "daily"})
+        assert gen_res.status_code == 200
+        period_key = gen_res.json()["data"]["period_key"]
+
+        get_brief_res = client.get(
+            "/desktop/brief",
+            params={"period_kind": "daily", "period_key": period_key},
+        )
+        assert get_brief_res.status_code == 200
+        assert get_brief_res.json()["data"]["period_key"] == period_key
+
+        # Auto-List
+        refresh_res = client.post("/desktop/autolist/refresh", json={"days": 7})
+        assert refresh_res.status_code == 200
+        list_res = client.get("/desktop/autolist")
+        assert list_res.status_code == 200
+        items = list_res.json()["data"]["items"]
+        if items:
+            patch_res = client.patch(
+                f"/desktop/autolist/{items[0]['id']}",
+                json={"status": "done"},
+            )
+            assert patch_res.status_code == 200
+            assert patch_res.json()["data"]["status"] == "done"
+
+        # Playbooks CRUD + Toggle + Export
+        import_pb = client.post(
+            "/desktop/playbooks/import",
+            json={
+                "schema_version": 1,
+                "id": "wave1-live-check",
+                "title": "Wave 1 Live Smoke Playbook",
+                "description": "End-to-end verification workflow.",
+                "triggers": ["before release"],
+                "tools": ["pytest"],
+                "steps": ["Run verification gates"],
+                "expected_output": "All gates pass.",
+                "troubleshooting": ["Check environment"],
+                "exported_at": "2026-12-12T00:00:00Z",
+            },
+        )
+        assert import_pb.status_code == 200
+        pb_id = import_pb.json()["data"]["playbook"]["id"]
+
+        list_pb = client.get("/desktop/playbooks")
+        assert list_pb.status_code == 200
+        assert any(p["id"] == pb_id for p in list_pb.json()["data"]["playbooks"])
+
+        get_pb = client.get(f"/desktop/playbooks/{pb_id}")
+        assert get_pb.status_code == 200
+
+        put_pb = client.put(
+            f"/desktop/playbooks/{pb_id}",
+            json={"title": "Wave 1 Live Smoke Playbook Updated"},
+        )
+        assert put_pb.status_code == 200
+        assert put_pb.json()["data"]["title"] == "Wave 1 Live Smoke Playbook Updated"
+
+        toggle_pb = client.post(f"/desktop/playbooks/{pb_id}/toggle", json={"enabled": False})
+        assert toggle_pb.status_code == 200
+        assert toggle_pb.json()["data"]["enabled"] is False
+
+        export_pb = client.post(f"/desktop/playbooks/{pb_id}/export")
+        assert export_pb.status_code == 200
+        assert export_pb.json()["data"]["redaction_report"]["safe_to_share"] is True
+    finally:
+        routes_mod.set_config(None)

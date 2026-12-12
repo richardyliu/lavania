@@ -7,6 +7,7 @@ hardware probe module remains decoupled and lazily loaded via
 
 from __future__ import annotations
 
+from .calendar import MacCalendarAdapter
 from .capture import MacCaptureAdapter
 from .dialogs import MacDialogAdapter
 from .ocr import MacOcrAdapter
@@ -14,6 +15,7 @@ from .secrets import MacKeychainSecretStore
 from .service import MacLaunchAgentServiceManager
 
 __all__ = [
+    "MacCalendarAdapter",
     "MacCaptureAdapter",
     "MacDialogAdapter",
     "MacKeychainSecretStore",

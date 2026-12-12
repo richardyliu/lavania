@@ -999,6 +999,11 @@ def connect(db_path: Path | None = None) -> sqlite3.Connection:
     from ..privacy import vault as vault_mod
 
     vault_mod.ensure_schema(conn)
+    from ..assistant import brief as brief_mod
+    from ..connectors import calendar as calendar_mod
+
+    brief_mod.ensure_schema(conn)
+    calendar_mod.ensure_schema(conn)
     if not had_entries_fts and has_entry_sources:
         # An interrupted derived-index recovery can leave entries absent after
         # its canonical evo_nodes/Markdown sources remain intact. Do not run

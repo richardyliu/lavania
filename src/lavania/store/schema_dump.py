@@ -88,6 +88,8 @@ def _index_db_steps() -> list[tuple[str, Callable[[sqlite3.Connection], None]]]:
     fails the build otherwise.
     """
     from .. import source_import
+    from ..assistant import brief as assistant_brief
+    from ..connectors import calendar as calendar_connector
     from ..evomem import integrity as evo_integrity
     from ..evomem import store as evo_store
     from ..privacy import vault as privacy_vault
@@ -121,6 +123,8 @@ def _index_db_steps() -> list[tuple[str, Callable[[sqlite3.Connection], None]]]:
         ("store/schema_faces.py", schema_faces.ensure_schema),
         ("source_import.py", source_import.ensure_schema),
         ("privacy/vault.py", privacy_vault.ensure_schema),
+        ("assistant/brief.py", assistant_brief.ensure_schema),
+        ("connectors/calendar.py", calendar_connector.ensure_schema),
         ("evomem/store.py", evo_store.ensure_schema),
         ("evomem/integrity.py", evo_integrity.ensure_check_runs_schema),
     ]

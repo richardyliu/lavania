@@ -13,6 +13,43 @@
 
 -- ---- store/fts.py connect() — core schema + modules ensured on every connect ----
 
+CREATE TABLE autolist_items (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    context TEXT NOT NULL,
+    priority TEXT NOT NULL DEFAULT 'medium', -- 'high' | 'medium' | 'low'
+    source_app TEXT,
+    receipt_quote TEXT,
+    suggested_agent_prompt TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open',     -- 'open' | 'done' | 'dismissed'
+    due_hint TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE calendar_events (
+    id TEXT PRIMARY KEY,
+    calendar_name TEXT NOT NULL,
+    title TEXT NOT NULL,
+    start_at TEXT NOT NULL,
+    end_at TEXT NOT NULL,
+    is_all_day INTEGER NOT NULL DEFAULT 0,
+    location TEXT,
+    notes TEXT,
+    attendees_count INTEGER NOT NULL DEFAULT 0,
+    synced_at TEXT NOT NULL
+);
+
+CREATE VIRTUAL TABLE calendar_events_fts USING fts5(
+    title,
+    location,
+    notes,
+    calendar_name,
+    content='calendar_events',
+    content_rowid='rowid',
+    tokenize='unicode61 remove_diacritics 2'
+);
+
 CREATE TABLE captures (
     rowid INTEGER PRIMARY KEY AUTOINCREMENT,
     id TEXT UNIQUE NOT NULL,
@@ -30,6 +67,19 @@ CREATE VIRTUAL TABLE captures_fts USING fts5(
     app_name, window_title, focused_value, visible_text, url,
     content='captures', content_rowid='rowid',
     tokenize='unicode61 remove_diacritics 2'
+);
+
+CREATE TABLE daily_briefs (
+    id TEXT PRIMARY KEY,
+    period_kind TEXT NOT NULL,         -- 'daily' | 'weekly'
+    period_key TEXT NOT NULL UNIQUE,   -- '2026-12-12' or '2026-W50'
+    summary TEXT NOT NULL,
+    accomplishments_json TEXT NOT NULL,
+    decisions_json TEXT NOT NULL,
+    blockers_json TEXT NOT NULL,
+    time_breakdown_json TEXT NOT NULL,
+    citations_json TEXT NOT NULL,
+    generated_at TEXT NOT NULL
 );
 
 CREATE VIRTUAL TABLE entries USING fts5(
@@ -159,6 +209,9 @@ CREATE TABLE vector_queue (
             enqueued_at TEXT NOT NULL
         );
 
+CREATE INDEX idx_calendar_events_start_at
+    ON calendar_events(start_at DESC);
+
 CREATE INDEX idx_captures_app ON captures(app_name);
 
 CREATE INDEX idx_captures_ts  ON captures(timestamp);
@@ -180,6 +233,27 @@ CREATE INDEX idx_skill_observations_block
 CREATE INDEX idx_tlb_end ON timeline_blocks(end_time);
 
 CREATE INDEX idx_tlb_start ON timeline_blocks(start_time);
+
+CREATE TRIGGER calendar_events_ad AFTER DELETE ON calendar_events BEGIN
+    INSERT INTO calendar_events_fts(
+        calendar_events_fts, rowid, title, location, notes, calendar_name
+    )
+    VALUES ('delete', old.rowid, old.title, old.location, old.notes, old.calendar_name);
+END;
+
+CREATE TRIGGER calendar_events_ai AFTER INSERT ON calendar_events BEGIN
+    INSERT INTO calendar_events_fts(rowid, title, location, notes, calendar_name)
+    VALUES (new.rowid, new.title, new.location, new.notes, new.calendar_name);
+END;
+
+CREATE TRIGGER calendar_events_au AFTER UPDATE ON calendar_events BEGIN
+    INSERT INTO calendar_events_fts(
+        calendar_events_fts, rowid, title, location, notes, calendar_name
+    )
+    VALUES ('delete', old.rowid, old.title, old.location, old.notes, old.calendar_name);
+    INSERT INTO calendar_events_fts(rowid, title, location, notes, calendar_name)
+    VALUES (new.rowid, new.title, new.location, new.notes, new.calendar_name);
+END;
 
 CREATE TRIGGER captures_ad AFTER DELETE ON captures BEGIN
     INSERT INTO captures_fts(captures_fts, rowid, app_name, window_title, focused_value, visible_text, url)
