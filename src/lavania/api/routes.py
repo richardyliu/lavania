@@ -1097,3 +1097,9 @@ def _node_tree(root: str) -> dict[str, Any]:
             return expand(conn, root, {root}, 0)
     except Exception:  # noqa: BLE001
         return {"id": root, "edges": []}
+
+
+# Mount the desktop control-plane sub-router cleanly at root.
+from .desktop import desktop_router as _desktop_router  # noqa: E402
+
+router.include_router(_desktop_router)

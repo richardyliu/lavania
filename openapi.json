@@ -461,6 +461,437 @@
           }
         }
       }
+    },
+    "/desktop/overview": {
+      "get": {
+        "tags": [
+          "desktop"
+        ],
+        "summary": "Desktop Overview",
+        "description": "Return the aggregated desktop dashboard and menu bar status payload.",
+        "operationId": "desktop_overview_desktop_overview_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/hardware/profile": {
+      "get": {
+        "tags": [
+          "hardware"
+        ],
+        "summary": "Get Hardware Profile",
+        "description": "Return the live host hardware profile, resolved tier plan, and heavy-job guard.",
+        "operationId": "get_hardware_profile_hardware_profile_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/hardware/tier": {
+      "post": {
+        "tags": [
+          "hardware"
+        ],
+        "summary": "Set Hardware Tier",
+        "description": "Persist a hardware tier override to config.toml and return the updated profile.",
+        "operationId": "set_hardware_tier_hardware_tier_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HardwareTierRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/edge/status": {
+      "get": {
+        "tags": [
+          "edge"
+        ],
+        "summary": "Get Edge Status",
+        "description": "Return local Liquid AI edge sidecar health, metrics, and model weight catalog.",
+        "operationId": "get_edge_status_edge_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/edge/start": {
+      "post": {
+        "tags": [
+          "edge"
+        ],
+        "summary": "Start Edge Sidecar",
+        "description": "Start the managed local edge inference sidecar and return its updated status.",
+        "operationId": "start_edge_sidecar_edge_start_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/edge/stop": {
+      "post": {
+        "tags": [
+          "edge"
+        ],
+        "summary": "Stop Edge Sidecar",
+        "description": "Stop the managed local edge inference sidecar and return its updated status.",
+        "operationId": "stop_edge_sidecar_edge_stop_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/edge/pull": {
+      "post": {
+        "tags": [
+          "edge"
+        ],
+        "summary": "Pull Edge Weights",
+        "description": "Preview or download verified Liquid AI edge model weights for a tier or model.",
+        "operationId": "pull_edge_weights_edge_pull_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EdgePullRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/privacy/status": {
+      "get": {
+        "tags": [
+          "privacy"
+        ],
+        "summary": "Get Privacy Status",
+        "description": "Return 3-layer privacy firewall policy flags and zero-PII vault counts.",
+        "operationId": "get_privacy_status_privacy_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/privacy/test": {
+      "post": {
+        "tags": [
+          "privacy"
+        ],
+        "summary": "Test Privacy Firewall",
+        "description": "Dry-run L0, L1, and L2 against sample text using an isolated ephemeral vault.\n\nNever reads from or writes to the durable ``pseudonym_vault`` table.",
+        "operationId": "test_privacy_firewall_privacy_test_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrivacyTestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/privacy/purge-vault": {
+      "post": {
+        "tags": [
+          "privacy"
+        ],
+        "summary": "Purge Privacy Vault",
+        "description": "Wipe all durable pseudonym_vault rows and rotate encryption and HMAC keys.",
+        "operationId": "purge_privacy_vault_privacy_purge_vault_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrivacyPurgeVaultRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/capture/pause": {
+      "post": {
+        "tags": [
+          "capture"
+        ],
+        "summary": "Pause Capture",
+        "description": "Pause live screen capture without stopping the Lavania daemon.",
+        "operationId": "pause_capture_capture_pause_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/capture/resume": {
+      "post": {
+        "tags": [
+          "capture"
+        ],
+        "summary": "Resume Capture",
+        "description": "Resume live screen capture by removing the private pause marker.",
+        "operationId": "resume_capture_capture_resume_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/mcp/clients": {
+      "get": {
+        "tags": [
+          "mcp"
+        ],
+        "summary": "List Mcp Clients",
+        "description": "Detect supported local MCP clients and return generic stdio MCP JSON.",
+        "operationId": "list_mcp_clients_mcp_clients_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/mcp/clients/{client_id}/install": {
+      "post": {
+        "tags": [
+          "mcp"
+        ],
+        "summary": "Install Mcp Client",
+        "description": "Install Lavania's local stdio MCP entry into an allowlisted client.",
+        "operationId": "install_mcp_client_mcp_clients__client_id__install_post",
+        "parameters": [
+          {
+            "name": "client_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Client Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/desktop/model/build": {
+      "post": {
+        "tags": [
+          "desktop"
+        ],
+        "summary": "Trigger Desktop Model Build",
+        "description": "Trigger a single-flight personal-model build cleanly.",
+        "operationId": "trigger_desktop_model_build_desktop_model_build_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -602,6 +1033,45 @@
         "title": "CaptureIngestBody",
         "description": "One capture frame pushed by a trusted Swift producer.\n\nThe Swift process owns Accessibility and Screen Recording permissions and\nsupplies the AX tree plus an optional focused-window screenshot. The daemon\nperforms enrichment and persistence. Fields align with the native\n``_build_capture`` output and degrade safely when optional data is absent."
       },
+      "EdgePullRequest": {
+        "properties": {
+          "dry_run": {
+            "type": "boolean",
+            "title": "Dry Run",
+            "description": "When true, return the planned weight files without downloading.",
+            "default": true
+          },
+          "tier": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 16
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tier",
+            "description": "Optional hardware tier override (S, M, L, or XL)."
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id",
+            "description": "Optional specific catalog model identifier to plan or pull."
+          }
+        },
+        "type": "object",
+        "title": "EdgePullRequest",
+        "description": "Request body for previewing or downloading local Liquid AI edge weights."
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -614,6 +1084,23 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "HardwareTierRequest": {
+        "properties": {
+          "tier": {
+            "type": "string",
+            "maxLength": 16,
+            "minLength": 1,
+            "title": "Tier",
+            "description": "Target hardware tier override: auto, S, M, L, or XL."
+          }
+        },
+        "type": "object",
+        "required": [
+          "tier"
+        ],
+        "title": "HardwareTierRequest",
+        "description": "Request body for persisting a manual hardware tier override."
       },
       "HealthEvent": {
         "properties": {
@@ -935,6 +1422,35 @@
         ],
         "title": "MobileEventIngestBody",
         "description": "One owner-initiated observation from a paired Lavania companion."
+      },
+      "PrivacyPurgeVaultRequest": {
+        "properties": {
+          "confirm": {
+            "type": "boolean",
+            "title": "Confirm",
+            "description": "Must be explicitly set to true to wipe the vault and rotate keys.",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "PrivacyPurgeVaultRequest",
+        "description": "Request body for wiping the durable pseudonym vault and rotating keys."
+      },
+      "PrivacyTestRequest": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 64000,
+            "title": "Text",
+            "description": "Sample text to evaluate through L0, L1, and an ephemeral L2 vault."
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "PrivacyTestRequest",
+        "description": "Request body for dry-running the 3-layer privacy firewall in an ephemeral vault."
       },
       "ValidationError": {
         "properties": {
