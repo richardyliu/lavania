@@ -40,7 +40,7 @@ pytestmark = [
     pytest.mark.integration,
     pytest.mark.skipif(not _KEY, reason="DEEPSEEK_API_KEY not set"),
     pytest.mark.skipif(
-        os.environ.get("PERSOME_LLM_MOCK") == "1",
+        os.environ.get("LAVANIA_LLM_MOCK") == "1",
         reason="LLM mock mode — skip real API integration tests",
     ),
 ]
@@ -49,7 +49,7 @@ MODEL = "deepseek-chat"
 
 
 def _make_cfg(max_tokens: int = 64):
-    from persome.config import Config, ModelConfig, WriterConfig
+    from lavania.config import Config, ModelConfig, WriterConfig
 
     cfg = Config(writer=WriterConfig(llm_retry_attempts=2))
     cfg.models["default"] = ModelConfig(
@@ -72,7 +72,7 @@ class _State:
 
 
 def test_call_llm_returns_completion():
-    from persome.writer.llm import call_llm
+    from lavania.writer.llm import call_llm
 
     cfg = _make_cfg()
     resp = call_llm(
@@ -86,7 +86,7 @@ def test_call_llm_returns_completion():
 
 
 def test_extract_usage_from_real_response():
-    from persome.writer.llm import call_llm, extract_usage
+    from lavania.writer.llm import call_llm, extract_usage
 
     cfg = _make_cfg()
     resp = call_llm(
@@ -102,8 +102,8 @@ def test_extract_usage_from_real_response():
 
 
 def test_calculate_usd_with_real_usage():
-    from persome.writer.cost import calculate_usd
-    from persome.writer.llm import call_llm, extract_usage
+    from lavania.writer.cost import calculate_usd
+    from lavania.writer.llm import call_llm, extract_usage
 
     cfg = _make_cfg()
     resp = call_llm(
@@ -121,7 +121,7 @@ def test_calculate_usd_with_real_usage():
 
 
 def test_run_tool_loop_no_tools():
-    from persome.writer.llm import run_tool_loop
+    from lavania.writer.llm import run_tool_loop
 
     cfg = _make_cfg(max_tokens=32)
     messages = [
@@ -149,7 +149,7 @@ def test_run_tool_loop_no_tools():
 
 def test_run_tool_loop_with_tool_call():
 
-    from persome.writer.llm import run_tool_loop
+    from lavania.writer.llm import run_tool_loop
 
     tool_schema = [
         {
@@ -197,11 +197,11 @@ def test_run_tool_loop_with_tool_call():
 
 
 def test_count_tokens_api_skips_non_anthropic():
-    from persome.writer.llm import count_tokens_api
+    from lavania.writer.llm import count_tokens_api
 
     cfg = _make_cfg()
     # use_token_count_api=False by default, but even if True, non-Anthropic → None
-    from persome.config import WriterConfig
+    from lavania.config import WriterConfig
 
     cfg.writer = WriterConfig(use_token_count_api=True)
     result = count_tokens_api(cfg, "classifier", [{"role": "user", "content": "hi"}])
@@ -209,7 +209,7 @@ def test_count_tokens_api_skips_non_anthropic():
 
 
 def test_make_tool_response_truncates_large_result():
-    from persome.writer.llm import make_tool_response
+    from lavania.writer.llm import make_tool_response
 
     assistant_msg = {
         "role": "assistant",
@@ -230,8 +230,8 @@ def test_make_tool_response_truncates_large_result():
 
 
 def test_f3_output_truncation_recovery():
-    from persome.config import WriterConfig
-    from persome.writer.llm import run_tool_loop
+    from lavania.config import WriterConfig
+    from lavania.writer.llm import run_tool_loop
 
     cfg = _make_cfg(max_tokens=10)
     cfg.writer = WriterConfig(
@@ -240,7 +240,7 @@ def test_f3_output_truncation_recovery():
         max_output_tokens_recovery_limit=65_536,
     )
 
-    from persome.config import ModelConfig
+    from lavania.config import ModelConfig
 
     cfg.models["default"] = ModelConfig(model=MODEL, max_tokens=10)
 
@@ -269,9 +269,9 @@ def test_f3_output_truncation_recovery():
 
 
 def test_f4_cost_accumulates_across_iterations(monkeypatch):
-    from persome.writer import llm as llm_mod
-    from persome.writer.cost import calculate_usd
-    from persome.writer.llm import run_tool_loop
+    from lavania.writer import llm as llm_mod
+    from lavania.writer.cost import calculate_usd
+    from lavania.writer.llm import run_tool_loop
 
     usage_records: list[dict] = []
     real_extract_usage = llm_mod.extract_usage
@@ -340,7 +340,7 @@ def test_f4_cost_accumulates_across_iterations(monkeypatch):
 def test_f6_parallel_safe_tools_with_real_llm():
     import time
 
-    from persome.writer.llm import run_tool_loop
+    from lavania.writer.llm import run_tool_loop
 
     tool_schema = [
         {
@@ -413,8 +413,8 @@ def test_f6_parallel_safe_tools_with_real_llm():
 
 
 def test_f7_real_llm_args_pass_pydantic_validation():
-    from persome.writer.llm import run_tool_loop
-    from persome.writer.tools import _validate_tool_args
+    from lavania.writer.llm import run_tool_loop
+    from lavania.writer.tools import _validate_tool_args
 
     tool_schema = [
         {

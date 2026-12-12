@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from persome.store import fts as fts_store
+from lavania.store import fts as fts_store
 
 # ─── helpers ──────────────────────────────────────────────────────────────────
 
@@ -132,7 +132,7 @@ class TestSyncOcrBackfill:
     def test_backfills_capture_from_local_ocr(
         self, monkeypatch: pytest.MonkeyPatch, ac_root: Path
     ) -> None:
-        from persome.capture import scheduler as sched_mod
+        from lavania.capture import scheduler as sched_mod
 
         monkeypatch.setattr(
             sched_mod.ocr_local,
@@ -152,7 +152,7 @@ class TestSyncOcrBackfill:
     def test_no_backfill_when_ocr_empty(
         self, monkeypatch: pytest.MonkeyPatch, ac_root: Path
     ) -> None:
-        from persome.capture import scheduler as sched_mod
+        from lavania.capture import scheduler as sched_mod
 
         monkeypatch.setattr(sched_mod.ocr_local, "recognize_detailed", lambda *a, **k: None)
         with fts_store.cursor() as conn:
@@ -167,7 +167,7 @@ class TestSyncOcrBackfill:
     def test_does_not_overwrite_existing_text(
         self, monkeypatch: pytest.MonkeyPatch, ac_root: Path
     ) -> None:
-        from persome.capture import scheduler as sched_mod
+        from lavania.capture import scheduler as sched_mod
 
         monkeypatch.setattr(
             sched_mod.ocr_local,
@@ -187,7 +187,7 @@ class TestSyncOcrBackfill:
         self, monkeypatch: pytest.MonkeyPatch, ac_root: Path
     ) -> None:
         """structured=True → field-labeled WeChat markdown lands in visible_text."""
-        from persome.capture import scheduler as sched_mod
+        from lavania.capture import scheduler as sched_mod
 
         # one sidebar row (contact + time) so the WeChat structurer yields a chat
         monkeypatch.setattr(
@@ -242,7 +242,7 @@ class TestWriteCaptureDefersOcr:
     def test_deferred_ocr_backfills_after_row_indexed(
         self, monkeypatch: pytest.MonkeyPatch, ac_root: Path
     ) -> None:
-        from persome.capture import scheduler as sched_mod
+        from lavania.capture import scheduler as sched_mod
 
         captured_at_recognize: dict[str, str | None] = {}
 
@@ -288,8 +288,8 @@ class TestWriteCaptureDefersOcr:
     def test_private_ocr_keys_not_written_to_disk(
         self, monkeypatch: pytest.MonkeyPatch, ac_root: Path
     ) -> None:
-        from persome import paths
-        from persome.capture import scheduler as sched_mod
+        from lavania import paths
+        from lavania.capture import scheduler as sched_mod
 
         monkeypatch.setattr(
             sched_mod.ocr_local,
@@ -321,7 +321,7 @@ class TestWriteCaptureDefersOcr:
     def test_deferred_ocr_filters_proven_placeholder_but_keeps_other_lines(
         self, monkeypatch: pytest.MonkeyPatch, ac_root: Path
     ) -> None:
-        from persome.capture import scheduler as sched_mod
+        from lavania.capture import scheduler as sched_mod
 
         phrase = "Ask for follow-up changes"
         monkeypatch.setattr(
@@ -367,8 +367,8 @@ class TestReadRecentCaptureOcrEnrich:
         return "2026-05-21T10-00-00p08-00"
 
     def test_enriches_empty_visible_text_from_ocr(self, ac_root: Path) -> None:
-        from persome import paths
-        from persome.mcp.captures import read_recent_capture
+        from lavania import paths
+        from lavania.mcp.captures import read_recent_capture
 
         stem = self._stem()
         buf = paths.capture_buffer_dir()
@@ -382,8 +382,8 @@ class TestReadRecentCaptureOcrEnrich:
         assert result["visible_text"] == "ocr enriched text"
 
     def test_does_not_overwrite_existing_visible_text(self, ac_root: Path) -> None:
-        from persome import paths
-        from persome.mcp.captures import read_recent_capture
+        from lavania import paths
+        from lavania.mcp.captures import read_recent_capture
 
         stem = self._stem()
         buf = paths.capture_buffer_dir()
@@ -397,8 +397,8 @@ class TestReadRecentCaptureOcrEnrich:
         assert result["visible_text"] == "original ax text"
 
     def test_no_ocr_available_returns_empty(self, ac_root: Path) -> None:
-        from persome import paths
-        from persome.mcp.captures import read_recent_capture
+        from lavania import paths
+        from lavania.mcp.captures import read_recent_capture
 
         stem = self._stem()
         buf = paths.capture_buffer_dir()
@@ -409,8 +409,8 @@ class TestReadRecentCaptureOcrEnrich:
         assert result["visible_text"] == ""
 
     def test_enriches_with_at_filter(self, ac_root: Path) -> None:
-        from persome import paths
-        from persome.mcp.captures import read_recent_capture
+        from lavania import paths
+        from lavania.mcp.captures import read_recent_capture
 
         stem = self._stem()
         buf = paths.capture_buffer_dir()
@@ -462,8 +462,8 @@ class TestCaptureTextSourceAndStatus:
     _STEM = "2026-05-21T10-00-00p08-00"
 
     def test_ax_source_when_visible_text_present(self, ac_root: Path) -> None:
-        from persome import paths
-        from persome.mcp.captures import read_recent_capture
+        from lavania import paths
+        from lavania.mcp.captures import read_recent_capture
 
         _write_rich_capture_json(
             paths.capture_buffer_dir(), self._STEM, visible_text="  - [Button] real ax content"
@@ -481,8 +481,8 @@ class TestCaptureTextSourceAndStatus:
         assert r["ax"]["mode"] == "frontmost"
 
     def test_ocr_source_when_ax_empty_and_db_backfilled(self, ac_root: Path) -> None:
-        from persome import paths
-        from persome.mcp.captures import read_recent_capture
+        from lavania import paths
+        from lavania.mcp.captures import read_recent_capture
 
         _write_rich_capture_json(
             paths.capture_buffer_dir(), self._STEM, visible_text="", ocr_submitted=True
@@ -508,8 +508,8 @@ class TestCaptureTextSourceAndStatus:
     def test_ocr_submitted_but_empty(self, ac_root: Path) -> None:
         """OCR ran on the screenshot but read nothing — the dashboard must be able
         to explain WHY a WeChat window is blank (vs simply not attempted)."""
-        from persome import paths
-        from persome.mcp.captures import read_recent_capture
+        from lavania import paths
+        from lavania.mcp.captures import read_recent_capture
 
         _write_rich_capture_json(
             paths.capture_buffer_dir(), self._STEM, visible_text="", ocr_submitted=True
@@ -520,8 +520,8 @@ class TestCaptureTextSourceAndStatus:
         assert r["ocr"]["status"] == "submitted_empty"
 
     def test_none_source_when_nothing(self, ac_root: Path) -> None:
-        from persome import paths
-        from persome.mcp.captures import read_recent_capture
+        from lavania import paths
+        from lavania.mcp.captures import read_recent_capture
 
         _write_rich_capture_json(paths.capture_buffer_dir(), self._STEM, visible_text="")
         r = read_recent_capture()
@@ -530,8 +530,8 @@ class TestCaptureTextSourceAndStatus:
         assert r["ocr"]["status"] == "not_run"  # never submitted
 
     def test_ax_node_count(self, ac_root: Path) -> None:
-        from persome import paths
-        from persome.mcp.captures import read_recent_capture
+        from lavania import paths
+        from lavania.mcp.captures import read_recent_capture
 
         tree = {
             "apps": [{"role": "AXWindow", "children": [{"role": "AXButton"}, {"role": "AXText"}]}]
@@ -545,8 +545,8 @@ class TestCaptureTextSourceAndStatus:
         assert r["ax"]["node_count"] == 3  # window + 2 children
 
     def test_read_recent_capture_accepts_exact_stem(self, ac_root: Path) -> None:
-        from persome import paths
-        from persome.mcp.captures import read_recent_capture
+        from lavania import paths
+        from lavania.mcp.captures import read_recent_capture
 
         _write_rich_capture_json(
             paths.capture_buffer_dir(), self._STEM, visible_text="", ocr_submitted=True
@@ -560,7 +560,7 @@ class TestCaptureTextSourceAndStatus:
         assert r["ocr_text"] == "exact-lookup ocr text"
 
     def test_read_recent_capture_rejects_invalid_stem(self, ac_root: Path) -> None:
-        from persome.mcp.captures import read_recent_capture
+        from lavania.mcp.captures import read_recent_capture
 
         with pytest.raises(ValueError):
             read_recent_capture(at="../../etc/passwd")
@@ -570,7 +570,7 @@ class TestCaptureTextSourceAndStatus:
 
 class TestCurrentContextHeadlinePreview:
     def test_headline_carries_preview_and_chars(self, ac_root: Path) -> None:
-        from persome.mcp.captures import current_context
+        from lavania.mcp.captures import current_context
 
         with fts_store.cursor() as conn:
             _insert_capture(conn, id="ctx-1", visible_text="hello world preview text")
@@ -618,8 +618,8 @@ class TestIncludeAxTreeExpand:
         (buf / f"{self._STEM}.json").write_text(json.dumps(data, ensure_ascii=False))
 
     def test_default_omits_ax_tree(self, ac_root: Path) -> None:
-        from persome import paths
-        from persome.mcp.captures import read_recent_capture
+        from lavania import paths
+        from lavania.mcp.captures import read_recent_capture
 
         self._write(paths.capture_buffer_dir())
         r = read_recent_capture(at=self._STEM)
@@ -627,8 +627,8 @@ class TestIncludeAxTreeExpand:
         assert "ax_tree" not in r
 
     def test_include_ax_tree_returns_full_tree(self, ac_root: Path) -> None:
-        from persome import paths
-        from persome.mcp.captures import read_recent_capture
+        from lavania import paths
+        from lavania.mcp.captures import read_recent_capture
 
         self._write(paths.capture_buffer_dir())
         r = read_recent_capture(at=self._STEM, include_ax_tree=True)

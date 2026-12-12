@@ -11,9 +11,9 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from persome.store import fts
-from persome.timeline import store as ts
-from persome.timeline.attention_trajectory import (
+from lavania.store import fts
+from lavania.timeline import store as ts
+from lavania.timeline.attention_trajectory import (
     attention_trajectory,
     build_attention_trajectory,
     trajectory_summary,
@@ -122,7 +122,7 @@ def test_naive_and_aware_until_filter_equivalently(ac_root: Path, monkeypatch) -
         for b in blocks:
             ts.insert(conn, b)
         since = datetime(2026, 6, 18, 16, 0, tzinfo=_TZ)
-        from persome.mcp import server as mcp_server
+        from lavania.mcp import server as mcp_server
 
         # naive bound, normalized via the MCP parse path → no TypeError
         naive_spans = attention_trajectory(

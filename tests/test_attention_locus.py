@@ -9,8 +9,8 @@ raises.
 
 from __future__ import annotations
 
-from persome.timeline import attention_locus as al
-from persome.timeline.attention_locus import AttentionLocus, resolve_locus
+from lavania.timeline import attention_locus as al
+from lavania.timeline.attention_locus import AttentionLocus, resolve_locus
 
 
 def _cap(bundle: str = "com.acme.app", **fields) -> dict:

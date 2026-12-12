@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-from persome.config import Config, MCPConfig
-from persome.mcp import captures as captures_mod
-from persome.mcp import server as mcp_server
-from persome.mcp.limits import (
+from lavania.config import Config, MCPConfig
+from lavania.mcp import captures as captures_mod
+from lavania.mcp import server as mcp_server
+from lavania.mcp.limits import (
     bounded_float,
     bounded_int,
     bounded_text,

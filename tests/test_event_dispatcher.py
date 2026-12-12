@@ -6,9 +6,9 @@ import threading
 
 import pytest
 
-from persome.capture import event_dispatcher as dispatcher_mod
-from persome.capture import scheduler
-from persome.config import load as load_config
+from lavania.capture import event_dispatcher as dispatcher_mod
+from lavania.capture import scheduler
+from lavania.config import load as load_config
 
 
 def _event(event_type: str, *, bundle: str = "com.example.app", title: str = "A") -> dict:

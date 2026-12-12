@@ -11,9 +11,9 @@ import httpx
 import pytest
 from typer.testing import CliRunner
 
-from persome import config, launchagent, onboarding, paths
-from persome.capture import ax_capture, ocr_health, ocr_local, scheduler, screen_recording, watcher
-from persome.cli import app
+from lavania import config, launchagent, onboarding, paths
+from lavania.capture import ax_capture, ocr_health, ocr_local, scheduler, screen_recording, watcher
+from lavania.cli import app
 
 
 @pytest.fixture(autouse=True)
@@ -22,7 +22,7 @@ def no_real_launchagent(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(onboarding, "_launchagent_is_loaded", lambda: False)
     monkeypatch.setattr(launchagent, "owner_intended", lambda: False)
-    monkeypatch.setattr(launchagent, "configured_runtime_binary", lambda: "/fake/persome")
+    monkeypatch.setattr(launchagent, "configured_runtime_binary", lambda: "/fake/lavania")
     monkeypatch.setattr(launchagent, "owns_recorded_runtime", lambda binary: True)
     monkeypatch.setattr(scheduler, "capture_gate_reason", lambda capture: None)
 
@@ -96,7 +96,7 @@ def test_permission_flow_cancellation_is_a_hard_stop() -> None:
 def test_accessibility_requests_each_actual_native_principal_separately(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    watcher_binary = tmp_path / "mac-ax-watcher"
+    watcher_binary = tmp_path / "lavania-ax-watcher"
     state = {"helper": False, "watcher": False}
     ui = ScriptedUI()
     monkeypatch.setattr(
@@ -504,12 +504,12 @@ def test_cli_timeout_is_reported_as_onboarding_error(monkeypatch: pytest.MonkeyP
         ),
     )
 
-    with pytest.raises(onboarding.OnboardingError, match="persome start.*30 seconds"):
+    with pytest.raises(onboarding.OnboardingError, match="lavania start.*30 seconds"):
         onboarding._run_cli("start", timeout=30)
 
 
 def test_runtime_capture_receipt_validation(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("PERSOME_LOCAL_API_TOKEN", "x" * 32)
+    monkeypatch.setenv("LAVANIA_LOCAL_API_TOKEN", "x" * 32)
 
     class Response:
         status_code = 200
@@ -535,7 +535,7 @@ def test_runtime_capture_receipt_validation(monkeypatch: pytest.MonkeyPatch) -> 
 
 
 def test_runtime_capture_runner_not_ready_is_retryable(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("PERSOME_LOCAL_API_TOKEN", "x" * 32)
+    monkeypatch.setenv("LAVANIA_LOCAL_API_TOKEN", "x" * 32)
 
     class Response:
         status_code = 503
@@ -628,7 +628,7 @@ def test_loaded_but_unowned_launchagent_is_repaired(
     installs: list[str] = []
     monkeypatch.setattr(onboarding, "_launchagent_is_loaded", lambda: True)
     monkeypatch.setattr(launchagent, "owner_intended", lambda: True)
-    monkeypatch.setattr(launchagent, "configured_runtime_binary", lambda: "/stable/persome")
+    monkeypatch.setattr(launchagent, "configured_runtime_binary", lambda: "/stable/lavania")
     monkeypatch.setattr(
         launchagent,
         "owns_recorded_runtime",
@@ -638,12 +638,12 @@ def test_loaded_but_unowned_launchagent_is_repaired(
     def install(binary: str) -> Path:
         installs.append(binary)
         owned["value"] = True
-        return Path("/tmp/persome.plist")
+        return Path("/tmp/lavania.plist")
 
     monkeypatch.setattr(launchagent, "install", install)
 
     assert onboarding._select_runtime_owner("any", ui=ScriptedUI()) == "launchagent"
-    assert installs == ["/stable/persome"]
+    assert installs == ["/stable/lavania"]
 
 
 def test_runtime_readiness_emits_progress_heartbeat(
@@ -694,14 +694,14 @@ def test_success_is_printed_and_uses_a_nonblocking_notification(
 
     ui.success("Everything passed.")
 
-    assert "Persome is ready" in capsys.readouterr().out
+    assert "Lavania is ready" in capsys.readouterr().out
     assert calls == [(onboarding._NOTIFICATION_SCRIPT, {"timeout": 5})]
 
 
 def test_cli_onboard_reports_each_completed_gate_and_syncs_human(
     ac_root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from persome.model import human as human_mod
+    from lavania.model import human as human_mod
 
     capture_path = ac_root / "capture-buffer" / "fresh.json"
     sync_human = MagicMock(return_value=paths.human_file())
@@ -726,7 +726,7 @@ def test_cli_onboard_reports_each_completed_gate_and_syncs_human(
     assert "Accessibility granted" in result.output
     assert "Screen Recording granted" in result.output
     assert "Isolated local OCR worker ready" in result.output
-    assert "Persome running and healthy" in result.output
+    assert "Lavania running and healthy" in result.output
     assert "Fresh capture verified" in result.output
 
 
@@ -786,7 +786,7 @@ def test_installer_runs_strict_onboarding_gate() -> None:
     script = (Path(__file__).resolve().parents[1] / "install.sh").read_text(encoding="utf-8")
 
     assert "run_onboarding()" in script
-    assert 'persome" onboard --tier tiny' in script
+    assert 'lavania" onboard --tier tiny' in script
     assert 'venv "${VENV_DIR}" --python "${python_target}" --relocatable' in script
     assert script.index("run_onboarding\n") < script.index(
         "print_summary\n", script.index("main()")
@@ -797,10 +797,10 @@ def test_installer_runs_strict_onboarding_gate() -> None:
 def test_installer_schedules_and_emphasizes_model_open_cta() -> None:
     script = (Path(__file__).resolve().parents[1] / "install.sh").read_text(encoding="utf-8")
 
-    assert 'persome" model open --onboarding' in script
+    assert 'lavania" model open --onboarding' in script
     assert "Your Personal Model Opens in 30 Minutes" not in script
     assert "YOUR NEXT STEP — OPEN YOUR PERSONAL MODEL" not in script
-    assert "MODEL CTA — KEEP PERSOME RUNNING" in script
+    assert "MODEL CTA — KEEP LAVANIA RUNNING" in script
     assert "MODEL CTA — OPEN YOUR PERSONAL MODEL" in script
     main = script.index("main()")
     assert script.index("run_onboarding\n", main) < script.index("schedule_model_open\n", main)
@@ -1211,7 +1211,7 @@ def test_ingest_runtime_returns_runner_readiness_without_fake_capture(
 def test_permission_auth_failure_is_actionable_without_polling(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("PERSOME_LOCAL_API_TOKEN", "x" * 32)
+    monkeypatch.setenv("LAVANIA_LOCAL_API_TOKEN", "x" * 32)
     response = httpx.Response(
         401,
         request=httpx.Request("GET", "http://127.0.0.1:8742/permissions"),

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from persome.timeline.aggregator import _slice_visible_text
+from lavania.timeline.aggregator import _slice_visible_text
 
 LIMIT = 100
 

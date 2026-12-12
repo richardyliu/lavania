@@ -1,4 +1,4 @@
-# Contributing to Persome Runtime
+# Contributing to Lavania Runtime
 
 ## Dev setup
 
@@ -6,7 +6,7 @@ Requirements: macOS 13+ (for the full capture stack; the Python daemon and its
 offline tests also run on Linux), Python 3.12, [uv](https://docs.astral.sh/uv/).
 
 ```bash
-git clone https://github.com/Intuition-Lab/personal-model.git
+git clone https://github.com/richardyliu/lavania.git
 cd personal-model
 uv sync --all-extras
 ```
@@ -14,14 +14,14 @@ uv sync --all-extras
 ## Tests
 
 The default gate is fully offline: no network, no API key. LLM calls are mocked
-via `PERSOME_LLM_MOCK=1`.
+via `LAVANIA_LLM_MOCK=1`.
 
 ```bash
 # Offline unit gate (what CI runs; ~2 min)
-PERSOME_LLM_MOCK=1 uv run pytest -m "not macos and not integration" -q
+LAVANIA_LLM_MOCK=1 uv run pytest -m "not macos and not integration" -q
 
 # Single file / test
-PERSOME_LLM_MOCK=1 uv run pytest tests/test_model_snapshot.py -q
+LAVANIA_LLM_MOCK=1 uv run pytest tests/test_model_snapshot.py -q
 ```
 
 Marker meanings:
@@ -45,8 +45,8 @@ uv run python scripts/check_doc_links.py
 To inspect coverage locally:
 
 ```bash
-PERSOME_LLM_MOCK=1 uv run pytest -m "not macos and not integration" \
-  --cov=persome --cov-report=term-missing
+LAVANIA_LLM_MOCK=1 uv run pytest -m "not macos and not integration" \
+  --cov=lavania --cov-report=term-missing
 ```
 
 ## Secret and PII gates (required)
@@ -91,7 +91,7 @@ uv run python scripts/render_contributors.py
 
 For example, `code`, `doc`, `design`, `ideas`, `maintenance`, `projectManagement`,
 and `review` are useful contribution types for this project. The second command
-restores Persome's compact card layout after the CLI updates the contributor
+restores Lavania's compact card layout after the CLI updates the contributor
 data. Verify the generated cards with
 `uv run python scripts/render_contributors.py --check`, then commit both
 `README.md` and `.all-contributorsrc`. Organization membership can make a

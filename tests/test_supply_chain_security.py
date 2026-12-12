@@ -34,7 +34,7 @@ def test_installer_uses_verified_uv_and_locked_sync() -> None:
     assert "if [[ ${UPDATE_MODE} -eq 0 ]]" in script
     assert "if [[ ${UPDATE_MODE} -eq 1 ]]" in script
     assert "printf -v quoted_bin '%q'" in script
-    assert 'if [[ -z "${PERSOME_ROOT:-}" ]]' in script
+    assert 'if [[ -z "${LAVANIA_ROOT:-}" ]]' in script
     assert "sqlite3.sqlite_version_info < (3, 42, 0)" in script
     assert "CREATE VIRTUAL TABLE probe USING fts5(body)" in script
     assert '"${VENV_DIR}/bin/python" - "${ROOT_DIR}/src" <<\'PY\'' in script
@@ -110,11 +110,11 @@ def test_intel_crypto_audit_exceptions_match_narrow_usage() -> None:
 
     assert crypto_imports == [
         (
-            "src/persome/capture/screenshot_crypto.py",
+            "src/lavania/capture/screenshot_crypto.py",
             "from cryptography.exceptions import InvalidTag",
         ),
         (
-            "src/persome/capture/screenshot_crypto.py",
+            "src/lavania/capture/screenshot_crypto.py",
             "from cryptography.hazmat.primitives.ciphers.aead import AESGCM",
         ),
     ]

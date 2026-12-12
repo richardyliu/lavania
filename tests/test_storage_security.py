@@ -13,11 +13,11 @@ from pathlib import Path
 
 import pytest
 
-from persome import cli, paths
-from persome.capture import scheduler
-from persome.evomem import backup
-from persome.store import entries as entries_store
-from persome.store import fts
+from lavania import cli, paths
+from lavania.capture import scheduler
+from lavania.evomem import backup
+from lavania.store import entries as entries_store
+from lavania.store import fts
 
 
 def _mode(path: Path) -> int:
@@ -381,10 +381,10 @@ def test_internal_sqlite_rejects_symlink_escape(tmp_path: Path, ac_root: Path) -
     sqlite3.connect(external).close()
     paths.index_db().symlink_to(external)
 
-    with pytest.raises(RuntimeError, match="escapes PERSOME_ROOT"):
+    with pytest.raises(RuntimeError, match="escapes LAVANIA_ROOT"):
         fts.connect()
 
-    with pytest.raises(RuntimeError, match="escapes PERSOME_ROOT"), fts.cursor():
+    with pytest.raises(RuntimeError, match="escapes LAVANIA_ROOT"), fts.cursor():
         pass
 
 
@@ -423,7 +423,7 @@ def test_internal_sqlite_checks_symlink_parent_before_creating_directories(
     link.symlink_to(external, target_is_directory=True)
     db_path = link / "must-not-be-created" / "index.db"
 
-    with pytest.raises(RuntimeError, match="escapes PERSOME_ROOT"):
+    with pytest.raises(RuntimeError, match="escapes LAVANIA_ROOT"):
         fts.connect(db_path)
 
     assert not (external / "must-not-be-created").exists()

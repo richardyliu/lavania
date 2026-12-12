@@ -9,7 +9,7 @@ signal — the strongest focus cue in AX-opaque apps (terminals) where
 
 from __future__ import annotations
 
-from persome.timeline.aggregator import _click_anchor
+from lavania.timeline.aggregator import _click_anchor
 
 
 def _click(element: dict | None, *, x: float = 842.0, y: float = 511.0) -> dict:

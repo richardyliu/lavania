@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from persome.trace import generate_trace_id, get_trace_id, set_trace_id
+from lavania.trace import generate_trace_id, get_trace_id, set_trace_id
 
 
 def test_default_empty() -> None:

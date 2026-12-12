@@ -6,8 +6,8 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
-from persome.config import Config, WriterConfig
-from persome.writer import llm as llm_mod
+from lavania.config import Config, WriterConfig
+from lavania.writer import llm as llm_mod
 
 
 def _make_cfg(**writer_kwargs) -> Config:

@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import sqlite3
 
-from persome.evomem.models import ReconcileAction, ReconcileOp, ReconcileResult
-from persome.store import entries as entries_mod
-from persome.store import files as files_mod
-from persome.store import fts
+from lavania.evomem.models import ReconcileAction, ReconcileOp, ReconcileResult
+from lavania.store import entries as entries_mod
+from lavania.store import files as files_mod
+from lavania.store import fts
 from tests.markdown_landing import apply_update
 
 

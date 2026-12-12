@@ -1,7 +1,7 @@
 """Regenerate ``docs/db-schema.sql`` from the store modules' DDL.
 
 Run after touching any ``CREATE TABLE`` / index / trigger or a module
-migrate in ``src/persome``:
+migrate in ``src/lavania``:
 
     uv run python scripts/regen_db_schema.py
 
@@ -22,7 +22,7 @@ OUT = ROOT / "docs" / "db-schema.sql"
 # Allow running from any cwd; src/ is the package root.
 sys.path.insert(0, str(ROOT / "src"))
 
-from persome.store.schema_dump import render_schema_sql  # noqa: E402
+from lavania.store.schema_dump import render_schema_sql  # noqa: E402
 
 
 def main() -> int:

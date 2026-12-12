@@ -1,8 +1,8 @@
 import json
 from types import SimpleNamespace
 
-from persome.evomem.models import MemoryLayer, MemoryNode, ReconcileAction
-from persome.evomem.reconciler import Reconciler
+from lavania.evomem.models import MemoryLayer, MemoryNode, ReconcileAction
+from lavania.evomem.reconciler import Reconciler
 
 
 def _resp(payload: dict):

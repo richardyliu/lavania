@@ -11,10 +11,10 @@ from pathlib import Path
 
 from PIL import Image
 
-from persome import paths
-from persome.capture import scheduler as scheduler_mod
-from persome.capture import screenshot_crypto
-from persome.config import load as load_config
+from lavania import paths
+from lavania.capture import scheduler as scheduler_mod
+from lavania.capture import screenshot_crypto
+from lavania.config import load as load_config
 
 HOUR = 3600
 
@@ -204,8 +204,8 @@ class TestExtendedRetentionInteraction:
 
 class TestTickWiring:
     def test_cleanup_once_forwards_thumbnail_hours(self, ac_root, monkeypatch):
-        from persome import config as config_mod
-        from persome.timeline import tick as tick_mod
+        from lavania import config as config_mod
+        from lavania.timeline import tick as tick_mod
 
         seen: dict = {}
 

@@ -4,25 +4,25 @@ umask 077
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-INSTALL_HOME="${PERSOME_INSTALL_HOME:-$HOME/.persome}"
+INSTALL_HOME="${LAVANIA_INSTALL_HOME:-$HOME/.lavania}"
 VENV_DIR="${INSTALL_HOME}/venv"
-PYTHON_SPEC="${PERSOME_PYTHON:-3.12}"
+PYTHON_SPEC="${LAVANIA_PYTHON:-3.12}"
 BIN_DIR_OVERRIDE=""
 INJECT_MODE="prompt"  # prompt | all | none
 UPDATE_MODE=0
 
 UV_BIN=""
-PERSOME_BIN=""
+LAVANIA_BIN=""
 INSTALL_BIN_DIR=""
 PYTHON_TARGET=""
 INSTALL_TRANSACTION_ACTIVE=0
 OLD_VENV_BACKUP=""
 ONBOARDING_COMPLETED=0
 MODEL_OPEN_SCHEDULED=0
-DEFER_UPDATE_COMMIT="${PERSOME_UPDATE_DEFER_COMMIT:-0}"
-UPDATE_REPLACEMENT="${PERSOME_UPDATE_REPLACEMENT:-}"
-UPDATE_TRANSACTION_ID="${PERSOME_UPDATE_TRANSACTION_ID:-}"
-UPDATE_LOCK_FD="${PERSOME_UPDATE_LOCK_FD:-}"
+DEFER_UPDATE_COMMIT="${LAVANIA_UPDATE_DEFER_COMMIT:-0}"
+UPDATE_REPLACEMENT="${LAVANIA_UPDATE_REPLACEMENT:-}"
+UPDATE_TRANSACTION_ID="${LAVANIA_UPDATE_TRANSACTION_ID:-}"
+UPDATE_LOCK_FD="${LAVANIA_UPDATE_LOCK_FD:-}"
 
 rollback_uncommitted_install() {
   local status=$?
@@ -44,10 +44,10 @@ rollback_uncommitted_install() {
     warn "installation failed; restoring the previous virtualenv"
     # Update-mode onboarding can start the replacement daemon before its final
     # capture proof. Stop that process before replacing its on-disk virtualenv;
-    # the outer `persome update` command restarts the restored Runtime.
+    # the outer `lavania update` command restarts the restored Runtime.
     if [[ ${UPDATE_MODE} -eq 1 && -f "${INSTALL_HOME}/.pid" ]]; then
-      if [[ -x "${VENV_DIR}/bin/persome" ]]; then
-        PERSOME_ROOT="${INSTALL_HOME}" "${VENV_DIR}/bin/persome" stop --timeout 5 \
+      if [[ -x "${VENV_DIR}/bin/lavania" ]]; then
+        LAVANIA_ROOT="${INSTALL_HOME}" "${VENV_DIR}/bin/lavania" stop --timeout 5 \
           >/dev/null 2>&1 || true
       fi
     fi
@@ -95,15 +95,15 @@ UV_SHA256_AARCH64_DARWIN="a92f61e9ac9b0f29668c15f56152e4a60143fca148ff5bfadb8671
 UV_SHA256_X86_64_DARWIN="9cc2de7d195fa157f98b306a8a1cb151ded93f488939b93363cebc8b9d598c28"
 
 log() {
-  printf '[persome-install] %s\n' "$*"
+  printf '[lavania-install] %s\n' "$*"
 }
 
 warn() {
-  printf '[persome-install] Warning: %s\n' "$*" >&2
+  printf '[lavania-install] Warning: %s\n' "$*" >&2
 }
 
 die() {
-  printf '[persome-install] Error: %s\n' "$*" >&2
+  printf '[lavania-install] Error: %s\n' "$*" >&2
   exit 1
 }
 
@@ -111,14 +111,14 @@ usage() {
   cat <<'EOF'
 Usage: bash install.sh [options]
 
-Installs Persome into a dedicated virtualenv, compiles the macOS AX
-helpers, creates a `persome` shim, runs permission/runtime onboarding in an
+Installs Lavania into a dedicated virtualenv, compiles the macOS AX
+helpers, creates a `lavania` shim, runs permission/runtime onboarding in an
 interactive session, and optionally injects MCP config into detected clients.
 
 Options:
   --python <version>       Python version to target when a managed runtime is needed
                            (default: 3.12)
-  --bin-dir <path>         Directory to place the `persome` shim in
+  --bin-dir <path>         Directory to place the `lavania` shim in
   --yes                    Auto-inject all detected MCP client configs
   --no-client-config       Skip MCP client config prompts entirely
   --update                 Preserve existing setup and run the update verification path
@@ -192,7 +192,7 @@ parse_args() {
 validate_internal_update_flags() {
   case "${DEFER_UPDATE_COMMIT}" in
     0|1) ;;
-    *) die "PERSOME_UPDATE_DEFER_COMMIT must be 0 or 1" ;;
+    *) die "LAVANIA_UPDATE_DEFER_COMMIT must be 0 or 1" ;;
   esac
   if [[ ${DEFER_UPDATE_COMMIT} -eq 1 && ${UPDATE_MODE} -ne 1 ]]; then
     die "deferred update commit requires --update"
@@ -267,11 +267,11 @@ PY
 
 require_repo_root() {
   [[ -f "${ROOT_DIR}/pyproject.toml" ]] || die "run this script from the repository root"
-  [[ -d "${ROOT_DIR}/src/persome" ]] || die "repository layout looks incomplete"
+  [[ -d "${ROOT_DIR}/src/lavania" ]] || die "repository layout looks incomplete"
 }
 
 check_platform() {
-  [[ "$(uname -s)" == "Darwin" ]] || die "Persome currently supports macOS only"
+  [[ "$(uname -s)" == "Darwin" ]] || die "Lavania currently supports macOS only"
   local product_version
   product_version="$(sw_vers -productVersion 2>/dev/null || true)"
   [[ -n "${product_version}" ]] || die "could not determine macOS version via sw_vers"
@@ -318,7 +318,7 @@ ensure_uv() {
   esac
 
   archive="uv-${target}.tar.gz"
-  tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/persome-uv.XXXXXX")"
+  tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/lavania-uv.XXXXXX")"
   log "uv not found; downloading verified uv ${UV_BOOTSTRAP_VERSION}"
   if ! curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location \
     "https://github.com/astral-sh/uv/releases/download/${UV_BOOTSTRAP_VERSION}/${archive}" \
@@ -356,7 +356,7 @@ find_compatible_system_python() {
   local version
   version="$(python3 -c 'import sys; print(".".join(map(str, sys.version_info[:3])))' 2>/dev/null || true)"
   [[ -n "${version}" ]] || return 1
-  # paddlepaddle ships wheels for CPython 3.11-3.13, while Persome requires
+  # paddlepaddle ships wheels for CPython 3.11-3.13, while Lavania requires
   # Python 3.12's sqlite3 db-config API to disable implicit close checkpoints.
   # SQLite 3.42+ is also required so FTS5 secure-delete can remove sensitive
   # shadow-table text. Treat any mismatch as incompatible and fall through to
@@ -401,8 +401,8 @@ install_package() {
   "${UV_BIN}" lock --project "${ROOT_DIR}" --check \
     || die "uv.lock is stale; refusing an unlocked installation"
 
-  build_dir="$(mktemp -d "${TMPDIR:-/tmp}/persome-wheel.XXXXXX")"
-  log "building Persome with hash-verified build dependencies"
+  build_dir="$(mktemp -d "${TMPDIR:-/tmp}/lavania-wheel.XXXXXX")"
+  log "building Lavania with hash-verified build dependencies"
   # uv 0.10.9 mis-parses an absolute --project value containing spaces. A
   # quoted subshell keeps arbitrary checkout paths intact without changing the
   # caller's working directory.
@@ -413,12 +413,12 @@ install_package() {
       --out-dir "${build_dir}"
   ); then
     rm -rf "${build_dir}"
-    die "failed to build Persome with the pinned build environment"
+    die "failed to build Lavania with the pinned build environment"
   fi
-  wheels=("${build_dir}"/persome_core-*.whl)
+  wheels=("${build_dir}"/lavania_core-*.whl)
   if [[ ${#wheels[@]} -ne 1 || ! -f "${wheels[0]}" ]]; then
     rm -rf "${build_dir}"
-    die "expected exactly one built Persome wheel"
+    die "expected exactly one built Lavania wheel"
   fi
 
   mkdir -p "${INSTALL_HOME}"
@@ -452,7 +452,7 @@ install_package() {
     "${UV_BIN}" sync --project "${ROOT_DIR}" --locked --no-dev \
       --no-install-project --no-build --python "${python_target}"; then
     rm -rf "${build_dir}"
-    die "failed to install Persome dependencies into ${VENV_DIR}"
+    die "failed to install Lavania dependencies into ${VENV_DIR}"
   fi
 
   if ! "${VENV_DIR}/bin/python" - "${python_target}" <<'PY'
@@ -480,15 +480,15 @@ PY
     die "installed Python/SQLite runtime failed compatibility verification"
   fi
 
-  log "installing the verified local Persome wheel"
+  log "installing the verified local Lavania wheel"
   if ! "${UV_BIN}" pip install --python "${VENV_DIR}/bin/python" --no-deps "${wheels[0]}"; then
     rm -rf "${build_dir}"
-    die "failed to install the verified Persome wheel into ${VENV_DIR}"
+    die "failed to install the verified Lavania wheel into ${VENV_DIR}"
   fi
   rm -rf "${build_dir}"
 
-  PERSOME_BIN="${VENV_DIR}/bin/persome"
-  [[ -x "${PERSOME_BIN}" ]] || die "expected CLI not found at ${PERSOME_BIN}"
+  LAVANIA_BIN="${VENV_DIR}/bin/lavania"
+  [[ -x "${LAVANIA_BIN}" ]] || die "expected CLI not found at ${LAVANIA_BIN}"
 }
 
 commit_install() {
@@ -508,7 +508,7 @@ defer_install_commit() {
     || die "deferred commit requested outside update mode"
   [[ "${VENV_DIR}" == "${UPDATE_REPLACEMENT}" && -d "${VENV_DIR}" && ! -L "${VENV_DIR}" ]] \
     || die "the inactive update candidate is missing or unsafe"
-  "${VENV_DIR}/bin/python" - "${VENV_DIR}/.persome-update-transaction" \
+  "${VENV_DIR}/bin/python" - "${VENV_DIR}/.lavania-update-transaction" \
     "${UPDATE_TRANSACTION_ID}" <<'PY' \
     || die "could not persist the update candidate marker"
 import os
@@ -531,7 +531,7 @@ PY
   # daemon-owned onboarding proof, exchange, commit, and rollback. Disable this
   # shell's EXIT cleanup only after the complete candidate marker is durable.
   INSTALL_TRANSACTION_ACTIVE=0
-  log "replacement prepared; final Runtime proof and commit are owned by persome update"
+  log "replacement prepared; final Runtime proof and commit are owned by lavania update"
 }
 
 compile_bundled_binaries() {
@@ -539,23 +539,23 @@ compile_bundled_binaries() {
   "${VENV_DIR}/bin/python" - <<'PY' || die "failed to compile bundled native binaries"
 import platform
 
-from persome.capture.ax_capture import _resolve_helper_path
-from persome.capture.watcher import _resolve_watcher_path
+from lavania.capture.ax_capture import _resolve_helper_path
+from lavania.capture.watcher import _resolve_watcher_path
 
 helper = _resolve_helper_path()
 watcher = _resolve_watcher_path()
 if helper is None:
-    raise SystemExit("mac-ax-helper not available after install")
+    raise SystemExit("lavania-ax-helper not available after install")
 if watcher is None:
-    raise SystemExit("mac-ax-watcher not available after install")
+    raise SystemExit("lavania-ax-watcher not available after install")
 print(f"helper={helper}")
 print(f"watcher={watcher}")
 if platform.machine().lower() in {"x86_64", "amd64"}:
-    from persome.capture.vision_ocr import resolve_helper_path
+    from lavania.capture.vision_ocr import resolve_helper_path
 
     vision = resolve_helper_path()
     if vision is None:
-        raise SystemExit("mac-vision-ocr not available after Intel install")
+        raise SystemExit("lavania-vision-ocr not available after Intel install")
     print(f"vision_ocr={vision}")
 PY
 }
@@ -576,32 +576,32 @@ choose_install_bin_dir() {
 
 install_shim() {
   INSTALL_BIN_DIR="$(choose_install_bin_dir)"
-  local shim_path="${INSTALL_BIN_DIR}/persome"
+  local shim_path="${INSTALL_BIN_DIR}/lavania"
   local quoted_bin quoted_root
-  printf -v quoted_bin '%q' "${PERSOME_BIN}"
+  printf -v quoted_bin '%q' "${LAVANIA_BIN}"
   printf -v quoted_root '%q' "${INSTALL_HOME}"
   # Runtime expansion in the generated shim is intentional.
   # shellcheck disable=SC2016
   printf '%s\n' \
     '#!/usr/bin/env bash' \
     'set -euo pipefail' \
-    'if [[ -z "${PERSOME_ROOT:-}" ]]; then' \
-    "  export PERSOME_ROOT=${quoted_root}" \
+    'if [[ -z "${LAVANIA_ROOT:-}" ]]; then' \
+    "  export LAVANIA_ROOT=${quoted_root}" \
     'fi' \
     "exec ${quoted_bin} \"\$@\"" > "${shim_path}"
   chmod 0755 "${shim_path}"
   export PATH="${INSTALL_BIN_DIR}:${PATH}"
-  log "installed persome shim at ${shim_path}"
+  log "installed lavania shim at ${shim_path}"
 }
 
 verify_install() {
   if [[ ${UPDATE_MODE} -eq 1 && ${DEFER_UPDATE_COMMIT} -eq 1 ]]; then
-    PERSOME_ROOT="${INSTALL_HOME}" "${PERSOME_BIN}" --help >/dev/null \
-      || die "installation verification failed (new 'persome --help' did not succeed)"
+    LAVANIA_ROOT="${INSTALL_HOME}" "${LAVANIA_BIN}" --help >/dev/null \
+      || die "installation verification failed (new 'lavania --help' did not succeed)"
     return 0
   fi
-  PERSOME_ROOT="${INSTALL_HOME}" "${PERSOME_BIN}" status >/dev/null \
-    || die "installation verification failed ('persome status' did not succeed)"
+  LAVANIA_ROOT="${INSTALL_HOME}" "${LAVANIA_BIN}" status >/dev/null \
+    || die "installation verification failed ('lavania status' did not succeed)"
 }
 
 prompt_yes_no() {
@@ -629,7 +629,7 @@ maybe_inject_client() {
       log "injecting MCP config into ${label}"
       ;;
     prompt)
-      if ! prompt_yes_no "Detected ${label}. Inject Persome MCP config now?"; then
+      if ! prompt_yes_no "Detected ${label}. Inject Lavania MCP config now?"; then
         return 0
       fi
       ;;
@@ -638,8 +638,8 @@ maybe_inject_client() {
       ;;
   esac
 
-  if ! "${INSTALL_BIN_DIR}/persome" install "${client}"; then
-    warn "failed to inject MCP config for ${label}; you can retry later with 'persome install ${client}'"
+  if ! "${INSTALL_BIN_DIR}/lavania" install "${client}"; then
+    warn "failed to inject MCP config for ${label}; you can retry later with 'lavania install ${client}'"
   fi
 }
 
@@ -684,7 +684,7 @@ maybe_configure_llm() {
 import sys
 
 sys.path.insert(0, sys.argv[1])
-from persome.config import write_default_if_missing
+from lavania.config import write_default_if_missing
 
 write_default_if_missing()
 PY
@@ -699,7 +699,7 @@ PY
   fi
 
   if [[ ! -t 0 ]]; then
-    log "non-interactive install: run 'persome llm setup' to configure a provider"
+    log "non-interactive install: run 'lavania llm setup' to configure a provider"
     return 0
   fi
 
@@ -708,16 +708,16 @@ PY
   echo "  LLM Provider Setup (bring your own key or local model)"
   echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
   echo ""
-  echo "Choose your LLM provider and enter its API key. Persome selects the"
+  echo "Choose your LLM provider and enter its API key. Lavania selects the"
   echo "endpoint and default model, then verifies completion and tool calling"
   echo "before saving anything. Existing keys are detected automatically."
   echo ""
   if ! prompt_yes_no "Configure and test the Runtime LLM now?"; then
-    echo "Skipped. Run 'persome llm setup' at any time."
+    echo "Skipped. Run 'lavania llm setup' at any time."
     return 0
   fi
-  if ! "${INSTALL_BIN_DIR}/persome" llm setup; then
-    warn "LLM setup was not completed; rerun it later with 'persome llm setup'"
+  if ! "${INSTALL_BIN_DIR}/lavania" llm setup; then
+    warn "LLM setup was not completed; rerun it later with 'lavania llm setup'"
   fi
 
   echo ""
@@ -733,13 +733,13 @@ run_onboarding() {
   if [[ ! -t 0 ]]; then
     if [[ ${UPDATE_MODE} -eq 1 ]]; then
       log "non-interactive update: verifying existing permissions and Runtime health"
-      if ! PERSOME_ROOT="${INSTALL_HOME}" "${INSTALL_BIN_DIR}/persome" onboard --tier tiny --no-gui; then
-        die "update installed, but non-interactive Runtime verification failed; rerun 'persome onboard'"
+      if ! LAVANIA_ROOT="${INSTALL_HOME}" "${INSTALL_BIN_DIR}/lavania" onboard --tier tiny --no-gui; then
+        die "update installed, but non-interactive Runtime verification failed; rerun 'lavania onboard'"
       fi
       ONBOARDING_COMPLETED=1
       return 0
     fi
-    log "non-interactive install: run 'persome onboard' from a logged-in macOS session"
+    log "non-interactive install: run 'lavania onboard' from a logged-in macOS session"
     return 0
   fi
 
@@ -748,13 +748,13 @@ run_onboarding() {
   echo "  Permission and Runtime Onboarding"
   echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
   echo ""
-  echo "Persome will separately explain and request Accessibility for the bundled"
+  echo "Lavania will separately explain and request Accessibility for the bundled"
   echo "capture helper, Accessibility for the optional event watcher, and Screen"
   echo "Recording when the configured pixel policy needs it. It then verifies local"
   echo "OCR, the final Runtime owner, readiness, and a mode-aware capture receipt."
   echo ""
-  if ! PERSOME_ROOT="${INSTALL_HOME}" "${INSTALL_BIN_DIR}/persome" onboard --tier tiny; then
-    die "onboarding is incomplete; rerun 'persome onboard' to finish permissions and runtime verification"
+  if ! LAVANIA_ROOT="${INSTALL_HOME}" "${INSTALL_BIN_DIR}/lavania" onboard --tier tiny; then
+    die "onboarding is incomplete; rerun 'lavania onboard' to finish permissions and runtime verification"
   fi
   ONBOARDING_COMPLETED=1
 }
@@ -765,10 +765,10 @@ schedule_model_open() {
   fi
 
   echo ""
-  if PERSOME_ROOT="${INSTALL_HOME}" "${INSTALL_BIN_DIR}/persome" model open --onboarding; then
+  if LAVANIA_ROOT="${INSTALL_HOME}" "${INSTALL_BIN_DIR}/lavania" model open --onboarding; then
     MODEL_OPEN_SCHEDULED=1
   else
-    warn "could not open setup; open it manually with 'persome model open --onboarding'"
+    warn "could not open setup; open it manually with 'lavania model open --onboarding'"
   fi
 }
 
@@ -779,11 +779,11 @@ ensure_screenshot_key() {
 import sys
 from pathlib import Path
 
-from persome.env_file import ensure_screenshot_key
+from lavania.env_file import ensure_screenshot_key
 
 print(ensure_screenshot_key(Path(sys.argv[1])))
 PY
-)" || die "failed to provision PERSOME_SCREENSHOT_KEY"
+)" || die "failed to provision LAVANIA_SCREENSHOT_KEY"
 
   case "${status}" in
     existing)
@@ -805,11 +805,11 @@ ensure_local_api_token() {
 import sys
 from pathlib import Path
 
-from persome.env_file import ensure_local_api_token
+from lavania.env_file import ensure_local_api_token
 
 print(ensure_local_api_token(Path(sys.argv[1])))
 PY
-)" || die "failed to provision PERSOME_LOCAL_API_TOKEN"
+)" || die "failed to provision LAVANIA_LOCAL_API_TOKEN"
 
   case "${status}" in
     existing)
@@ -827,38 +827,38 @@ PY
 print_summary() {
   cat <<EOF
 
-Persome installed successfully.
+Lavania installed successfully.
 
 Install root : ${INSTALL_HOME}
 Virtualenv   : ${VENV_DIR}
-CLI shim     : ${INSTALL_BIN_DIR}/persome
+CLI shim     : ${INSTALL_BIN_DIR}/lavania
 
 Check Runtime status:
-  persome status
+  lavania status
 
 Event memory can appear during a session's five-minute flushes. Points and Lines
 are modeled from each successful flush while the daemon keeps running. Face,
 Volume, and Root need repeated evidence and refresh in the background. The
-viewer refreshes itself; stopping Persome is never a modeling step.
+viewer refreshes itself; stopping Lavania is never a modeling step.
 
 Connect an agent (MCP):
   Prefer the owner-local stdio transport (no bearer token copied into client config):
-    persome install claude-code
-    persome install codex
-    persome install claude-desktop
-    persome install opencode
+    lavania install claude-code
+    lavania install codex
+    lavania install claude-desktop
+    lavania install opencode
 
 Inspect Runtime and OCR status any time:
-  persome doctor
-  persome ocr status
+  lavania doctor
+  lavania ocr status
 
 Change or verify the LLM provider:
-  persome llm setup
-  persome llm status
+  lavania llm setup
+  lavania llm status
 
 When those optional features are enabled, run their live probes with:
-  persome ocr status --check
-  persome llm status --check
+  lavania ocr status --check
+  lavania llm status --check
 EOF
 
   if [[ ${ONBOARDING_COMPLETED} -eq 1 ]]; then
@@ -868,7 +868,7 @@ Onboarding proof:
   - The configured capture mode's required macOS permissions were verified.
   - The effective OCR/pixel policy and final Runtime lifecycle owner were proved.
   - A mode-aware fresh-capture, ingest-readiness, or preserved-privacy receipt
-    passed through HTTP or the owner-only daemon generation state. Persome does
+    passed through HTTP or the owner-only daemon generation state. Lavania does
     not require Full Disk Access or Automation.
 EOF
   else
@@ -876,7 +876,7 @@ EOF
 
 Onboarding pending:
   This non-interactive install could not request macOS permissions. From a
-  logged-in macOS session, run `persome onboard`; it will not report success
+  logged-in macOS session, run `lavania onboard`; it will not report success
   until the configured mode's permissions, Runtime owner, OCR policy, and
   capture/readiness receipt all pass.
 EOF
@@ -885,11 +885,11 @@ EOF
   if [[ ${MODEL_OPEN_SCHEDULED} -eq 1 ]]; then
     cat <<'EOF'
 
-MODEL CTA — KEEP PERSOME RUNNING:
+MODEL CTA — KEEP LAVANIA RUNNING:
   ✓ Unified setup opened in your browser. Choose any existing history, then
-    Persome will build and open your local personal model. To reopen setup, run:
+    Lavania will build and open your local personal model. To reopen setup, run:
 
-      persome model open --onboarding
+      lavania model open --onboarding
 EOF
   else
     cat <<'EOF'
@@ -897,7 +897,7 @@ EOF
 MODEL CTA — OPEN YOUR PERSONAL MODEL:
   Open unified setup to finish importing history and building your model:
 
-      persome model open --onboarding
+      lavania model open --onboarding
 EOF
   fi
 
@@ -905,7 +905,7 @@ EOF
     *":${INSTALL_BIN_DIR}:"*)
       ;;
     *)
-      warn "${INSTALL_BIN_DIR} is not on your PATH in this shell. Add it before using 'persome' from a new terminal."
+      warn "${INSTALL_BIN_DIR} is not on your PATH in this shell. Add it before using 'lavania' from a new terminal."
       ;;
   esac
 }
@@ -925,8 +925,8 @@ delegate_existing_install() {
   [[ -x "${VENV_DIR}/bin/python" ]] \
     || die "existing installation is incomplete (missing ${VENV_DIR}/bin/python); move it aside and rerun the installer"
   log "existing installation detected; bootstrapping the current source-tree updater"
-  export PERSOME_ROOT="${INSTALL_HOME}"
-  export PERSOME_INSTALL_HOME="${INSTALL_HOME}"
+  export LAVANIA_ROOT="${INSTALL_HOME}"
+  export LAVANIA_INSTALL_HOME="${INSTALL_HOME}"
   export PYTHONPATH="${ROOT_DIR}/src"
   export PYTHONNOUSERSITE=1
   if [[ ${UPDATE_MODE} -eq 1 ]]; then
@@ -936,12 +936,12 @@ delegate_existing_install() {
     # long-lived shell.
     local parent_command
     parent_command="$(ps -ww -p "${PPID}" -o command= 2>/dev/null || true)"
-    if [[ "${parent_command}" =~ (^|[[:space:]])([^[:space:]]*/)?persome[[:space:]]+update([[:space:]]|$) ]] \
-      || [[ "${parent_command}" =~ [[:space:]]-m[[:space:]]+persome[[:space:]]+update([[:space:]]|$) ]]; then
-      export PERSOME_UPDATE_INFER_LAUNCHAGENT_FROM_PLIST=1
+    if [[ "${parent_command}" =~ (^|[[:space:]])([^[:space:]]*/)?lavania[[:space:]]+update([[:space:]]|$) ]] \
+      || [[ "${parent_command}" =~ [[:space:]]-m[[:space:]]+lavania[[:space:]]+update([[:space:]]|$) ]]; then
+      export LAVANIA_UPDATE_INFER_LAUNCHAGENT_FROM_PLIST=1
     fi
   fi
-  exec "${VENV_DIR}/bin/python" -m persome update --source "${ROOT_DIR}"
+  exec "${VENV_DIR}/bin/python" -m lavania update --source "${ROOT_DIR}"
 }
 
 main() {

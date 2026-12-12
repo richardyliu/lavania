@@ -8,8 +8,8 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from persome.api import build_api_app
-from persome.store import fts, health_events
+from lavania.api import build_api_app
+from lavania.store import fts, health_events
 
 
 def _client() -> TestClient:

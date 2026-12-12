@@ -10,7 +10,7 @@ work are preserved in [NOTICE](NOTICE) and
 
 ## Paper, benchmark, and project notes
 
-The Persome paper, benchmark suite, and publication project page are separate
+The Lavania paper, benchmark suite, and publication project page are separate
 works maintained outside this Runtime repository. They are not distributed by
 this repository and are not licensed by its Apache-2.0 file. Each publication
 repository must state its own code, data, model, and manuscript licenses before

@@ -14,14 +14,14 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
-from persome.api import build_api_app
-from persome.evidence import OWNER_EDIT_TAG
-from persome.evomem import backfill
-from persome.model.edit import apply_model_edit
-from persome.model.snapshot import build_snapshot, validate_snapshot
-from persome.store import entries as entries_mod
-from persome.store import fts
-from persome.store import schema_faces as sf
+from lavania.api import build_api_app
+from lavania.evidence import OWNER_EDIT_TAG
+from lavania.evomem import backfill
+from lavania.model.edit import apply_model_edit
+from lavania.model.snapshot import build_snapshot, validate_snapshot
+from lavania.store import entries as entries_mod
+from lavania.store import fts
+from lavania.store import schema_faces as sf
 
 # ── fixtures ──────────────────────────────────────────────────────────────
 
@@ -115,8 +115,8 @@ def test_authored_object_keeps_accruing_evidence(ac_root) -> None:
 
 def test_authored_root_survives_root_synthesis(ac_root, monkeypatch) -> None:
     """`upsert_root` replaces the apex row wholesale; the gate must stop it."""
-    from persome import config as config_mod
-    from persome.writer import root_synthesis
+    from lavania import config as config_mod
+    from lavania.writer import root_synthesis
 
     root_id = _seed_face("A person becoming more deliberate.", level=3)
     with fts.cursor() as conn:
@@ -218,8 +218,8 @@ def test_point_rewrite_supersedes_and_marks_owner_authorship(ac_root) -> None:
 
 def test_point_rewrite_survives_a_model_build(ac_root, monkeypatch) -> None:
     """The durability claim, exercised against the real build entrypoint."""
-    from persome import config as config_mod
-    from persome.model import build as build_mod
+    from lavania import config as config_mod
+    from lavania.model import build as build_mod
 
     point_id = _seed_point()
     with fts.cursor() as conn:
@@ -294,7 +294,7 @@ def test_a_face_keeps_its_member_receipts_after_a_point_is_rewritten(ac_root) ->
 
 def test_owner_authored_facts_get_no_fabricated_context(ac_root) -> None:
     """H2: a typed assertion must not collect whatever was on screen as proof."""
-    from persome.evidence import resolve_evidence
+    from lavania.evidence import resolve_evidence
 
     point_id = _seed_point()
     with fts.cursor() as conn:
@@ -433,7 +433,7 @@ def test_route_validates_the_body(ac_root, body) -> None:
 
 def test_edit_route_requires_authentication(ac_root, monkeypatch) -> None:
     """The write route must never be reachable without a credential."""
-    from persome.env_file import LOCAL_API_TOKEN_ENV
+    from lavania.env_file import LOCAL_API_TOKEN_ENV
 
     monkeypatch.setenv(LOCAL_API_TOKEN_ENV, "x" * 43)
     client = TestClient(build_api_app(auth_enabled=True))
@@ -449,7 +449,7 @@ def test_edit_route_requires_authentication(ac_root, monkeypatch) -> None:
 
 def test_corrections_are_visible_through_the_mcp_snapshot(ac_root) -> None:
     """Edits must reach agents, not only the viewer."""
-    from persome.mcp import server as mcp_server
+    from lavania.mcp import server as mcp_server
 
     face_id = _seed_face("Alex works late.")
     with fts.cursor() as conn:
@@ -508,8 +508,8 @@ def test_a_rejected_face_is_not_resurrected_by_the_next_mine(ac_root) -> None:
 
 
 def test_a_rejected_root_is_not_regenerated_by_the_next_synthesis(ac_root) -> None:
-    from persome import config as config_mod
-    from persome.writer import root_synthesis
+    from lavania import config as config_mod
+    from lavania.writer import root_synthesis
 
     root_id = _seed_face("A person becoming more deliberate.", level=3)
     with fts.cursor() as conn:
@@ -574,7 +574,7 @@ def test_a_twice_corrected_fact_resolves_to_its_current_wording(ac_root) -> None
 def test_a_point_in_an_append_only_log_is_refused(ac_root) -> None:
     """A supersede there rewrites markdown and never moves the Point, so
     reporting success would be a lie."""
-    from persome.model.edit import _point_file_is_editable
+    from lavania.model.edit import _point_file_is_editable
 
     assert _point_file_is_editable("person-alex.md")
     assert not _point_file_is_editable("event-2026-08-05.md")
@@ -656,7 +656,7 @@ def test_a_correction_cannot_forge_a_memory_entry(ac_root) -> None:
 
 def test_a_correction_may_still_contain_ordinary_markdown(ac_root) -> None:
     """The guard targets one exact shape, not markdown in general."""
-    from persome.model.edit import replacement_forges_an_entry
+    from lavania.model.edit import replacement_forges_an_entry
 
     assert not replacement_forges_an_entry("## A heading I typed")
     assert not replacement_forges_an_entry("I use {braces} and [brackets].")
@@ -728,7 +728,7 @@ def test_rewriting_an_unpromoted_object_is_refused(ac_root) -> None:
 def test_ipv6_loopback_is_accepted_by_the_origin_guard(ac_root) -> None:
     """`urlsplit().hostname` strips the brackets, and port-stripping then ate
     the address, so the viewer's own POST was refused over IPv6."""
-    from persome.api import _hostname_of, _is_local_host
+    from lavania.api import _hostname_of, _is_local_host
 
     assert _hostname_of("::1") == "::1"
     assert _is_local_host("::1")
@@ -739,8 +739,8 @@ def test_ipv6_loopback_is_accepted_by_the_origin_guard(ac_root) -> None:
 def test_a_root_correction_made_mid_synthesis_is_not_overwritten(ac_root) -> None:
     """Synthesis spends seconds in an LLM call. An apex the owner settles during
     that window must not be replaced by the answer that was already in flight."""
-    from persome import config as config_mod
-    from persome.writer import root_synthesis
+    from lavania import config as config_mod
+    from lavania.writer import root_synthesis
 
     _seed_face("Alex structures time deliberately.", level=2)  # so synthesis has input
     root_id = _seed_face("A person becoming more deliberate.", level=3)
@@ -774,8 +774,8 @@ def test_a_root_correction_made_mid_synthesis_is_not_overwritten(ac_root) -> Non
 def test_a_withdrawn_fact_is_not_re_minted_by_the_next_observation(ac_root) -> None:
     """The dedupe guard only sees is_latest rows, so a rejected Point used to
     come back the next time the owner did the thing."""
-    from persome import config as config_mod
-    from persome.writer import delta_apply
+    from lavania import config as config_mod
+    from lavania.writer import delta_apply
 
     text = "Alex works at Acme as a staff engineer."
     point_id = _seed_point(text)
@@ -795,8 +795,8 @@ def test_a_withdrawn_fact_is_not_re_minted_by_the_next_observation(ac_root) -> N
 
 
 def test_a_withdrawn_entity_is_not_re_minted_by_the_next_observation(ac_root) -> None:
-    from persome import config as config_mod
-    from persome.writer import delta_apply
+    from lavania import config as config_mod
+    from lavania.writer import delta_apply
 
     point_id = _seed_point("Alex")
     with fts.cursor() as conn:
@@ -826,13 +826,13 @@ def test_retired_entity_stays_suppressed_when_owner_audit_insert_fails(
     """
     from datetime import UTC, datetime, timedelta
 
-    from persome import config as config_mod
-    from persome.evomem.engine import EvoMemory
-    from persome.evomem.models import MemoryLayer
-    from persome.session import store as session_store
-    from persome.store import memory_deltas, model_candidates
-    from persome.store.memory_delta_items import ClaimedDeltaItem
-    from persome.writer import delta_apply
+    from lavania import config as config_mod
+    from lavania.evomem.engine import EvoMemory
+    from lavania.evomem.models import MemoryLayer
+    from lavania.session import store as session_store
+    from lavania.store import memory_deltas, model_candidates
+    from lavania.store.memory_delta_items import ClaimedDeltaItem
+    from lavania.writer import delta_apply
 
     point_id = EvoMemory().add_direct(
         "Alice",
@@ -945,13 +945,13 @@ def test_later_owner_promote_overrides_stale_retire_audit(ac_root) -> None:
     """Append-only retire history must not overrule a newer explicit restore."""
     from datetime import UTC, datetime, timedelta
 
-    from persome import config as config_mod
-    from persome.evomem.engine import EvoMemory
-    from persome.evomem.models import MemoryLayer
-    from persome.session import store as session_store
-    from persome.store import model_candidates
-    from persome.store.memory_delta_items import ClaimedDeltaItem
-    from persome.writer import delta_apply
+    from lavania import config as config_mod
+    from lavania.evomem.engine import EvoMemory
+    from lavania.evomem.models import MemoryLayer
+    from lavania.session import store as session_store
+    from lavania.store import model_candidates
+    from lavania.store.memory_delta_items import ClaimedDeltaItem
+    from lavania.writer import delta_apply
 
     point_id = EvoMemory().add_direct(
         "Alice",
@@ -1033,8 +1033,8 @@ def test_newer_retire_audit_overrides_older_candidate_promote(ac_root, monkeypat
     """The audit fallback still wins when the candidate write channel failed."""
     from datetime import UTC, datetime
 
-    from persome.store import memory_deltas, model_candidates
-    from persome.writer import delta_apply
+    from lavania.store import memory_deltas, model_candidates
+    from lavania.writer import delta_apply
 
     monkeypatch.setattr(
         model_candidates,
@@ -1081,8 +1081,8 @@ def test_newer_retire_audit_overrides_older_candidate_promote(ac_root, monkeypat
 
 def test_a_differently_worded_observation_still_lands(ac_root) -> None:
     """Withdrawal suppresses the exact claim, not the subject."""
-    from persome import config as config_mod
-    from persome.writer import delta_apply
+    from lavania import config as config_mod
+    from lavania.writer import delta_apply
 
     point_id = _seed_point("Alex works at Acme as a staff engineer.")
     with fts.cursor() as conn:
@@ -1103,7 +1103,7 @@ def test_a_differently_worded_observation_still_lands(ac_root) -> None:
 def test_compaction_refuses_to_strip_owner_authorship(ac_root) -> None:
     """The 95% token gate is blind to this: dropping a tag costs a few tokens
     out of hundreds while reinstating a claim the owner corrected away."""
-    from persome.writer.compact import _owner_authorship_lost
+    from lavania.writer.compact import _owner_authorship_lost
 
     before = (
         "## [t] {id: a} #fact #source:owner-edit\nMy own wording.\n"
@@ -1127,10 +1127,10 @@ def test_an_orphan_reaped_fact_is_still_free_to_come_back(ac_root) -> None:
     Inferring intent from that shape would mean a fact that merely aged out
     could never return, even once the owner starts doing it again.
     """
-    from persome import config as config_mod
-    from persome.evomem.engine import EvoMemory
-    from persome.evomem.store import NodeStore
-    from persome.writer import delta_apply
+    from lavania import config as config_mod
+    from lavania.evomem.engine import EvoMemory
+    from lavania.evomem.store import NodeStore
+    from lavania.writer import delta_apply
 
     text = "Alex works at Acme as a staff engineer."
     point_id = _seed_point(text)
@@ -1164,8 +1164,8 @@ def test_a_rewritten_wording_is_not_re_minted_either(ac_root) -> None:
     owner replaced would mint it again and stand the discarded version back up
     beside the correction.
     """
-    from persome import config as config_mod
-    from persome.writer import delta_apply
+    from lavania import config as config_mod
+    from lavania.writer import delta_apply
 
     original = "Alex works at Acme as a staff engineer."
     point_id = _seed_point(original)
@@ -1190,8 +1190,8 @@ def test_a_rewritten_wording_is_not_re_minted_either(ac_root) -> None:
 
 def test_a_rejection_is_scoped_to_its_subject(ac_root) -> None:
     """The same sentence about someone else is a different claim."""
-    from persome import config as config_mod
-    from persome.writer import delta_apply
+    from lavania import config as config_mod
+    from lavania.writer import delta_apply
 
     text = "Prefers written proposals."
     point_id = _seed_point(text)
@@ -1211,7 +1211,7 @@ def test_a_rejection_is_scoped_to_its_subject(ac_root) -> None:
 def test_compaction_refuses_to_unstrike_a_rejected_entry(ac_root) -> None:
     """Keeping `#superseded-by:` while dropping the `~~` scores 100% on the
     token gate and still stands the rejected claim back up as live text."""
-    from persome.writer.compact import _owner_authorship_lost
+    from lavania.writer.compact import _owner_authorship_lost
 
     before = "## [t] {id: b} #fact #superseded-by:a\n~~The old claim.~~\n"
     unstruck = before.replace("~~", "")
@@ -1226,7 +1226,7 @@ def test_a_point_whose_markdown_is_gone_is_still_correctable(ac_root) -> None:
     evomem engine, so a correction goes there rather than raising
     FileNotFoundError from the Markdown path.
     """
-    from persome.store import files as files_mod
+    from lavania.store import files as files_mod
 
     point_id = _seed_point()
     files_mod.memory_path("person-alex.md").unlink()
@@ -1239,13 +1239,13 @@ def test_a_point_whose_markdown_is_gone_is_still_correctable(ac_root) -> None:
 
 
 def test_the_route_reports_a_storage_failure_instead_of_a_bare_500(ac_root, monkeypatch) -> None:
-    from persome.api import routes as routes_mod
+    from lavania.api import routes as routes_mod
 
     def boom(*_args, **_kwargs):
         raise OSError("disk gone")
 
     monkeypatch.setattr(routes_mod, "apply_model_edit", boom, raising=False)
-    monkeypatch.setattr("persome.model.edit.apply_model_edit", boom)
+    monkeypatch.setattr("lavania.model.edit.apply_model_edit", boom)
     client = TestClient(build_api_app(auth_enabled=False))
     response = client.post(
         "/model/edit",
@@ -1258,9 +1258,9 @@ def test_the_route_reports_a_storage_failure_instead_of_a_bare_500(ac_root, monk
 def _seed_evo_native_point(content: str = "Alex mentors two engineers.") -> tuple[str, str]:
     """A Point as `delta_apply` actually mints one: straight into evo_nodes,
     with a files row but no Markdown. This is the shape of most real Points."""
-    from persome.evomem.engine import EvoMemory
-    from persome.evomem.models import MemoryLayer
-    from persome.store import fts as fts_mod
+    from lavania.evomem.engine import EvoMemory
+    from lavania.evomem.models import MemoryLayer
+    from lavania.store import fts as fts_mod
 
     _seed_point()  # establishes the evo_nodes baseline
     node_id = EvoMemory().add_direct(
@@ -1289,7 +1289,7 @@ def test_an_evo_native_point_is_correctable(ac_root) -> None:
     and never projects Markdown, so on a real install almost every Point has no
     file behind it. Routing those down the Markdown path raised FileNotFoundError
     from inside the store and surfaced as HTTP 500."""
-    from persome.store import files as files_mod
+    from lavania.store import files as files_mod
 
     node_id, file_name = _seed_evo_native_point()
     assert not files_mod.memory_path(file_name).is_file(), "precondition: no Markdown"
@@ -1318,7 +1318,7 @@ def test_a_point_the_engine_holds_is_correctable_even_unregistered(ac_root) -> N
     the evomem writer registers them on write. Refusing them would leave every
     newly observed entity fact permanently uncorrectable.
     """
-    from persome.store import files as files_mod
+    from lavania.store import files as files_mod
 
     point_id = _seed_point()
     files_mod.memory_path("person-alex.md").unlink()
@@ -1448,8 +1448,8 @@ def test_the_audit_records_the_fact_the_owner_saw(ac_root) -> None:
 def test_a_second_correction_still_sticks(ac_root) -> None:
     """The withdrawal guard reads the audit trail; a marker in `prior_text`
     meant it stopped matching from the second edit onward."""
-    from persome import config as config_mod
-    from persome.writer import delta_apply
+    from lavania import config as config_mod
+    from lavania.writer import delta_apply
 
     point_id = _seed_point()
     with fts.cursor() as conn:
@@ -1478,8 +1478,8 @@ def test_a_correction_is_not_re_minted_as_a_duplicate(ac_root) -> None:
     """The dedupe check compared stored bytes, so a corrected Point was
     invisible to it and the owner's own wording came back as a second live
     Point the next time it was observed."""
-    from persome import config as config_mod
-    from persome.writer import delta_apply
+    from lavania import config as config_mod
+    from lavania.writer import delta_apply
 
     point_id = _seed_point()
     mine = "I reserve mornings for writing."
@@ -1558,9 +1558,9 @@ def test_no_target_state_can_produce_a_server_error(ac_root) -> None:
     words. A 500 on this surface is indistinguishable from the feature being
     broken.
     """
-    from persome.evomem.engine import EvoMemory
-    from persome.evomem.models import MemoryLayer
-    from persome.model.edit import KINDS, OPS
+    from lavania.evomem.engine import EvoMemory
+    from lavania.evomem.models import MemoryLayer
+    from lavania.model.edit import KINDS, OPS
 
     point_id = _seed_point()
     with fts.cursor() as conn:
@@ -1625,8 +1625,8 @@ def test_the_snapshot_and_the_writer_never_disagree(ac_root) -> None:
     typing, and refusing one that would have worked hides a correction they are
     entitled to make.
     """
-    from persome.evomem.engine import EvoMemory
-    from persome.evomem.models import MemoryLayer
+    from lavania.evomem.engine import EvoMemory
+    from lavania.evomem.models import MemoryLayer
 
     point_id = _seed_point()
     with fts.cursor() as conn:

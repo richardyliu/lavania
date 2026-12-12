@@ -5,8 +5,8 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass
 
-from persome.config import Config, WriterConfig
-from persome.writer import llm as llm_mod
+from lavania.config import Config, WriterConfig
+from lavania.writer import llm as llm_mod
 
 
 def _make_cfg(**kw) -> Config:
@@ -131,7 +131,7 @@ def test_fallback_on_529(monkeypatch):
 
     def _stub(cfg, stage, *, messages, tools=None, json_mode=False):
         calls.append("call")
-        env_snapshots.append(os.environ.get("PERSOME_FALLBACK_MODEL"))
+        env_snapshots.append(os.environ.get("LAVANIA_FALLBACK_MODEL"))
         if len(calls) <= 3:
             raise ServiceUnavailableError("ServiceUnavailableError: overloaded 529")
         return llm_mod._build_response("")

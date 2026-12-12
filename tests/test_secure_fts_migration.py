@@ -25,8 +25,8 @@ import sqlite3
 import threading
 from pathlib import Path
 
-from persome import paths
-from persome.store import fts
+from lavania import paths
+from lavania.store import fts
 
 
 def _seed_legacy_db(db: Path, *, entry_secret: str, capture_secret: str) -> None:
@@ -183,7 +183,7 @@ def test_daily_snapshot_survives_pending_purge_and_concurrent_reader(ac_root: Pa
     """The dead-backup regression: ``VACUUM INTO`` snapshots died inside
     ``connect()`` while the purge was pending, so the last good backup went
     stale for days before the corruption hit."""
-    from persome.evomem import backup
+    from lavania.evomem import backup
 
     db = paths.index_db()
     _seed_legacy_db(db, entry_secret="snapentrysecret", capture_secret="snapcapturesecret")

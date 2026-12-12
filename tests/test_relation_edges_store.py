@@ -11,9 +11,9 @@ import sqlite3
 
 import pytest
 
-from persome.evomem.models import MemoryStatus
-from persome.store import fts
-from persome.store import relation_edges as edges
+from lavania.evomem.models import MemoryStatus
+from lavania.store import fts
+from lavania.store import relation_edges as edges
 
 # Fixed timestamps → deterministic valid-time assertions (no dependency on now).
 T_2026_01 = "2026-01-01T00:00:00+00:00"
@@ -412,20 +412,20 @@ def test_add_edge_defaults_shadow_open_and_returns_id(ac_root) -> None:
         eid = edges.add_edge(
             conn,
             src_identity="alice",
-            dst_identity="persome",
+            dst_identity="lavania",
             predicate=edges.Predicate.PARTICIPATES_IN,
             src_kind=edges.EntityKind.PERSON,
             dst_kind=edges.EntityKind.PROJECT,
             provenance="inferred",
             confidence=0.8,
             label="\u8d1f\u8d23",
-            quote="alice \u8d1f\u8d23 Persome \u8fd9\u4e2a\u9879\u76ee",
+            quote="alice \u8d1f\u8d23 Lavania \u8fd9\u4e2a\u9879\u76ee",
             valid_from=T_2026_01,
         )
         row = _row(conn, eid)
     assert eid and len(eid) >= 8
     # columns: edge_id,src,dst,pred,label,valid_from,valid_to,prov,conf,quote,status,created_at
-    assert row[1] == "alice" and row[2] == "persome"
+    assert row[1] == "alice" and row[2] == "lavania"
     assert row[3] == "participates_in"
     assert row[5] == T_2026_01
     assert row[6] is None  # valid_to NULL = open
@@ -554,7 +554,7 @@ def test_edges_as_of_valid_time_and_status(ac_root) -> None:
         edges.add_edge(
             conn,
             src_identity="alice",
-            dst_identity="persome",
+            dst_identity="lavania",
             predicate="participates_in",
             src_kind="person",
             dst_kind="project",
@@ -980,7 +980,7 @@ def test_source_receipt_round_trips_as_one_contract(ac_root) -> None:
         eid = edges.add_edge(
             conn,
             src_identity="self",
-            dst_identity="persome",
+            dst_identity="lavania",
             predicate="participates_in",
             src_kind="self",
             dst_kind="project",
@@ -1006,7 +1006,7 @@ def test_source_receipt_rejects_partial_contract(ac_root) -> None:
         edges.add_edge(
             conn,
             src_identity="self",
-            dst_identity="persome",
+            dst_identity="lavania",
             predicate="participates_in",
             src_kind="self",
             dst_kind="project",

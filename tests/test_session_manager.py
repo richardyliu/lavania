@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from persome.session.manager import SessionManager
+from lavania.session.manager import SessionManager
 
 
 class _FakeClock:

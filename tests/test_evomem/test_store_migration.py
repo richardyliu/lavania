@@ -6,11 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from persome import paths
-from persome.evomem import backup
-from persome.evomem.models import MemoryLayer, MemoryNode, MemoryStatus
-from persome.evomem.store import _SSOT_COLUMNS, MigrationSnapshotError, NodeStore
-from persome.store import fts
+from lavania import paths
+from lavania.evomem import backup
+from lavania.evomem.models import MemoryLayer, MemoryNode, MemoryStatus
+from lavania.evomem.store import _SSOT_COLUMNS, MigrationSnapshotError, NodeStore
+from lavania.store import fts
 
 _OLD_SHAPE_SQL = """
 CREATE TABLE IF NOT EXISTS evo_nodes (

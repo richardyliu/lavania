@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
-from persome.api import build_api_app, routes
-from persome.config import Config
-from persome.writer import llm as llm_mod
+from lavania.api import build_api_app, routes
+from lavania.config import Config
+from lavania.writer import llm as llm_mod
 
 
 def _ok_ping(cfg, stage):  # type: ignore[no-untyped-def]
@@ -60,7 +60,7 @@ def test_status_provider_ping_refreshes_after_ttl(monkeypatch) -> None:
 
 def test_status_cache_key_never_contains_provider_secret(monkeypatch) -> None:
     routes._model_ping_cache.clear()
-    monkeypatch.setenv("PERSOME_LLM_API_KEY", "secret-value-must-not-be-retained")
+    monkeypatch.setenv("LAVANIA_LLM_API_KEY", "secret-value-must-not-be-retained")
     monkeypatch.setattr(llm_mod, "ping_stage", _ok_ping)
 
     routes._status_model_pings(Config())

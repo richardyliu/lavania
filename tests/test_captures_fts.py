@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-from persome.store import fts
+from lavania.store import fts
 
 
 def test_wal_initialization_retries_transient_connection_lock(monkeypatch) -> None:

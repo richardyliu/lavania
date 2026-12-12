@@ -11,9 +11,9 @@ import pytest
 from mcp import types
 from mcp.server.session import ServerSession
 
-from persome.config import Config
-from persome.writer import llm as llm_mod
-from persome.writer.agent_funded import (
+from lavania.config import Config
+from lavania.writer import llm as llm_mod
+from lavania.writer.agent_funded import (
     SamplingBridge,
     SamplingRequestCancelled,
     SamplingRequestTimeout,
@@ -115,7 +115,7 @@ def test_sampling_bridge_adapts_text_and_tool_calls() -> None:
 
 
 def test_call_llm_prefers_request_scoped_sampling_bridge(monkeypatch) -> None:
-    monkeypatch.delenv("PERSOME_LLM_MOCK", raising=False)
+    monkeypatch.delenv("LAVANIA_LLM_MOCK", raising=False)
     seen: dict[str, Any] = {}
 
     class _Bridge:

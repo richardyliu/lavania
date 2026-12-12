@@ -8,10 +8,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from persome import source_import
-from persome.session import store as session_store
-from persome.store import fts
-from persome.timeline import store as timeline_store
+from lavania import source_import
+from lavania.session import store as session_store
+from lavania.store import fts
+from lavania.timeline import store as timeline_store
 
 
 def test_discovers_open_obsidian_vault_first(tmp_path: Path) -> None:
@@ -160,8 +160,8 @@ def test_changed_note_gets_a_new_provenance_session(ac_root: Path, tmp_path: Pat
     assert second.session_ids != first.session_ids
 
 
-def test_refuses_to_import_persome_generated_state(ac_root: Path) -> None:
-    with pytest.raises(ValueError, match="Persome data directory"):
+def test_refuses_to_import_lavania_generated_state(ac_root: Path) -> None:
+    with pytest.raises(ValueError, match="Lavania data directory"):
         source_import.import_folder(ac_root, source_type="folder")
 
 
@@ -169,8 +169,8 @@ def _complete_build() -> SimpleNamespace:
     return SimpleNamespace(status="complete", manifest={"degraded_stages": []})
 
 
-def test_refuses_source_that_contains_persome_state(ac_root: Path) -> None:
-    with pytest.raises(ValueError, match="Persome data directory"):
+def test_refuses_source_that_contains_lavania_state(ac_root: Path) -> None:
+    with pytest.raises(ValueError, match="Lavania data directory"):
         source_import.import_folder(ac_root.parent, source_type="folder")
 
 

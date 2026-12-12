@@ -13,9 +13,9 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
-from persome.store import entries as E
-from persome.store import fts
-from persome.writer import correct as C
+from lavania.store import entries as E
+from lavania.store import fts
+from lavania.writer import correct as C
 
 
 def _cfg():
@@ -116,7 +116,7 @@ def test_entity_op_routes_to_retype(ac_root, monkeypatch):
         calls["merge"] = (name, keeper)
         return SimpleNamespace()
 
-    monkeypatch.setattr("persome.evomem.retype.merge_alias", fake_merge)
+    monkeypatch.setattr("lavania.evomem.retype.merge_alias", fake_merge)
     with fts.cursor() as conn:
         res = C.update_memory(
             _cfg(),

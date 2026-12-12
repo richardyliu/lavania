@@ -6,11 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from persome.evomem import integrity as evo_integrity
-from persome.evomem import inversion as evo_inversion
-from persome.evomem.models import MemoryLayer, MemoryNode
-from persome.store import entries, fts
-from persome.store import files as files_mod
+from lavania.evomem import integrity as evo_integrity
+from lavania.evomem import inversion as evo_inversion
+from lavania.evomem.models import MemoryLayer, MemoryNode
+from lavania.store import entries, fts
+from lavania.store import files as files_mod
 
 from .inversion_harness import (
     assert_equivalent,
@@ -214,7 +214,7 @@ def test_projection_failure_keeps_truth_write_and_counts_misses(
 def test_event_files_stay_on_legacy_path_in_evomem_mode(ac_root: Path) -> None:
     _set_authority(ac_root, "evomem")
     name = "event-2026-06-11.md"
-    from persome.evomem.store import NodeStore
+    from lavania.evomem.store import NodeStore
 
     NodeStore()
     with fts.cursor() as conn:
@@ -233,7 +233,7 @@ def test_shadow_write_disabled_under_evomem_authority(
     with fts.cursor() as conn:
         entries.create_file(conn, name="project-s.md", description="d", tags=[])
         entries.append_entry(conn, name="project-s.md", content="seed", tags=[])
-    from persome.evomem import backfill
+    from lavania.evomem import backfill
 
     assert backfill.run_backfill().ok
     _set_authority(ac_root, "evomem")
@@ -247,7 +247,7 @@ def test_shadow_write_disabled_under_evomem_authority(
 
 
 def test_nested_skill_stays_direct_markdown_with_initialized_shadow(ac_root: Path) -> None:
-    from persome.evomem.store import NodeStore
+    from lavania.evomem.store import NodeStore
 
     NodeStore().save(
         MemoryNode(
@@ -273,7 +273,7 @@ def test_nested_skill_stays_direct_markdown_with_initialized_shadow(ac_root: Pat
 
 
 def test_markdown_shadow_uses_canonical_filename_when_suffix_is_omitted(ac_root: Path) -> None:
-    from persome.evomem.store import NodeStore
+    from lavania.evomem.store import NodeStore
 
     NodeStore().save(
         MemoryNode(
@@ -340,9 +340,9 @@ def test_reproject_idempotent(ac_root: Path) -> None:
 def test_compact_deferred_under_evomem_authority(
     ac_root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from persome import config as config_mod
-    from persome.writer import compact as compact_mod
-    from persome.writer import llm as llm_mod
+    from lavania import config as config_mod
+    from lavania.writer import compact as compact_mod
+    from lavania.writer import llm as llm_mod
 
     _set_authority(ac_root, "evomem")
     with fts.cursor() as conn:
@@ -368,7 +368,7 @@ def test_compact_deferred_under_evomem_authority(
 
 
 def test_no_reconcile_apply_residue() -> None:
-    src = Path(__file__).resolve().parents[2] / "src" / "persome"
+    src = Path(__file__).resolve().parents[2] / "src" / "lavania"
     assert not (src / "writer" / "reconcile_apply.py").exists()
     offenders = []
     for p in src.rglob("*.py"):

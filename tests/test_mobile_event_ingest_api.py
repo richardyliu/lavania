@@ -7,10 +7,10 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from persome import paths
-from persome.api import build_api_app
-from persome.api import routes as routes_mod
-from persome.config import load as load_config
+from lavania import paths
+from lavania.api import build_api_app
+from lavania.api import routes as routes_mod
+from lavania.config import load as load_config
 
 
 def _client(*, pause_on_lock: bool = False) -> TestClient:
@@ -31,7 +31,7 @@ def _event() -> dict:
         "title": "Personal models on mobile",
         "text": "A useful article about local-first personal context.",
         "url": "https://example.test/personal-models",
-        "note": "Connect this to tonight's Persome work.",
+        "note": "Connect this to tonight's Lavania work.",
         "sensitivity": "private",
     }
 
@@ -78,7 +78,7 @@ def test_mobile_event_is_searchable_capture_with_provenance(ac_root) -> None:
     assert capture["capture_source"] == "mobile"
     assert capture["url"] == "https://example.test/personal-models"
     assert "local-first personal context" in capture["visible_text"]
-    assert "Connect this to tonight's Persome work" in capture["visible_text"]
+    assert "Connect this to tonight's Lavania work" in capture["visible_text"]
     mobile = capture["mobile_event"]
     assert mobile["event_id"] == "share-01JZTEST"
     assert mobile["device"] == {
@@ -115,7 +115,7 @@ def test_mobile_event_rejects_unknown_kind(ac_root) -> None:
 def test_owner_initiated_mobile_event_is_accepted_while_mac_is_locked(
     ac_root, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from persome.capture import scheduler
+    from lavania.capture import scheduler
 
     monkeypatch.setattr(scheduler.screen_state, "is_screen_locked", lambda: True)
 
@@ -147,7 +147,7 @@ def test_mobile_event_retry_is_runtime_idempotent(ac_root) -> None:
 
 
 def test_mobile_fallback_invalidates_stale_head_before_restart(ac_root) -> None:
-    from persome.capture import scheduler
+    from lavania.capture import scheduler
 
     cfg = load_config()
     cfg.capture.pause_on_lock = False
@@ -170,7 +170,7 @@ def test_mobile_fallback_invalidates_stale_head_before_restart(ac_root) -> None:
 def test_mobile_event_retry_recovers_crash_after_capture_write(
     ac_root, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from persome.capture import scheduler
+    from lavania.capture import scheduler
 
     original = scheduler._write_capture
 

@@ -16,10 +16,10 @@ from pathlib import Path
 
 import pytest
 
-from persome import index_health, paths
-from persome.config import Config
-from persome.mcp import captures as captures_mod
-from persome.store import fts
+from lavania import index_health, paths
+from lavania.config import Config
+from lavania.mcp import captures as captures_mod
+from lavania.store import fts
 
 
 @pytest.mark.asyncio
@@ -119,8 +119,8 @@ def test_unindexed_buffer_backlog_degrades(ac_root: Path, fresh_counters: dict) 
     assert report["backlog"]["backlog"] == 3
     assert report["status"] == "degraded"
     action = next(a for a in report["recommended_actions"] if "rebuild-captures-index" in a)
-    assert "persome stop" in action
-    assert "persome start" in action
+    assert "lavania stop" in action
+    assert "lavania start" in action
 
 
 def test_orphaned_index_row_does_not_hide_unindexed_capture(

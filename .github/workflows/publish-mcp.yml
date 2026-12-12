@@ -50,5 +50,5 @@ jobs:
       - name: Authenticate with GitHub OIDC
         run: ./mcp-publisher login github-oidc
 
-      - name: Publish Persome to the Official MCP Registry
+      - name: Publish Lavania to the Official MCP Registry
         run: ./mcp-publisher publish

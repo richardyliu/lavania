@@ -9,17 +9,17 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from persome.model.activity_source import (
+from lavania.model.activity_source import (
     ActivityEvent,
     ActivitySource,
     is_activity_identity,
     normalize_activity_identity,
 )
-from persome.session import store as session_store
-from persome.store import entries as entries_store
-from persome.store import event_occurrences as occurrences_store
-from persome.store import fts
-from persome.timeline import store as timeline_store
+from lavania.session import store as session_store
+from lavania.store import entries as entries_store
+from lavania.store import event_occurrences as occurrences_store
+from lavania.store import fts
+from lavania.timeline import store as timeline_store
 
 TZ = timezone(timedelta(hours=8))
 
@@ -57,7 +57,7 @@ def _seed_sources(conn) -> str:
     entry_id = entries_store.append_entry(
         conn,
         name="event-2026-07-10.md",
-        content="Reviewed the Persome runtime architecture with Test Contact.",
+        content="Reviewed the Lavania runtime architecture with Test Contact.",
         tags=["work"],
     )
     start = datetime(2026, 7, 10, 9, 0, tzinfo=TZ)
@@ -279,7 +279,7 @@ def test_exact_activity_lookup_is_not_limited_to_recent_feed(ac_root) -> None:
     assert f"event:entry:{newer_entry_id}" in recent_ids
     assert event is not None
     assert event.stable_id == f"event:entry:{entry_id}"
-    assert event.summary == "Reviewed the Persome runtime architecture with Test Contact."
+    assert event.summary == "Reviewed the Lavania runtime architecture with Test Contact."
 
 
 def test_exact_activity_lookup_accepts_canonical_and_legacy_stable_ids(ac_root) -> None:

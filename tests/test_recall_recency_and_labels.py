@@ -6,15 +6,15 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from persome.mcp import server as mcp_server
-from persome.store import fts
+from lavania.mcp import server as mcp_server
+from lavania.store import fts
 
 
 @pytest.fixture()
 def _restore_fts_gates():
     """Snapshot/restore ALL fts module-level read gates (+ the vectors write
     gate) around a test — wire_read_path touches every one of them."""
-    from persome.store import vectors as vectors_mod
+    from lavania.store import vectors as vectors_mod
 
     match_before = dict(fts._MATCH)
     recency_before = dict(fts._RECENCY)
@@ -220,7 +220,7 @@ def test_verify_fact_passes_fresh_evidence(ac_root, _restore_fts_gates):
 
 
 def test_verify_fact_explains_open_contradictions(ac_root, _restore_fts_gates):
-    from persome.store import contradictions as contradictions_store
+    from lavania.store import contradictions as contradictions_store
 
     with fts.cursor() as conn:
         conn.executescript(fts.SCHEMA)
@@ -254,7 +254,7 @@ def test_verify_fact_explains_open_contradictions(ac_root, _restore_fts_gates):
 
 
 def test_verify_fact_does_not_replay_closed_contradictions(ac_root, _restore_fts_gates):
-    from persome.store import contradictions as contradictions_store
+    from lavania.store import contradictions as contradictions_store
 
     with fts.cursor() as conn:
         conn.executescript(fts.SCHEMA)
@@ -310,7 +310,7 @@ def test_verify_fact_undated_evidence_notes_unknown_freshness(ac_root, _restore_
 def test_wire_read_path_sets_every_gate_from_config(ac_root, _restore_fts_gates, monkeypatch):
     """One wiring call must configure ALL module-level read gates — a spawn
     path that calls it serves the full-power stack, never import-time defaults."""
-    from persome.config import Config
+    from lavania.config import Config
 
     cfg = Config()
     cfg.search.hybrid_enabled = True
@@ -323,7 +323,7 @@ def test_wire_read_path_sets_every_gate_from_config(ac_root, _restore_fts_gates,
     cfg.search.tags_matchable = True
     cfg.search.recency_half_life_days = 3.0
     cfg.search.recency_decay_floor = 0.5
-    monkeypatch.setattr("persome.writer.embeddings_client.available", lambda: True)
+    monkeypatch.setattr("lavania.writer.embeddings_client.available", lambda: True)
     fts.wire_read_path(cfg)
     assert fts._HYBRID == {"enabled": True, "recall_n": 33, "rrf_k": 7}
     assert fts._POOL_WEIGHTS["slot"] == 0.7
@@ -333,7 +333,7 @@ def test_wire_read_path_sets_every_gate_from_config(ac_root, _restore_fts_gates,
     assert fts._MATCH["tags_matchable"] is True
     assert fts._RECENCY == {"half_life_days": 3.0, "floor": 0.5}
     # no embeddings endpoint → dense stays off (BM25-only degrade is explicit)
-    monkeypatch.setattr("persome.writer.embeddings_client.available", lambda: False)
+    monkeypatch.setattr("lavania.writer.embeddings_client.available", lambda: False)
     fts.wire_read_path(cfg)
     assert fts._HYBRID["enabled"] is False
 
@@ -342,7 +342,7 @@ def test_build_server_wires_the_full_read_path(ac_root, _restore_fts_gates, monk
     """#557 principle pinned at the entrance: EVERY MCP spawn path (stdio and
     in-daemon both go through build_server) must wire the read gates — skipping
     it is how the stdio server silently served a degraded BM25-only memory."""
-    from persome.config import Config
+    from lavania.config import Config
 
     calls: list[object] = []
     monkeypatch.setattr(fts, "wire_read_path", lambda cfg: calls.append(cfg))
@@ -352,8 +352,8 @@ def test_build_server_wires_the_full_read_path(ac_root, _restore_fts_gates, monk
 
 
 def test_behavior_patterns_exposes_root_and_faces(ac_root):
-    from persome.store import entries as entries_store
-    from persome.store import schema_faces as faces_store
+    from lavania.store import entries as entries_store
+    from lavania.store import schema_faces as faces_store
 
     with fts.cursor() as conn:
         conn.executescript(fts.SCHEMA)
@@ -401,7 +401,7 @@ def test_behavior_patterns_exposes_root_and_faces(ac_root):
 
 
 def test_behavior_patterns_excludes_skills_without_live_observed_playbook(ac_root):
-    from persome.store import entries as entries_store
+    from lavania.store import entries as entries_store
 
     with fts.cursor() as conn:
         conn.executescript(fts.SCHEMA)

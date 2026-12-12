@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from persome.api.models import (
+from lavania.api.models import (
     MAX_CAPTURE_AX_TREE_BYTES,
     MAX_CAPTURE_IMAGE_B64_CHARS,
     CaptureIngestBody,

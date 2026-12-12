@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 
-from persome.capture import ocr_local, ocr_protocol, ocr_subprocess, vision_ocr
+from lavania.capture import ocr_local, ocr_protocol, ocr_subprocess, vision_ocr
 
 
 def test_available_requires_darwin(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -27,9 +27,9 @@ def test_available_requires_intel(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_available_reuses_compiled_helper_without_swiftc(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    source = tmp_path / "mac-vision-ocr.swift"
+    source = tmp_path / "lavania-vision-ocr.swift"
     source.write_text("source", encoding="utf-8")
-    helper = tmp_path / "mac-vision-ocr"
+    helper = tmp_path / "lavania-vision-ocr"
     helper.write_text("binary", encoding="utf-8")
     helper.chmod(0o700)
     monkeypatch.setattr(vision_ocr.platform, "system", lambda: "Darwin")
@@ -44,10 +44,10 @@ def test_available_reuses_compiled_helper_without_swiftc(
 def test_recognize_decodes_shared_geometry_contract(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    helper = tmp_path / "mac-vision-ocr"
+    helper = tmp_path / "lavania-vision-ocr"
     helper.write_text("stub", encoding="utf-8")
     helper.chmod(0o700)
-    expected = (["Persome Intel"], [[10, 20, 300, 80]], [0.98])
+    expected = (["Lavania Intel"], [[10, 20, 300, 80]], [0.98])
     monkeypatch.setattr(vision_ocr, "resolve_helper_path", lambda: helper)
     monkeypatch.setattr(
         vision_ocr.subprocess,
@@ -63,7 +63,7 @@ def test_recognize_decodes_shared_geometry_contract(
 def test_recognize_fails_open_when_helper_times_out(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    helper = tmp_path / "mac-vision-ocr"
+    helper = tmp_path / "lavania-vision-ocr"
     helper.write_text("stub", encoding="utf-8")
     helper.chmod(0o700)
     monkeypatch.setattr(vision_ocr, "resolve_helper_path", lambda: helper)
@@ -101,7 +101,7 @@ def test_real_intel_vision_ocr_smoke(ac_root: Path, monkeypatch: pytest.MonkeyPa
     if platform.system() != "Darwin" or platform.machine().lower() not in {"x86_64", "amd64"}:
         pytest.skip("Intel macOS smoke")
 
-    monkeypatch.delenv("PERSOME_VISION_OCR", raising=False)
+    monkeypatch.delenv("LAVANIA_VISION_OCR", raising=False)
     ocr_local._runtime_available = None
     ocr_local._runtime_backend = None
     assert vision_ocr.available()
@@ -114,7 +114,7 @@ def test_real_intel_vision_ocr_smoke(ac_root: Path, monkeypatch: pytest.MonkeyPa
     font_path = "/System/Library/Fonts/Supplemental/Arial.ttf"
     assert os.path.isfile(font_path)
     font = ImageFont.truetype(font_path, 72)
-    draw.text((40, 70), "Persome Intel OCR 2026", fill="black", font=font)
+    draw.text((40, 70), "Lavania Intel OCR 2026", fill="black", font=font)
     buf = io.BytesIO()
     image.save(buf, format="PNG")
 
@@ -122,7 +122,7 @@ def test_real_intel_vision_ocr_smoke(ac_root: Path, monkeypatch: pytest.MonkeyPa
         detailed = ocr_local.recognize_detailed(buf.getvalue())
         assert detailed is not None
         texts, boxes, scores = detailed
-        assert "PERSOME" in " ".join(texts).upper()
+        assert "LAVANIA" in " ".join(texts).upper()
         assert len(texts) == len(boxes) == len(scores)
         assert all(len(box) == 4 for box in boxes)
         assert all(0 <= x0 < x1 <= 1200 and 0 <= y0 < y1 <= 260 for x0, y0, x1, y1 in boxes)

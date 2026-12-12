@@ -6,11 +6,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-from persome import config as config_mod
-from persome import paths
-from persome.store import entries as entries_mod
-from persome.store import fts
-from persome.writer import classifier as classifier_mod
+from lavania import config as config_mod
+from lavania import paths
+from lavania.store import entries as entries_mod
+from lavania.store import fts
+from lavania.writer import classifier as classifier_mod
 
 _TZ = timezone(timedelta(hours=8))
 

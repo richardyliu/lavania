@@ -1,4 +1,4 @@
-"""Serve a disposable synthetic Persome model without reading personal data."""
+"""Serve a disposable synthetic Lavania model without reading personal data."""
 
 from __future__ import annotations
 
@@ -97,8 +97,8 @@ def _seed_showcase(
     extra_face_members: dict[str, list[str]] | None = None,
 ) -> None:
     """Build dense, deterministic geometry for the public README screenshot."""
-    from persome.evomem.models import MemoryLayer, MemoryNode
-    from persome.store import entries, schema_faces
+    from lavania.evomem.models import MemoryLayer, MemoryNode
+    from lavania.store import entries, schema_faces
 
     extra_face_members = extra_face_members or {}
 
@@ -229,11 +229,11 @@ def _seed_showcase(
 
 
 def _seed_sample_at_root(root: Path, *, showcase: bool = False) -> dict:
-    """Create deterministic searchable memory with ``PERSOME_ROOT`` already set."""
-    from persome.evomem.models import MemoryLayer, MemoryNode, MemoryStatus
-    from persome.evomem.store import NodeStore
-    from persome.store import entries, fts, schema_faces
-    from persome.store import relation_edges as edges
+    """Create deterministic searchable memory with ``LAVANIA_ROOT`` already set."""
+    from lavania.evomem.models import MemoryLayer, MemoryNode, MemoryStatus
+    from lavania.evomem.store import NodeStore
+    from lavania.store import entries, fts, schema_faces
+    from lavania.store import relation_edges as edges
 
     original_make_id = entries.make_id
     original_now_iso_minute = entries._now_iso_minute
@@ -305,15 +305,15 @@ def _seed_sample_at_root(root: Path, *, showcase: bool = False) -> dict:
 
             entries.create_file(
                 conn,
-                name="project-persome.md",
-                description="Synthetic Persome project context for the public sample.",
+                name="project-lavania.md",
+                description="Synthetic Lavania project context for the public sample.",
                 tags=["project", "synthetic"],
             )
             runtime = entries.append_entry(
                 conn,
-                name="project-persome.md",
-                content="The user treats Persome as a local-first personal model runtime.",
-                tags=["project", "persome", "runtime"],
+                name="project-lavania.md",
+                content="The user treats Lavania as a local-first personal model runtime.",
+                tags=["project", "lavania", "runtime"],
             )
 
             node_store = NodeStore()
@@ -351,9 +351,9 @@ def _seed_sample_at_root(root: Path, *, showcase: bool = False) -> dict:
                 ),
                 (
                     runtime,
-                    "The user treats Persome as a local-first personal model runtime.",
-                    "project-persome.md",
-                    "project persome runtime",
+                    "The user treats Lavania as a local-first personal model runtime.",
+                    "project-lavania.md",
+                    "project lavania runtime",
                     "2026-06-20T08:00:00+00:00",
                 ),
             ):
@@ -371,16 +371,16 @@ def _seed_sample_at_root(root: Path, *, showcase: bool = False) -> dict:
 
             edges.add_edge(
                 conn,
-                edge_id="relation-self-persome",
+                edge_id="relation-self-lavania",
                 src_identity="self",
-                dst_identity="persome",
+                dst_identity="lavania",
                 predicate="participates_in",
                 src_kind="self",
                 dst_kind="project",
                 provenance="inferred",
                 confidence=0.9,
                 label="maintains",
-                quote="The user maintains the Persome runtime.",
+                quote="The user maintains the Lavania runtime.",
                 valid_from="2026-06-20T08:00:00+00:00",
                 created_at="2026-06-20T08:00:00+00:00",
                 status=MemoryStatus.ACTIVE,
@@ -414,7 +414,7 @@ def _seed_sample_at_root(root: Path, *, showcase: bool = False) -> dict:
                         signature=signature,
                         members=members,
                         confidence=0.8,
-                        anchors=["self", "persome"],
+                        anchors=["self", "lavania"],
                     )
                     schema_faces.record_face(
                         conn,
@@ -422,7 +422,7 @@ def _seed_sample_at_root(root: Path, *, showcase: bool = False) -> dict:
                         signature=signature,
                         members=members,
                         confidence=0.9,
-                        anchors=["self", "persome"],
+                        anchors=["self", "lavania"],
                     )
                     if not schema_faces.maybe_promote(conn, face_id):
                         raise RuntimeError(f"sample Face did not promote: {face_id}")
@@ -438,7 +438,7 @@ def _seed_sample_at_root(root: Path, *, showcase: bool = False) -> dict:
                     members=face_ids,
                     confidence=0.85,
                     level=2,
-                    anchors=["self", "persome"],
+                    anchors=["self", "lavania"],
                 )
                 schema_faces.record_face(
                     conn,
@@ -447,7 +447,7 @@ def _seed_sample_at_root(root: Path, *, showcase: bool = False) -> dict:
                     members=face_ids,
                     confidence=0.9,
                     level=2,
-                    anchors=["self", "persome"],
+                    anchors=["self", "lavania"],
                 )
                 if not schema_faces.maybe_promote(conn, volume_id):
                     raise RuntimeError(f"sample Volume did not promote: {volume_id}")
@@ -459,12 +459,12 @@ def _seed_sample_at_root(root: Path, *, showcase: bool = False) -> dict:
                         "local model."
                     ),
                     members=[volume_id],
-                    anchors=["self", "persome"],
+                    anchors=["self", "lavania"],
                 )
             conn.commit()
 
-            from persome.mcp.server import _read_receipt, _search
-            from persome.model import build_snapshot
+            from lavania.mcp.server import _read_receipt, _search
+            from lavania.model import build_snapshot
 
             search_result = _search(
                 conn,
@@ -493,19 +493,19 @@ def _seed_sample_at_root(root: Path, *, showcase: bool = False) -> dict:
 def seed_sample(root: Path, *, showcase: bool = False) -> dict:
     """Create deterministic searchable memory and complete model geometry."""
     root.mkdir(parents=True, exist_ok=True)
-    original_root = os.environ.get("PERSOME_ROOT")
-    evomem_logger = logging.getLogger("persome.evomem")
+    original_root = os.environ.get("LAVANIA_ROOT")
+    evomem_logger = logging.getLogger("lavania.evomem")
     original_log_level = evomem_logger.level
-    os.environ["PERSOME_ROOT"] = str(root)
+    os.environ["LAVANIA_ROOT"] = str(root)
     evomem_logger.setLevel(logging.ERROR)
     try:
         return _seed_sample_at_root(root, showcase=showcase)
     finally:
         evomem_logger.setLevel(original_log_level)
         if original_root is None:
-            os.environ.pop("PERSOME_ROOT", None)
+            os.environ.pop("LAVANIA_ROOT", None)
         else:
-            os.environ["PERSOME_ROOT"] = original_root
+            os.environ["LAVANIA_ROOT"] = original_root
 
 
 def main() -> int:
@@ -524,23 +524,23 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    with tempfile.TemporaryDirectory(prefix="persome-public-sample-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="lavania-public-sample-") as temporary:
         root = Path(temporary)
         result = seed_sample(root, showcase=args.showcase)
         if args.json:
             print(json.dumps(result, indent=2, ensure_ascii=False))
             return 0
 
-        os.environ["PERSOME_ROOT"] = str(root)
-        logging.getLogger("persome.evomem").setLevel(logging.ERROR)
-        from persome import config as config_mod
-        from persome.mcp import server as mcp_server
+        os.environ["LAVANIA_ROOT"] = str(root)
+        logging.getLogger("lavania.evomem").setLevel(logging.ERROR)
+        from lavania import config as config_mod
+        from lavania.mcp import server as mcp_server
 
         cfg = config_mod.load(root / "config.toml")
         cfg.mcp.host = "127.0.0.1"
         cfg.mcp.port = args.port
         url = f"http://127.0.0.1:{args.port}/model"
-        print("Persome synthetic sample is isolated from ~/.persome.")
+        print("Lavania synthetic sample is isolated from ~/.lavania.")
         print(f"Viewer: {url}")
         print(f"MCP:    http://127.0.0.1:{args.port}/mcp")
         print("Stop with Ctrl-C; the temporary sample data is then deleted.")

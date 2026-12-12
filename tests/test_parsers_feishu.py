@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from persome import parsers
-from persome.parsers import _axtree as ax
-from persome.parsers.base import Message, ParsedConversation
+from lavania import parsers
+from lavania.parsers import _axtree as ax
+from lavania.parsers.base import Message, ParsedConversation
 
 _LARK_BUNDLE = "com.electron.lark"
 
@@ -399,7 +399,7 @@ def test_feishu_open_thread_direction_and_sender_from_structure():
 
 
 def test_s1_enrich_feishu_visible_text_carries_direction():
-    from persome.capture import s1_parser
+    from lavania.capture import s1_parser
 
     incoming = _bubble("message-not-self", sender="\u5bf9\u65b9", body="\u5bf9\u65b9\u53d1\u7684")
     outgoing = _bubble("message-self", body="\u6211\u81ea\u5df1\u53d1\u7684")

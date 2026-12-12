@@ -7,10 +7,10 @@ from typing import Any
 
 from typer.testing import CliRunner
 
-from persome import config, paths
-from persome.cli import app
-from persome.llm_setup import ProbeResult, probe_profile, save_profile
-from persome.providers import LLM_API_KEY_ENV, make_profile, provider_spec
+from lavania import config, paths
+from lavania.cli import app
+from lavania.llm_setup import ProbeResult, probe_profile, save_profile
+from lavania.providers import LLM_API_KEY_ENV, make_profile, provider_spec
 
 
 def _profile(api_key: str = "synthetic-secret"):  # type: ignore[no-untyped-def]
@@ -54,7 +54,7 @@ def test_probe_profile_checks_completion_and_tools(monkeypatch) -> None:
                 return SimpleNamespace(
                     choices=[SimpleNamespace(message=SimpleNamespace(content="ok"))]
                 )
-            tool_call = SimpleNamespace(function=SimpleNamespace(name="persome_setup_check"))
+            tool_call = SimpleNamespace(function=SimpleNamespace(name="lavania_setup_check"))
             return SimpleNamespace(
                 choices=[SimpleNamespace(message=SimpleNamespace(tool_calls=[tool_call]))]
             )
@@ -86,7 +86,7 @@ def test_probe_retries_auto_when_forced_tool_choice_is_rejected(monkeypatch) -> 
             if calls == 2:
                 raise RuntimeError("forced tool_choice is unsupported")
             assert kwargs["tool_choice"] == "auto"
-            tool_call = SimpleNamespace(function=SimpleNamespace(name="persome_setup_check"))
+            tool_call = SimpleNamespace(function=SimpleNamespace(name="lavania_setup_check"))
             return SimpleNamespace(
                 choices=[SimpleNamespace(message=SimpleNamespace(tool_calls=[tool_call]))]
             )
@@ -169,7 +169,7 @@ api_key_env = "ANTHROPIC_API_KEY" # legacy credential name
 def test_interactive_preset_setup_only_asks_for_provider_key(ac_root: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     monkeypatch.delenv(LLM_API_KEY_ENV, raising=False)
-    monkeypatch.setattr("persome.cli._interactive_terminal", lambda: True)
+    monkeypatch.setattr("lavania.cli._interactive_terminal", lambda: True)
 
     result = CliRunner().invoke(
         app,
@@ -189,8 +189,8 @@ def test_interactive_preset_setup_only_asks_for_provider_key(ac_root: Path, monk
 
 
 def test_interactive_custom_setup_is_explicitly_advanced(ac_root: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    monkeypatch.delenv("PERSOME_LLM_API_KEY", raising=False)
-    monkeypatch.setattr("persome.cli._interactive_terminal", lambda: True)
+    monkeypatch.delenv("LAVANIA_LLM_API_KEY", raising=False)
+    monkeypatch.setattr("lavania.cli._interactive_terminal", lambda: True)
 
     result = CliRunner().invoke(
         app,
@@ -210,7 +210,7 @@ def test_interactive_custom_setup_is_explicitly_advanced(ac_root: Path, monkeypa
 def test_rerun_keeps_advanced_route_without_reasking_for_routing(
     ac_root: Path, monkeypatch
 ) -> None:  # type: ignore[no-untyped-def]
-    monkeypatch.setenv("PERSOME_LLM_API_KEY", "synthetic-secret")
+    monkeypatch.setenv("LAVANIA_LLM_API_KEY", "synthetic-secret")
     first = CliRunner().invoke(
         app,
         [
@@ -227,7 +227,7 @@ def test_rerun_keeps_advanced_route_without_reasking_for_routing(
         ],
     )
     assert first.exit_code == 0, first.output
-    monkeypatch.setattr("persome.cli._interactive_terminal", lambda: True)
+    monkeypatch.setattr("lavania.cli._interactive_terminal", lambda: True)
 
     rerun = CliRunner().invoke(
         app,
@@ -252,17 +252,17 @@ provider = "anthropic"
 protocol = "anthropic"
 model = "claude-sonnet-4-5"
 base_url = "https://api.anthropic.com"
-api_key_env = "PERSOME_LLM_API_KEY"
+api_key_env = "LAVANIA_LLM_API_KEY"
 """,
         encoding="utf-8",
     )
     paths.env_file().write_text(f"{LLM_API_KEY_ENV}=anthropic-secret\n", encoding="utf-8")
     paths.env_file().chmod(0o600)
     monkeypatch.setenv("OPENAI_API_KEY", "openai-secret")
-    monkeypatch.setattr("persome.cli._interactive_terminal", lambda: True)
+    monkeypatch.setattr("lavania.cli._interactive_terminal", lambda: True)
     anthropic = provider_spec("anthropic")
     assert anthropic is not None
-    monkeypatch.setattr("persome.providers.detected_providers", lambda: [anthropic])
+    monkeypatch.setattr("lavania.providers.detected_providers", lambda: [anthropic])
 
     result = CliRunner().invoke(
         app,
@@ -272,7 +272,7 @@ api_key_env = "PERSOME_LLM_API_KEY"
 
     assert result.exit_code == 0, result.output
     assert "Found an existing Anthropic API key" not in result.output
-    assert "Choose the LLM provider Persome should use" in result.output
+    assert "Choose the LLM provider Lavania should use" in result.output
     selected = config.load().model_for("default")
     assert selected.provider == "openai"
     assert paths.env_file().read_text() == f"{LLM_API_KEY_ENV}=openai-secret\n"
@@ -288,7 +288,7 @@ provider = "qwen-cn"
 protocol = "openai"
 model = "qwen-plus"
 base_url = "https://dashscope.aliyuncs.com/compatible-mode/v1"
-api_key_env = "PERSOME_LLM_API_KEY"
+api_key_env = "LAVANIA_LLM_API_KEY"
 """,
         encoding="utf-8",
     )
@@ -296,7 +296,7 @@ api_key_env = "PERSOME_LLM_API_KEY"
     paths.env_file().chmod(0o600)
     monkeypatch.setenv("DASHSCOPE_API_KEY", "qwen-secret")
     monkeypatch.setenv("OPENAI_API_KEY", "openai-secret")
-    monkeypatch.setattr("persome.cli._interactive_terminal", lambda: True)
+    monkeypatch.setattr("lavania.cli._interactive_terminal", lambda: True)
 
     result = CliRunner().invoke(
         app,
@@ -306,7 +306,7 @@ api_key_env = "PERSOME_LLM_API_KEY"
 
     assert result.exit_code == 0, result.output
     assert "Found an existing Qwen (US) API key" not in result.output
-    assert "Choose the LLM provider Persome should use" in result.output
+    assert "Choose the LLM provider Lavania should use" in result.output
     assert config.load().model_for("default").provider == "openai"
 
 
@@ -381,7 +381,7 @@ def test_status_check_fails_when_tool_calling_is_unconfirmed(ac_root: Path, monk
     )
     assert setup.exit_code == 0, setup.output
     monkeypatch.setattr(
-        "persome.llm_setup.probe_profile",
+        "lavania.llm_setup.probe_profile",
         lambda profile: ProbeResult(True, False, 12, "tool choice unsupported"),
     )
 

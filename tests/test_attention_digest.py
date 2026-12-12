@@ -12,10 +12,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
-from persome.evomem.engine import EvoMemory
-from persome.store import fts
-from persome.timeline import store as timeline_store
-from persome.writer import attention_digest
+from lavania.evomem.engine import EvoMemory
+from lavania.store import fts
+from lavania.timeline import store as timeline_store
+from lavania.writer import attention_digest
 
 _TZ = timezone(timedelta(hours=8))
 _NOW = datetime(2026, 6, 18, 18, 0, tzinfo=_TZ)

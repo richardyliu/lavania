@@ -14,8 +14,8 @@ from typing import Any
 
 import pytest
 
-from persome.config import Config, ModelConfig
-from persome.writer import llm as llm_mod
+from lavania.config import Config, ModelConfig
+from lavania.writer import llm as llm_mod
 
 
 def _cfg_with_model(model: str = "deepseek-v4-flash") -> Config:
@@ -27,7 +27,7 @@ def _patch_anthropic(monkeypatch: pytest.MonkeyPatch, create: Callable[..., Any]
     Returns a list capturing each ``messages.create`` kwargs dict."""
     import anthropic
 
-    monkeypatch.setenv("PERSOME_LLM_API_KEY", "synthetic")
+    monkeypatch.setenv("LAVANIA_LLM_API_KEY", "synthetic")
     calls: list[dict] = []
 
     class _FakeMessages:
@@ -44,8 +44,8 @@ def _patch_anthropic(monkeypatch: pytest.MonkeyPatch, create: Callable[..., Any]
 
 
 def test_ping_stage_mock_env_returns_mocked(monkeypatch: pytest.MonkeyPatch) -> None:
-    """PERSOME_LLM_MOCK=1 short-circuits before any SDK import."""
-    monkeypatch.setenv("PERSOME_LLM_MOCK", "1")
+    """LAVANIA_LLM_MOCK=1 short-circuits before any SDK import."""
+    monkeypatch.setenv("LAVANIA_LLM_MOCK", "1")
     cfg = _cfg_with_model()
 
     res = llm_mod.ping_stage(cfg, "timeline")
@@ -60,7 +60,7 @@ def test_ping_stage_mock_env_returns_mocked(monkeypatch: pytest.MonkeyPatch) -> 
 
 def test_ping_stage_success_records_latency(monkeypatch: pytest.MonkeyPatch) -> None:
     """A normal SDK return yields ok=True with a non-negative latency."""
-    monkeypatch.delenv("PERSOME_LLM_MOCK", raising=False)
+    monkeypatch.delenv("LAVANIA_LLM_MOCK", raising=False)
     calls = _patch_anthropic(monkeypatch, lambda **kw: SimpleNamespace(content=[]))
     cfg = _cfg_with_model()
 
@@ -77,7 +77,7 @@ def test_ping_stage_failure_label_includes_class_and_message(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A raised exception becomes 'ClassName: <first-line>' truncated to 80 chars."""
-    monkeypatch.delenv("PERSOME_LLM_MOCK", raising=False)
+    monkeypatch.delenv("LAVANIA_LLM_MOCK", raising=False)
 
     class AuthenticationError(Exception):
         pass
@@ -101,7 +101,7 @@ def test_ping_stage_failure_with_empty_message_falls_back_to_class(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """When str(exc) is empty, the error label is just the class name."""
-    monkeypatch.delenv("PERSOME_LLM_MOCK", raising=False)
+    monkeypatch.delenv("LAVANIA_LLM_MOCK", raising=False)
 
     class Timeout(Exception):
         pass
@@ -120,7 +120,7 @@ def test_ping_stage_failure_with_empty_message_falls_back_to_class(
 
 def test_ping_stage_truncates_long_error_message(monkeypatch: pytest.MonkeyPatch) -> None:
     """Error labels are capped so a verbose provider message can't blow up status output."""
-    monkeypatch.delenv("PERSOME_LLM_MOCK", raising=False)
+    monkeypatch.delenv("LAVANIA_LLM_MOCK", raising=False)
 
     class ProviderError(Exception):
         pass
@@ -141,7 +141,7 @@ def test_ping_stage_truncates_long_error_message(monkeypatch: pytest.MonkeyPatch
 def test_ping_stage_openai_compatible_uses_selected_endpoint(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.delenv("PERSOME_LLM_MOCK", raising=False)
+    monkeypatch.delenv("LAVANIA_LLM_MOCK", raising=False)
     monkeypatch.setenv("OPENAI_API_KEY", "synthetic")
     import openai
 
@@ -181,15 +181,15 @@ def test_ping_stage_openai_compatible_uses_selected_endpoint(
 
 
 def test_ping_stage_reports_missing_selected_credential(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("PERSOME_LLM_MOCK", raising=False)
-    monkeypatch.delenv("PERSOME_LLM_API_KEY", raising=False)
+    monkeypatch.delenv("LAVANIA_LLM_MOCK", raising=False)
+    monkeypatch.delenv("LAVANIA_LLM_API_KEY", raising=False)
     cfg = Config(
         models={
             "default": ModelConfig(
                 provider="openai",
                 protocol="openai",
                 model="gpt-4.1-mini",
-                api_key_env="PERSOME_LLM_API_KEY",
+                api_key_env="LAVANIA_LLM_API_KEY",
             )
         }
     )
@@ -198,4 +198,4 @@ def test_ping_stage_reports_missing_selected_credential(monkeypatch: pytest.Monk
 
     assert result.ok is False
     assert result.error is not None
-    assert "PERSOME_LLM_API_KEY" in result.error
+    assert "LAVANIA_LLM_API_KEY" in result.error

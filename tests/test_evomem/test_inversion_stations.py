@@ -6,13 +6,13 @@ from pathlib import Path
 
 import pytest
 
-from persome.store import fts
+from lavania.store import fts
 
 from .inversion_harness import assert_equivalent, run_in_both_modes
 
 
 def test_station_writer_tools(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    from persome.writer import tools
+    from lavania.writer import tools
 
     def _script() -> None:
         with fts.cursor() as conn:
@@ -61,8 +61,8 @@ def test_station_writer_tools(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -
 
 
 def test_station_schema_miner_stage(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    from persome.evomem.schema_miner import SchemaResult
-    from persome.writer import schema_miner_stage as stage
+    from lavania.evomem.schema_miner import SchemaResult
+    from lavania.writer import schema_miner_stage as stage
 
     first = SchemaResult(
         success=True,
@@ -100,7 +100,7 @@ def test_station_schema_miner_stage(monkeypatch: pytest.MonkeyPatch, tmp_path: P
 
 
 def test_station_cross_domain_sweeper(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    from persome.writer import cross_domain_sweeper as sweeper
+    from lavania.writer import cross_domain_sweeper as sweeper
 
     a = sweeper._StableSchema(
         name="schema-project-a.md",

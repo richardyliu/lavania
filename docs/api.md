@@ -1,6 +1,6 @@
 # HTTP API
 
-Persome exposes a deliberately small loopback HTTP API from the same ASGI
+Lavania exposes a deliberately small loopback HTTP API from the same ASGI
 application that hosts MCP. HTTP owns health, trusted capture ingestion, and
 the model explorer. Memory retrieval and correction live in MCP.
 
@@ -79,7 +79,7 @@ exposes only compact OCR state because it is the unauthenticated liveness route.
 ## Model contract
 
 `GET /model/graph` wraps a complete `model` object with the same schema written
-by CLI `persome model export`:
+by CLI `lavania model export`:
 
 ```text
 schema_version, generated_at, build,
@@ -91,7 +91,7 @@ Every Line derived from activity carries `source_kind`, `source_id`, and
 `event:intent:<id>` and are read only when an old `intents` table exists.
 
 The loopback viewer receives raw local graph/model detail so its owner can
-inspect the real person model. `persome model export` applies deterministic
+inspect the real person model. `lavania model export` applies deterministic
 redaction by default; `/model/graph` is not a publication endpoint.
 
 MCP `get_model_snapshot` reads the same live generation but returns a separate
@@ -126,7 +126,7 @@ of relying only on cards already filtered in the browser.
 - Every API/MCP route except canonical `GET /health` requires the dedicated
   local bearer. The generated OpenAPI contract declares `LocalBearer` globally;
   the browser viewer may instead use the bearer-derived capability below.
-- Use `persome model open`; the viewer bootstrap never puts the long-lived
+- Use `lavania model open`; the viewer bootstrap never puts the long-lived
   bearer in a URL. It exchanges the one-use nonce for an HttpOnly cookie scoped
   to a fresh unguessable viewer path (localhost cookies have no port boundary),
   and protected responses are not cacheable.

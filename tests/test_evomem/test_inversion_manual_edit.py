@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from persome.evomem import integrity as evo_integrity
-from persome.evomem import inversion as evo_inversion
-from persome.store import entries, fts
-from persome.store import files as files_mod
+from lavania.evomem import integrity as evo_integrity
+from lavania.evomem import inversion as evo_inversion
+from lavania.store import entries, fts
+from lavania.store import files as files_mod
 
 
 @pytest.fixture(autouse=True)

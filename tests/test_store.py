@@ -11,10 +11,10 @@ from unittest.mock import patch
 
 import pytest
 
-from persome import paths
-from persome.store import entries as entries_mod
-from persome.store import files as files_mod
-from persome.store import fts, index_md
+from lavania import paths
+from lavania.store import entries as entries_mod
+from lavania.store import files as files_mod
+from lavania.store import fts, index_md
 
 
 def test_memory_discovery_rejects_symlinked_external_markdown(
@@ -68,9 +68,9 @@ def test_connect_names_recovery_path_on_corrupt_header(ac_root: Path) -> None:
     db.write_bytes(b"\x0d\x00\x00\x00" + b"\x00" * 4092)
     db.chmod(0o600)
 
-    with pytest.raises(fts.CorruptDatabaseError, match="persome start") as raised:
+    with pytest.raises(fts.CorruptDatabaseError, match="lavania start") as raised:
         fts.connect(db)
-    assert "persome stop" in str(raised.value)
+    assert "lavania stop" in str(raised.value)
 
 
 def test_connect_does_not_claim_startup_recovery_for_external_database(ac_root: Path) -> None:
@@ -82,7 +82,7 @@ def test_connect_does_not_claim_startup_recovery_for_external_database(ac_root: 
     with pytest.raises(fts.CorruptDatabaseError) as raised:
         fts.connect(db)
     message = str(raised.value)
-    assert "persome start" not in message
+    assert "lavania start" not in message
     assert "automatic daemon-start recovery applies only to the live index.db" in message
 
 
@@ -102,19 +102,19 @@ def test_create_append_search(ac_root: Path) -> None:
     with fts.cursor() as conn:
         entries_mod.create_file(
             conn,
-            name="project-persome.md",
-            description="Persome OSS project design",
+            name="project-lavania.md",
+            description="Lavania OSS project design",
             tags=["project", "ai"],
         )
         eid1 = entries_mod.append_entry(
             conn,
-            name="project-persome.md",
+            name="project-lavania.md",
             content="User chose Python CLI + daemon form factor for v1.",
             tags=["project", "decision"],
         )
         eid2 = entries_mod.append_entry(
             conn,
-            name="project-persome.md",
+            name="project-lavania.md",
             content="User picked uv and pyproject.toml over pip + requirements.txt.",
             tags=["project", "tooling"],
         )
@@ -207,10 +207,10 @@ def test_evomem_rebuild_migrates_verified_legacy_nested_skill_shadow(
     ac_root: Path,
 ) -> None:
     """Upgrade a pre-fix basename shadow without losing the direct source."""
-    from persome import config as config_mod
-    from persome import paths
-    from persome.evomem.models import MemoryLayer, MemoryNode
-    from persome.evomem.store import NodeStore
+    from lavania import config as config_mod
+    from lavania import paths
+    from lavania.evomem.models import MemoryLayer, MemoryNode
+    from lavania.evomem.store import NodeStore
 
     nested_name = "skills/skill-upgrade.md"
     content = "Prefer explicit proof before changing durable state."
@@ -294,8 +294,8 @@ def test_evomem_rebuild_rejects_ambiguous_legacy_nested_skill_shadow(
     ac_root: Path,
     ambiguity: str,
 ) -> None:
-    from persome.evomem.models import MemoryLayer, MemoryNode
-    from persome.evomem.store import NodeStore
+    from lavania.evomem.models import MemoryLayer, MemoryNode
+    from lavania.evomem.store import NodeStore
 
     nested_name = "skills/skill-ambiguous-upgrade.md"
     content = "Nested source must win only with complete proof."
@@ -457,7 +457,7 @@ def test_rebuild_index_round_trip(ac_root: Path) -> None:
 
 
 def test_index_md_rebuild_runs(ac_root: Path) -> None:
-    from persome import paths
+    from lavania import paths
 
     with fts.cursor() as conn:
         entries_mod.create_file(
@@ -484,7 +484,7 @@ def test_atomic_write_preserves_original_on_replace_failure(tmp_path: Path) -> N
     real_replace = os.replace
     boom = OSError("simulated rename failure")
     with (
-        patch("persome.store.files.os.replace", side_effect=boom),
+        patch("lavania.store.files.os.replace", side_effect=boom),
         pytest.raises(OSError),
     ):
         files_mod.atomic_write_text(target, "NEW CONTENT THAT NEVER LANDS")
@@ -723,7 +723,7 @@ def test_client_connect_requires_daemon_created_schema(
         "_create_private_database_file",
         lambda _path: pytest.fail("a client must never create index.db"),
     )
-    with pytest.raises(RuntimeError, match="start the Persome daemon"):
+    with pytest.raises(RuntimeError, match="start the Lavania daemon"):
         fts.connect()
     assert not paths.index_db().exists()
 
@@ -736,7 +736,7 @@ def test_client_connect_requires_current_runtime_schema(
     with fts.cursor() as conn:
         before = int(conn.execute("PRAGMA schema_version").fetchone()[0])
     monkeypatch.setattr(fts, "_CLIENT_PROCESS", True)
-    with pytest.raises(RuntimeError, match="not initialized for this Persome version"):
+    with pytest.raises(RuntimeError, match="not initialized for this Lavania version"):
         fts.connect()
     raw = sqlite3.connect(paths.index_db())
     try:
@@ -759,7 +759,7 @@ def test_client_rejects_previous_daemon_schema_revision(
         )
 
     monkeypatch.setattr(fts, "_CLIENT_PROCESS", True)
-    with pytest.raises(RuntimeError, match="not initialized for this Persome version"):
+    with pytest.raises(RuntimeError, match="not initialized for this Lavania version"):
         fts.connect()
 
 
@@ -1051,12 +1051,12 @@ def test_secure_purge_requires_reentrant_exclusive_maintenance(ac_root: Path) ->
 def test_multi_process_clients_keep_wal_safe_and_writable(ac_root: Path) -> None:
     fts.initialize_runtime_schema()
     env = os.environ.copy()
-    env["PERSOME_ROOT"] = str(ac_root)
+    env["LAVANIA_ROOT"] = str(ac_root)
     env["PYTHONUNBUFFERED"] = "1"
     owner_code = textwrap.dedent(
         """
         import sys
-        from persome.store import fts
+        from lavania.store import fts
 
         owner = fts.open_runtime_owner()
         print("ready", flush=True)
@@ -1067,7 +1067,7 @@ def test_multi_process_clients_keep_wal_safe_and_writable(ac_root: Path) -> None
     client_code = textwrap.dedent(
         """
         import sys
-        from persome.store import fts
+        from lavania.store import fts
 
         fts.declare_client_process()
         entry_id = f"subprocess-{sys.argv[1]}"
@@ -1152,7 +1152,7 @@ def test_declare_client_process_flag(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_client_mcp_read_cannot_mutate_schema(
     ac_root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from persome.mcp import server as mcp_server
+    from lavania.mcp import server as mcp_server
 
     fts.initialize_runtime_schema()
     with fts.cursor() as conn:

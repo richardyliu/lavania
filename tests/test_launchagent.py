@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from persome import cli, launchagent, paths, runtime_pid
+from lavania import cli, launchagent, paths, runtime_pid
 
 
 @pytest.fixture(autouse=True)
@@ -29,13 +29,13 @@ def ready_fake_launchagent(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_label_matches_runtime_contract() -> None:
-    assert launchagent.LABEL == "com.persome.runtime"
+    assert launchagent.LABEL == "com.lavania.daemon"
 
 
 def test_plist_path_is_under_launchagents() -> None:
     path = launchagent.plist_path()
     assert path.parent == Path.home() / "Library" / "LaunchAgents"
-    assert path.name == "com.persome.runtime.plist"
+    assert path.name == "com.lavania.daemon.plist"
 
 
 def test_gui_domain_target_shape() -> None:
@@ -48,7 +48,7 @@ def test_loaded_job_parses_launchd_cached_program_and_pid(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     output = """
-    program = /Applications/Persome.app/Contents/MacOS/Persome Backend
+    program = /Applications/Lavania.app/Contents/MacOS/Lavania Backend
     state = running
     pid = 4242
     """
@@ -60,7 +60,7 @@ def test_loaded_job_parses_launchd_cached_program_and_pid(
 
     assert launchagent.loaded_job() == launchagent.LoadedJob(
         4242,
-        "/Applications/Persome.app/Contents/MacOS/Persome Backend",
+        "/Applications/Lavania.app/Contents/MacOS/Lavania Backend",
     )
 
 
@@ -71,7 +71,7 @@ def test_loaded_job_requires_a_live_pid(monkeypatch: pytest.MonkeyPatch) -> None
         lambda args, **kwargs: subprocess.CompletedProcess(
             args,
             0,
-            "program = /tmp/persome\nstate = waiting\n",
+            "program = /tmp/lavania\nstate = waiting\n",
             "",
         ),
     )
@@ -80,7 +80,7 @@ def test_loaded_job_requires_a_live_pid(monkeypatch: pytest.MonkeyPatch) -> None
 
 
 def test_build_plist_core_fields(ac_root: Path) -> None:
-    binary = "/Applications/acme.app/Contents/Resources/oc/persome"
+    binary = "/Applications/acme.app/Contents/Resources/oc/lavania"
     pl = launchagent.build_plist(binary)
 
     assert pl["Label"] == launchagent.LABEL
@@ -98,10 +98,10 @@ def test_build_plist_core_fields(ac_root: Path) -> None:
 
 
 def test_build_plist_propagates_root_override(ac_root: Path) -> None:
-    pl = launchagent.build_plist("/bin/persome")
+    pl = launchagent.build_plist("/bin/lavania")
     env = pl["EnvironmentVariables"]
     assert isinstance(env, dict)
-    assert env["PERSOME_ROOT"] == str(ac_root)
+    assert env["LAVANIA_ROOT"] == str(ac_root)
 
 
 def test_log_paths_live_under_logs_dir(ac_root: Path) -> None:
@@ -112,10 +112,10 @@ def test_log_paths_live_under_logs_dir(ac_root: Path) -> None:
 def test_write_plist_roundtrips(
     ac_root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    target = tmp_path / "LaunchAgents" / "com.persome.runtime.plist"
+    target = tmp_path / "LaunchAgents" / "com.lavania.daemon.plist"
     monkeypatch.setattr(launchagent, "plist_path", lambda: target)
 
-    binary = "/usr/local/bin/persome"
+    binary = "/usr/local/bin/lavania"
     written = launchagent.write_plist(binary)
 
     assert written == target
@@ -130,7 +130,7 @@ def test_write_plist_roundtrips(
 def test_install_writes_and_bootstraps(
     ac_root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    target = tmp_path / "LaunchAgents" / "com.persome.runtime.plist"
+    target = tmp_path / "LaunchAgents" / "com.lavania.daemon.plist"
     monkeypatch.setattr(launchagent, "plist_path", lambda: target)
     # Pretend nothing is loaded yet, and capture launchctl invocations.
     monkeypatch.setattr(launchagent, "is_loaded", lambda: False)
@@ -142,7 +142,7 @@ def test_install_writes_and_bootstraps(
 
     monkeypatch.setattr(subprocess, "run", fake_run)
 
-    written = launchagent.install("/usr/local/bin/persome")
+    written = launchagent.install("/usr/local/bin/lavania")
     assert written == target
     assert target.exists()
     # Legacy-label sweep first, then exactly one bootstrap (no prior bootout
@@ -153,7 +153,7 @@ def test_install_writes_and_bootstraps(
 def test_install_reloads_when_already_loaded(
     ac_root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    target = tmp_path / "LaunchAgents" / "com.persome.runtime.plist"
+    target = tmp_path / "LaunchAgents" / "com.lavania.daemon.plist"
     monkeypatch.setattr(launchagent, "plist_path", lambda: target)
     monkeypatch.setattr(launchagent, "is_loaded", lambda: True)
     calls: list[list[str]] = []
@@ -164,7 +164,7 @@ def test_install_reloads_when_already_loaded(
 
     monkeypatch.setattr(subprocess, "run", fake_run)
 
-    launchagent.install("/usr/local/bin/persome")
+    launchagent.install("/usr/local/bin/lavania")
     # Legacy sweep, bootout (stale job), then bootstrap (fresh binary path).
     verbs = [c[1] for c in calls]
     assert verbs == ["bootout"] * len(launchagent.LEGACY_LABELS) + ["bootout", "bootstrap"]
@@ -173,10 +173,10 @@ def test_install_reloads_when_already_loaded(
 def test_install_keeps_already_loaded_matching_generation(
     ac_root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    target = tmp_path / "LaunchAgents" / "com.persome.runtime.plist"
+    target = tmp_path / "LaunchAgents" / "com.lavania.daemon.plist"
     monkeypatch.setattr(launchagent, "plist_path", lambda: target)
     monkeypatch.setattr(launchagent, "is_loaded", lambda: True)
-    launchagent.write_plist("/usr/local/bin/persome")
+    launchagent.write_plist("/usr/local/bin/lavania")
     monkeypatch.setattr(launchagent, "owns_recorded_runtime", lambda binary: True)
     calls: list[list[str]] = []
     monkeypatch.setattr(
@@ -185,16 +185,16 @@ def test_install_keeps_already_loaded_matching_generation(
         lambda args, **kwargs: calls.append(args) or subprocess.CompletedProcess(args, 0, "", ""),
     )
 
-    assert launchagent.install("/usr/local/bin/persome") == target
+    assert launchagent.install("/usr/local/bin/lavania") == target
     assert calls == []
 
 
 def test_install_restarts_loaded_job_when_no_owned_generation_exists(
     ac_root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    target = tmp_path / "LaunchAgents" / "com.persome.runtime.plist"
+    target = tmp_path / "LaunchAgents" / "com.lavania.daemon.plist"
     monkeypatch.setattr(launchagent, "plist_path", lambda: target)
-    launchagent.write_plist("/usr/local/bin/persome")
+    launchagent.write_plist("/usr/local/bin/lavania")
     monkeypatch.setattr(launchagent, "is_loaded", lambda: True)
     monkeypatch.setattr(launchagent, "owns_recorded_runtime", lambda binary: False)
     monkeypatch.setattr(launchagent, "_terminate_stray_daemon", lambda: None)
@@ -205,7 +205,7 @@ def test_install_restarts_loaded_job_when_no_owned_generation_exists(
         lambda args, **kwargs: calls.append(args) or subprocess.CompletedProcess(args, 0, "", ""),
     )
 
-    launchagent.install("/usr/local/bin/persome")
+    launchagent.install("/usr/local/bin/lavania")
 
     assert [command[1] for command in calls] == ["bootout", "bootstrap"]
 
@@ -213,7 +213,7 @@ def test_install_restarts_loaded_job_when_no_owned_generation_exists(
 def test_install_fails_when_launchctl_bootstrap_fails(
     ac_root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    target = tmp_path / "LaunchAgents" / "com.persome.runtime.plist"
+    target = tmp_path / "LaunchAgents" / "com.lavania.daemon.plist"
     monkeypatch.setattr(launchagent, "plist_path", lambda: target)
     monkeypatch.setattr(launchagent, "is_loaded", lambda: False)
     monkeypatch.setattr(launchagent, "_terminate_stray_daemon", lambda: None)
@@ -224,7 +224,7 @@ def test_install_fails_when_launchctl_bootstrap_fails(
     )
 
     with pytest.raises(RuntimeError, match="denied"):
-        launchagent.install("/usr/local/bin/persome")
+        launchagent.install("/usr/local/bin/lavania")
 
     assert not paths.launchagent_owner_file().exists()
 
@@ -232,7 +232,7 @@ def test_install_fails_when_launchctl_bootstrap_fails(
 def test_install_fails_when_loaded_job_never_owns_the_daemon_generation(
     ac_root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    target = tmp_path / "LaunchAgents" / "com.persome.runtime.plist"
+    target = tmp_path / "LaunchAgents" / "com.lavania.daemon.plist"
     monkeypatch.setattr(launchagent, "plist_path", lambda: target)
     monkeypatch.setattr(launchagent, "is_loaded", lambda: False)
     monkeypatch.setattr(launchagent, "_terminate_stray_daemon", lambda: None)
@@ -245,7 +245,7 @@ def test_install_fails_when_loaded_job_never_owns_the_daemon_generation(
     )
 
     with pytest.raises(RuntimeError, match="matching daemon generation"):
-        launchagent.install("/usr/local/bin/persome")
+        launchagent.install("/usr/local/bin/lavania")
 
     assert [command[1] for command in calls] == ["bootstrap", "bootout"]
     assert not paths.launchagent_owner_file().exists()
@@ -254,7 +254,7 @@ def test_install_fails_when_loaded_job_never_owns_the_daemon_generation(
 def test_uninstall_boots_out_and_removes_plist(
     ac_root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    target = tmp_path / "LaunchAgents" / "com.persome.runtime.plist"
+    target = tmp_path / "LaunchAgents" / "com.lavania.daemon.plist"
     target.parent.mkdir(parents=True)
     target.write_text("stub")
     monkeypatch.setattr(launchagent, "plist_path", lambda: target)
@@ -283,9 +283,9 @@ def test_cli_install_invokes_module(ac_root: Path, monkeypatch: pytest.MonkeyPat
         return Path("/tmp/x.plist")
 
     monkeypatch.setattr(launchagent, "install", fake_install)
-    result = CliRunner().invoke(cli.app, ["launchagent", "install", "--binary", "/opt/oc/persome"])
+    result = CliRunner().invoke(cli.app, ["launchagent", "install", "--binary", "/opt/oc/lavania"])
     assert result.exit_code == 0, result.output
-    assert seen["binary"] == "/opt/oc/persome"
+    assert seen["binary"] == "/opt/oc/lavania"
     assert "LaunchAgent installed" in result.output
 
 
@@ -340,7 +340,7 @@ def test_terminate_stray_sigterms_live_pid(ac_root: Path, monkeypatch: pytest.Mo
         pid=4242,
         uid=os.getuid(),
         started_at=time.time() - 10,
-        command="/tmp/example/.persome/venv/bin/persome start --foreground",
+        command="/tmp/example/.lavania/venv/bin/lavania start --foreground",
     )
     sent: list[int] = []
     waited: list[tuple[runtime_pid.ProcessIdentity, float]] = []
@@ -367,7 +367,7 @@ def test_terminate_stray_rejects_ambiguous_live_runtime(
     monkeypatch.setattr(
         runtime_pid,
         "unresolved_runtime_reason",
-        lambda: "live Persome Runtime pid 4242 has an invalid generation receipt",
+        lambda: "live Lavania Runtime pid 4242 has an invalid generation receipt",
     )
 
     with pytest.raises(RuntimeError, match="refusing|invalid generation"):
@@ -388,7 +388,7 @@ def test_install_terminates_stray_before_bootstrap(
         return subprocess.CompletedProcess(args, 0, "", "")
 
     monkeypatch.setattr(subprocess, "run", fake_run)
-    launchagent.install("/usr/local/bin/persome")
+    launchagent.install("/usr/local/bin/lavania")
     # Stray daemon is killed BEFORE the fresh job is bootstrapped (the legacy
     # label sweep records its bootout verbs first).
     assert order == ["bootout"] * len(launchagent.LEGACY_LABELS) + ["terminate", "bootstrap"]
@@ -402,7 +402,7 @@ def _identity(
     *,
     uid: int | None = None,
     started_at: float | None = None,
-    command: str = "/tmp/example/.persome/venv/bin/persome start --foreground",
+    command: str = "/tmp/example/.lavania/venv/bin/lavania start --foreground",
 ) -> runtime_pid.ProcessIdentity:
     return runtime_pid.ProcessIdentity(
         pid=pid,
@@ -604,8 +604,8 @@ def test_runtime_pid_rejects_malformed_generation_sidecar(
 @pytest.mark.parametrize(
     "command",
     [
-        "/Applications/Persome.app/Contents/MacOS/Persome Backend start --foreground",
-        "'/Applications/Persome.app/Contents/MacOS/Persome Backend' start --foreground",
+        "/Applications/Lavania.app/Contents/MacOS/Lavania Backend start --foreground",
+        "'/Applications/Lavania.app/Contents/MacOS/Lavania Backend' start --foreground",
     ],
 )
 def test_runtime_pid_accepts_frozen_desktop_backend_command(command: str) -> None:
@@ -615,7 +615,7 @@ def test_runtime_pid_accepts_frozen_desktop_backend_command(command: str) -> Non
     process = runtime_pid.ProcessIdentity(
         **{
             **process.__dict__,
-            "executable": "/Applications/Persome.app/Contents/MacOS/Persome Backend",
+            "executable": "/Applications/Lavania.app/Contents/MacOS/Lavania Backend",
         }
     )
 
@@ -627,8 +627,8 @@ def test_runtime_pid_rejects_frozen_backend_non_daemon_command() -> None:
         pid=4242,
         uid=os.getuid(),
         started_at=time.time() - 10,
-        command="/Applications/Persome.app/Contents/MacOS/Persome Backend mcp",
-        executable="/Applications/Persome.app/Contents/MacOS/Persome Backend",
+        command="/Applications/Lavania.app/Contents/MacOS/Lavania Backend mcp",
+        executable="/Applications/Lavania.app/Contents/MacOS/Lavania Backend",
     )
 
     assert runtime_pid.is_runtime_process(process) is False
@@ -650,8 +650,8 @@ def test_unresolved_runtime_reason_fails_closed_for_live_daemon_with_bad_sidecar
 def test_inspect_process_parses_macos_ps_identity(monkeypatch: pytest.MonkeyPatch) -> None:
     ps_output = (
         "  501 Sun Jul 12 12:24:49 2026     "
-        "/tmp/example/.persome/venv/bin/python "
-        "/tmp/example/.persome/venv/bin/persome start --foreground\n"
+        "/tmp/example/.lavania/venv/bin/python "
+        "/tmp/example/.lavania/venv/bin/lavania start --foreground\n"
     )
     monkeypatch.setattr(
         runtime_pid.subprocess,
@@ -664,5 +664,5 @@ def test_inspect_process_parses_macos_ps_identity(monkeypatch: pytest.MonkeyPatc
     assert identity is not None
     assert identity.pid == 4242
     assert identity.uid == 501
-    assert identity.command.endswith("persome start --foreground")
+    assert identity.command.endswith("lavania start --foreground")
     assert runtime_pid.is_runtime_command(identity.command)

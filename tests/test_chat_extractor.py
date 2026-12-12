@@ -6,10 +6,10 @@ import json
 from pathlib import Path
 from typing import Any
 
-from persome import paths
-from persome.store import fts
-from persome.writer.chat_extractor import extract_chat_messages
-from persome.writer.tools import tool_drill_chat_captures
+from lavania import paths
+from lavania.store import fts
+from lavania.writer.chat_extractor import extract_chat_messages
+from lavania.writer.tools import tool_drill_chat_captures
 
 _PHRASE = "Ask for follow-up changes"
 _START = "2026-07-12T22:59:00+08:00"

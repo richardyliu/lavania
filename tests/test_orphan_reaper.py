@@ -5,9 +5,9 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
-from persome.evomem.engine import EvoMemory
-from persome.store import fts
-from persome.writer import delta_apply, orphan_reaper
+from lavania.evomem.engine import EvoMemory
+from lavania.store import fts
+from lavania.writer import delta_apply, orphan_reaper
 
 FUTURE = datetime(2030, 1, 1, tzinfo=UTC)
 

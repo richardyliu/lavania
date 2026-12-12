@@ -14,11 +14,11 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from persome import config as config_mod
-from persome import vectors_tick
-from persome.store import fts
-from persome.store import vectors as vectors_mod
-from persome.writer import embeddings_client
+from lavania import config as config_mod
+from lavania import vectors_tick
+from lavania.store import fts
+from lavania.store import vectors as vectors_mod
+from lavania.writer import embeddings_client
 
 
 @pytest.fixture(autouse=True)

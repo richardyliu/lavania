@@ -10,14 +10,14 @@ from typing import Any
 
 import pytest
 
-from persome import config as config_mod
-from persome.session import store as session_store
-from persome.store import fts
-from persome.store import memory_deltas as deltas_store
-from persome.timeline import store as timeline_store
-from persome.writer import agent
-from persome.writer import llm as llm_mod
-from persome.writer import memory_delta as delta_mod
+from lavania import config as config_mod
+from lavania.session import store as session_store
+from lavania.store import fts
+from lavania.store import memory_deltas as deltas_store
+from lavania.timeline import store as timeline_store
+from lavania.writer import agent
+from lavania.writer import llm as llm_mod
+from lavania.writer import memory_delta as delta_mod
 
 _TZ = timezone(timedelta(hours=8))
 
@@ -105,7 +105,7 @@ def test_writer_run_reduces_pending_and_classifies(ac_root: Path, monkeypatch) -
 
 
 def test_writer_run_respects_reducer_disabled(ac_root: Path, monkeypatch) -> None:
-    monkeypatch.setenv("PERSOME_TEST_NO_REDUCER", "1")  # marker (informational)
+    monkeypatch.setenv("LAVANIA_TEST_NO_REDUCER", "1")  # marker (informational)
     cfg = config_mod.load(ac_root / "config.toml")
     # Disable reducer at runtime.
     cfg.reducer.enabled = False

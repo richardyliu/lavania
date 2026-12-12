@@ -7,11 +7,11 @@ import threading
 
 import pytest
 
-from persome.evomem import backfill
-from persome.evomem.store import NodeStore
-from persome.store import entries as entries_mod
-from persome.store import files as files_mod
-from persome.store import fts, projector
+from lavania.evomem import backfill
+from lavania.evomem.store import NodeStore
+from lavania.store import entries as entries_mod
+from lavania.store import files as files_mod
+from lavania.store import fts, projector
 
 
 def _temporal(conn: sqlite3.Connection, *entry_ids: str) -> dict[str, tuple[str, str | None]]:

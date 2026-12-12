@@ -1,7 +1,7 @@
 """Tests for the GET /permissions endpoint and macOS TCC probes.
 
-The daemon is the process that reads the AX tree (via mac-ax-helper /
-mac-ax-watcher and captures focused-window pixels, so /permissions reports the
+The daemon is the process that reads the AX tree (via lavania-ax-helper /
+lavania-ax-watcher and captures focused-window pixels, so /permissions reports the
 daemon's own Accessibility and Screen Recording trust. This is the authoritative
 signal for onboarding instead of probing from a second GUI TCC principal.
 """
@@ -12,8 +12,8 @@ import platform
 
 from fastapi.testclient import TestClient
 
-from persome.api import build_api_app
-from persome.capture import ax_capture, screen_recording
+from lavania.api import build_api_app
+from lavania.capture import ax_capture, screen_recording
 
 
 def _make_client() -> TestClient:

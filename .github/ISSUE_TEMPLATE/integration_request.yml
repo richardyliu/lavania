@@ -1,5 +1,5 @@
 name: Integration request
-description: Propose or validate a Persome MCP client or local runtime integration.
+description: Propose or validate a Lavania MCP client or local runtime integration.
 labels: ["integration"]
 body:
   - type: input
@@ -16,7 +16,7 @@ body:
       label: MCP transport
       options:
         - Streamable HTTP at http://127.0.0.1:8742/mcp
-        - stdio via persome mcp
+        - stdio via lavania mcp
         - Both
         - Not sure
     validations:

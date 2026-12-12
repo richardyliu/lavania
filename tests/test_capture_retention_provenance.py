@@ -7,10 +7,10 @@ import os
 import time
 from pathlib import Path
 
-from persome import paths
-from persome.capture import scheduler as scheduler_mod
-from persome.capture import screenshot_crypto
-from persome.config import load as load_config
+from lavania import paths
+from lavania.capture import scheduler as scheduler_mod
+from lavania.capture import screenshot_crypto
+from lavania.config import load as load_config
 
 _HOUR = 3600
 _DAY = 86400

@@ -7,11 +7,11 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from persome.api import build_api_app
-from persome.api import routes as routes_mod
-from persome.config import Config
-from persome.mcp.server import build_server, endpoint_url
-from persome.security.auth import (
+from lavania.api import build_api_app
+from lavania.api import routes as routes_mod
+from lavania.config import Config
+from lavania.mcp.server import build_server, endpoint_url
+from lavania.security.auth import (
     BROWSER_BOOTSTRAP_PATH,
     BROWSER_SESSION_COOKIE,
     LOCAL_API_TOKEN_ENV,
@@ -24,7 +24,7 @@ from persome.security.auth import (
     loopback_http_url,
     validate_bind_host,
 )
-from persome.security.body_limit import DEFAULT_MAX_REQUEST_BODY_BYTES
+from lavania.security.body_limit import DEFAULT_MAX_REQUEST_BODY_BYTES
 
 _TOKEN = "test-local-api-token-with-at-least-32-bytes"
 
@@ -205,7 +205,7 @@ def test_browser_bootstrap_is_single_use_and_cookie_is_model_only(
 def test_browser_bootstrap_nonce_expires(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(LOCAL_API_TOKEN_ENV, _TOKEN)
     now = [100.0]
-    monkeypatch.setattr("persome.security.auth.time.monotonic", lambda: now[0])
+    monkeypatch.setattr("lavania.security.auth.time.monotonic", lambda: now[0])
     client = TestClient(build_api_app(), headers={"host": "127.0.0.1:8742"})
 
     issued = client.post(BROWSER_BOOTSTRAP_PATH, headers=auth_headers())
@@ -378,7 +378,7 @@ def test_loopback_bind_is_valid_without_a_token(host: str, monkeypatch: pytest.M
     validate_bind_host(host)
 
 
-@pytest.mark.parametrize("host", ["0.0.0.0", "::", "192.168.1.10", "persome.local"])
+@pytest.mark.parametrize("host", ["0.0.0.0", "::", "192.168.1.10", "lavania.local"])
 def test_non_loopback_bind_is_always_invalid(host: str, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(LOCAL_API_TOKEN_ENV, raising=False)
     with pytest.raises(LocalAPIConfigurationError, match="non-loopback"):

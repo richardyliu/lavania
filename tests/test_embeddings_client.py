@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from persome.writer import embeddings_client as ec
+from lavania.writer import embeddings_client as ec
 
 
 @pytest.mark.parametrize(
@@ -12,15 +12,15 @@ from persome.writer import embeddings_client as ec
     [
         # relay: append /embeddings, JWT in x-api-key
         (
-            "https://persome-web.vercel.app/api/llm",
-            "https://persome-web.vercel.app/api/llm/embeddings",
+            "https://lavania-web.vercel.app/api/llm",
+            "https://lavania-web.vercel.app/api/llm/embeddings",
             "x-api-key",
         ),
         ("https://web/api/llm/", "https://web/api/llm/embeddings", "x-api-key"),
         # Azure OpenAI: full route used verbatim, key in api-key
         (
-            "https://persome-resource.cognitiveservices.azure.com/openai/deployments/text-embedding-3-large/embeddings?api-version=2023-05-15",
-            "https://persome-resource.cognitiveservices.azure.com/openai/deployments/text-embedding-3-large/embeddings?api-version=2023-05-15",
+            "https://lavania-resource.cognitiveservices.azure.com/openai/deployments/text-embedding-3-large/embeddings?api-version=2023-05-15",
+            "https://lavania-resource.cognitiveservices.azure.com/openai/deployments/text-embedding-3-large/embeddings?api-version=2023-05-15",
             "api-key",
         ),
         # a plain full /embeddings URL (non-Azure) keeps x-api-key

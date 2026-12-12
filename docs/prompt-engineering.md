@@ -1,6 +1,6 @@
 # Prompt engineering
 
-Prompts in `src/persome/prompts/` are executable behavior. Change them only
+Prompts in `src/lavania/prompts/` are executable behavior. Change them only
 against a stated success criterion and a reproducible test.
 
 Prompt instructions are maintained in English. When a stage writes personal

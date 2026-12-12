@@ -6,8 +6,8 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from persome.store import fts
-from persome.store import memory_delta_items as items_store
+from lavania.store import fts
+from lavania.store import memory_delta_items as items_store
 
 
 def _payload() -> dict:

@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import pytest
 from typer.testing import CliRunner
 
-from persome import cli
+from lavania import cli
 
 
 class _FakeLock:
@@ -178,7 +178,7 @@ def test_background_spawn_execs_fresh_interpreter_and_transfers_lock(
 
     monkeypatch.delattr(cli.sys, "frozen", raising=False)
     monkeypatch.delenv("PYTHONNOUSERSITE", raising=False)
-    monkeypatch.setenv("PERSOME_PARENT_PID", "1234")
+    monkeypatch.setenv("LAVANIA_PARENT_PID", "1234")
     monkeypatch.setenv("PYTHONEXECUTABLE", "/tmp/foreign-python")
     monkeypatch.setenv("PYTHONHOME", "/tmp/foreign-python")
     monkeypatch.setenv("PYTHONPATH", "/tmp/foreign-package")
@@ -192,7 +192,7 @@ def test_background_spawn_execs_fresh_interpreter_and_transfers_lock(
     assert command == [
         cli.sys.executable,
         "-m",
-        "persome.cli",
+        "lavania.cli",
         "start",
         "--foreground",
         "--capture-only",
@@ -200,7 +200,7 @@ def test_background_spawn_execs_fresh_interpreter_and_transfers_lock(
     assert seen["executable"] == cli.sys.executable
     assert seen["setsid"] is True
     assert seen["env"][cli._BACKGROUND_DAEMON_LOCK_FD_ENV] == "3"
-    assert "PERSOME_PARENT_PID" not in seen["env"]
+    assert "LAVANIA_PARENT_PID" not in seen["env"]
     assert seen["env"]["PYTHONSAFEPATH"] == "1"
     assert "PYTHONNOUSERSITE" not in seen["env"]
     assert "PYTHONEXECUTABLE" not in seen["env"]
@@ -218,12 +218,12 @@ def test_background_spawn_execs_fresh_interpreter_and_transfers_lock(
     ]
 
 
-def test_background_spawn_cannot_import_persome_from_caller_working_directory(
+def test_background_spawn_cannot_import_lavania_from_caller_working_directory(
     ac_root, tmp_path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     caller_directory = tmp_path / "foreign-cwd"
     caller_directory.mkdir()
-    fake_package = caller_directory / "persome"
+    fake_package = caller_directory / "lavania"
     fake_package.mkdir()
     (fake_package / "__init__.py").write_text("", encoding="utf-8")
     marker = caller_directory / "cwd-package-imported"
@@ -369,7 +369,7 @@ def test_background_exec_child_skips_mutable_integrity_recovery(
         lambda **kwargs: init_kwargs.append(kwargs) or cfg,
     )
 
-    from persome import daemon
+    from lavania import daemon
 
     monkeypatch.setattr(
         daemon,
@@ -565,7 +565,7 @@ def test_mcp_uses_non_recovering_initialization(monkeypatch: pytest.MonkeyPatch)
     started: list[bool] = []
     monkeypatch.setattr(cli, "_init", lambda **kwargs: init_kwargs.append(kwargs))
 
-    from persome.mcp import server as mcp_server
+    from lavania.mcp import server as mcp_server
 
     monkeypatch.setattr(mcp_server, "run_stdio", lambda: started.append(True))
     cli.mcp()
@@ -581,7 +581,7 @@ def test_mcp_keeps_initialization_notices_off_protocol_stdout(
 ) -> None:
     cli.paths.config_file().unlink(missing_ok=True)
 
-    from persome.mcp import server as mcp_server
+    from lavania.mcp import server as mcp_server
 
     monkeypatch.setattr(mcp_server, "run_stdio", lambda: None)
     cli.mcp()
@@ -613,7 +613,7 @@ def test_cli_surfaces_database_recovery_and_model_rebuild_next_step(
 
     assert result.exit_code == 0, result.output
     assert "recovered a damaged local database" in result.output
-    assert "persome model build" in result.output
+    assert "lavania model build" in result.output
 
 
 def test_background_start_reports_success_only_after_readiness(
@@ -654,7 +654,7 @@ def test_background_start_reports_success_only_after_readiness(
     assert observed == ["ready:4321"]
     assert spawned == [(lock, False)]
     assert lock.closed is True
-    assert "Persome started in background." in result.output
+    assert "Lavania started in background." in result.output
 
 
 def test_background_start_failure_stops_child_and_reports_port_owner(
@@ -690,11 +690,11 @@ def test_background_start_failure_stops_child_and_reports_port_owner(
     assert result.exit_code == 1, result.output
     assert lock.closed is True
     assert terminated == [(process, 4321)]
-    assert "Persome started in background." not in result.output
+    assert "Lavania started in background." not in result.output
     assert "did not start correctly" in result.output
     assert "incomplete background Runtime was stopped" in result.output
     assert "lsof -nP -iTCP:8742 -sTCP:LISTEN" in result.output
-    assert "persome doctor" in result.output
+    assert "lavania doctor" in result.output
 
 
 def test_background_spawn_failure_is_reported_without_waiting(

@@ -9,15 +9,15 @@ from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
-from persome import config as config_mod
-from persome.api import build_api_app
-from persome.api import routes as routes_mod
-from persome.capture import scheduler, screen_state
-from persome.model import export_snapshot, run_model_build
-from persome.session import store as session_store
-from persome.session.manager import SessionManager
-from persome.store import fts
-from persome.timeline import tick as timeline_tick
+from lavania import config as config_mod
+from lavania.api import build_api_app
+from lavania.api import routes as routes_mod
+from lavania.capture import scheduler, screen_state
+from lavania.model import export_snapshot, run_model_build
+from lavania.session import store as session_store
+from lavania.session.manager import SessionManager
+from lavania.store import fts
+from lavania.timeline import tick as timeline_tick
 
 FIXTURE = Path(__file__).parent / "fixtures" / "runtime_model" / "captures.json"
 TZ = timezone(timedelta(hours=8))

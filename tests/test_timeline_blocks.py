@@ -1,11 +1,11 @@
 """Timeline block production: LLM round-trip, parser telemetry, store schema.
 
-* :func:`persome.timeline.aggregator.produce_block_for_window` is driven
+* :func:`lavania.timeline.aggregator.produce_block_for_window` is driven
   with the ``fake_llm`` fixture: entries round-trip, heuristic fallback on
   malformed JSON, and cache-friendly call shape.
 * Parser-hit telemetry ticks (hit / miss / fallback) are exercised against
   a synthetic Feishu AX tree.
-* :func:`persome.timeline.store._row_to_block` is checked against legacy
+* :func:`lavania.timeline.store._row_to_block` is checked against legacy
   rows that pre-date newer columns to confirm the migration + read path are
   forgiving.
 """
@@ -17,11 +17,11 @@ import sqlite3
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
-from persome import config as config_mod
-from persome import paths
-from persome.store import fts
-from persome.timeline import aggregator
-from persome.timeline import store as timeline_store
+from lavania import config as config_mod
+from lavania import paths
+from lavania.store import fts
+from lavania.timeline import aggregator
+from lavania.timeline import store as timeline_store
 
 _TZ = timezone(timedelta(hours=8))
 
@@ -407,7 +407,7 @@ def _write_bundle_capture(ts: datetime, *, bundle_id: str, with_ax: bool = True)
 
 def _latest_parser_tick() -> sqlite3.Row | None:
     with fts.cursor() as conn:
-        from persome.store import parser_ticks as pt
+        from lavania.store import parser_ticks as pt
 
         pt.ensure_schema(conn)
         return conn.execute(
@@ -458,7 +458,7 @@ def test_produce_block_records_miss_when_parser_declines(
     fake_llm.set_default("timeline", _HAPPY_PAYLOAD)
 
     # without depending on a malformed fixture.
-    from persome.parsers import feishu as feishu_mod
+    from lavania.parsers import feishu as feishu_mod
 
     monkeypatch.setattr(
         feishu_mod.FeishuParser, "parse", lambda self, ax_tree, *, window_title: None
@@ -489,7 +489,7 @@ def test_produce_block_no_parser_tick_when_nothing_parseable(ac_root: Path, fake
 
     assert block is not None
     with fts.cursor() as conn:
-        from persome.store import parser_ticks as pt
+        from lavania.store import parser_ticks as pt
 
         assert pt.stats(conn)["total"] == 0
 
@@ -1108,13 +1108,13 @@ def _propagate_timeline_logs(monkeypatch) -> None:
     """Re-enable propagation on the timeline logger so caplog sees its records.
 
     ``logger.setup`` (run by any earlier test that boots logging) flips
-    ``propagate`` off on persome loggers; caplog captures via the root
+    ``propagate`` off on lavania loggers; caplog captures via the root
     handler, so without this the suite-order would decide whether these
     assertions see anything.
     """
     import logging
 
-    monkeypatch.setattr(logging.getLogger("persome.timeline"), "propagate", True)
+    monkeypatch.setattr(logging.getLogger("lavania.timeline"), "propagate", True)
 
 
 def _iron_capture(ts: datetime | None = None) -> dict:
@@ -1165,7 +1165,7 @@ def test_miss_reason_decline_on_iron_meeting_window(monkeypatch, caplog) -> None
     structured ``parser_miss`` log line carrying bundle + reason + capture."""
     _propagate_timeline_logs(monkeypatch)
     data = _iron_capture()
-    with caplog.at_level("INFO", logger="persome.timeline"):
+    with caplog.at_level("INFO", logger="lavania.timeline"):
         text, bundle, outcome, reason = aggregator._focus_structured_with_outcome(
             [(Path("iron-cap.json"), data)]
         )
@@ -1188,14 +1188,14 @@ def test_miss_reason_empty_render(monkeypatch, caplog) -> None:
         def render(self) -> str:
             return "  "
 
-    from persome.parsers import feishu as feishu_mod
+    from lavania.parsers import feishu as feishu_mod
 
     monkeypatch.setattr(
         feishu_mod.FeishuParser,
         "parse",
         lambda self, ax_tree, *, window_title: _EmptyConv(),
     )
-    with caplog.at_level("INFO", logger="persome.timeline"):
+    with caplog.at_level("INFO", logger="lavania.timeline"):
         text, bundle, outcome, reason = aggregator._focus_structured_with_outcome(
             [(Path("cap.json"), _lark_capture())]
         )
@@ -1210,13 +1210,13 @@ def test_miss_reason_exception(monkeypatch, caplog) -> None:
     """Parser raises → reason=exception, logged as a warning with the error."""
     _propagate_timeline_logs(monkeypatch)
 
-    from persome.parsers import feishu as feishu_mod
+    from lavania.parsers import feishu as feishu_mod
 
     def _boom(self, ax_tree, *, window_title):
         raise RuntimeError("anchor drift")
 
     monkeypatch.setattr(feishu_mod.FeishuParser, "parse", _boom)
-    with caplog.at_level("WARNING", logger="persome.timeline"):
+    with caplog.at_level("WARNING", logger="lavania.timeline"):
         text, bundle, outcome, reason = aggregator._focus_structured_with_outcome(
             [(Path("cap.json"), _lark_capture())]
         )

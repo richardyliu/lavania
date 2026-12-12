@@ -25,12 +25,12 @@ htmlcov/
 *~
 
 # Compiled Swift helpers (rebuilt on first run)
-resources/mac-ax-helper
-resources/mac-ax-watcher
+resources/lavania-ax-helper
+resources/lavania-ax-watcher
 resources/mac-ax-actuator
 
-# Local Persome data (only if symlinked into the repo for dev)
-.persome/
+# Local Lavania data (only if symlinked into the repo for dev)
+.lavania/
 
 # Ad-hoc logs / scratch
 *.log

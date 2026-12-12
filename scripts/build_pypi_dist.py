@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the public PyPI distribution from the current tagged source tree.
 
-The root project name remains ``persome-core`` as an update-source compatibility
+The root project name remains ``lavania-core`` as an update-source compatibility
 contract for already released runtimes. This builder stages the same tracked
 source and changes only the distribution name declared in ``pyproject.toml``.
 """
@@ -15,7 +15,7 @@ import tempfile
 import tomllib
 from pathlib import Path
 
-ROOT_DISTRIBUTION = "persome-core"
+ROOT_DISTRIBUTION = "lavania-core"
 
 
 def _tracked_files(root: Path) -> list[Path]:
@@ -34,14 +34,14 @@ def _rewrite_distribution_name(pyproject: Path) -> tuple[str, str]:
     root_name = project.get("name")
     version = project.get("version")
     public_name = (
-        data.get("tool", {}).get("persome", {}).get("release", {}).get("pypi-distribution")
+        data.get("tool", {}).get("lavania", {}).get("release", {}).get("pypi-distribution")
     )
     if root_name != ROOT_DISTRIBUTION:
         raise RuntimeError(f"unexpected root distribution name: {root_name!r}")
     if not isinstance(version, str) or not version:
         raise RuntimeError("project.version must be a non-empty string")
     if not isinstance(public_name, str) or not public_name:
-        raise RuntimeError("tool.persome.release.pypi-distribution is required")
+        raise RuntimeError("tool.lavania.release.pypi-distribution is required")
     declaration = f'name = "{ROOT_DISTRIBUTION}"'
     if raw.count(declaration) != 1:
         raise RuntimeError(f"expected one exact {declaration!r} declaration")
@@ -56,7 +56,7 @@ def build(root: Path, out_dir: Path) -> tuple[Path, Path]:
     root = root.resolve()
     out_dir = out_dir.resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="persome-pypi-stage-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="lavania-pypi-stage-") as temporary:
         stage = Path(temporary) / "source"
         stage.mkdir()
         for relative in _tracked_files(root):

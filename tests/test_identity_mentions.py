@@ -1,4 +1,4 @@
-from persome.evomem import identity
+from lavania.evomem import identity
 
 
 def test_ascii_identity_does_not_match_inside_an_ordinary_word() -> None:

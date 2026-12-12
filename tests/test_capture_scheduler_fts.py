@@ -9,10 +9,10 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-from persome import paths
-from persome.capture import scheduler as scheduler_mod
-from persome.config import load as load_config
-from persome.store import fts
+from lavania import paths
+from lavania.capture import scheduler as scheduler_mod
+from lavania.config import load as load_config
+from lavania.store import fts
 
 
 def _capture_dict(

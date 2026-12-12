@@ -9,8 +9,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from persome.capture import screenshot_crypto
-from persome.mcp import captures as captures_mod
+from lavania.capture import screenshot_crypto
+from lavania.mcp import captures as captures_mod
 
 # A valid 32-byte AES-256 key as 64 hex chars.
 _KEY_HEX = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
@@ -164,7 +164,7 @@ def _fake_shot() -> SimpleNamespace:
 
 def _build_with_screenshot(monkeypatch: pytest.MonkeyPatch, *, encrypt_flag: bool) -> dict:
     """Drive the scheduler's real screenshot attachment chokepoint."""
-    from persome.capture import scheduler
+    from lavania.capture import scheduler
 
     cfg = SimpleNamespace(
         encrypt_screenshots=encrypt_flag,

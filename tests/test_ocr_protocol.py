@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import io
 
-from persome.capture import ocr_protocol as p
+from lavania.capture import ocr_protocol as p
 
 
 class TestFrame:

@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-from persome import parsers
-from persome.parsers import _axtree as ax
-from persome.parsers.base import ParsedConversation, StructuredContent
-from persome.parsers.web import (
+from lavania import parsers
+from lavania.parsers import _axtree as ax
+from lavania.parsers.base import ParsedConversation, StructuredContent
+from lavania.parsers.web import (
     BrowserParser,
     WebItem,
     WebPage,

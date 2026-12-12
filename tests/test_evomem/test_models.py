@@ -1,4 +1,4 @@
-from persome.evomem.models import (
+from lavania.evomem.models import (
     MemoryLayer,
     MemoryNode,
     MemoryStatus,

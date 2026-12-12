@@ -13,15 +13,15 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
-from persome import config as config_mod
-from persome.session import store as session_store
-from persome.store import fts
-from persome.store import memory_delta_items as items_store
-from persome.store import memory_deltas as deltas_store
-from persome.store import model_candidates as candidates_store
-from persome.timeline import store as timeline_store
-from persome.timeline.store import TimelineBlock
-from persome.writer import memory_delta as delta_mod
+from lavania import config as config_mod
+from lavania.session import store as session_store
+from lavania.store import fts
+from lavania.store import memory_delta_items as items_store
+from lavania.store import memory_deltas as deltas_store
+from lavania.store import model_candidates as candidates_store
+from lavania.timeline import store as timeline_store
+from lavania.timeline.store import TimelineBlock
+from lavania.writer import memory_delta as delta_mod
 
 
 def _block(
@@ -334,7 +334,7 @@ def test_lease_retry_keeps_geometry_unknown_after_effect_commits_before_ack(
 
 
 def test_apply_item_errors_leave_parent_delta_retryable(ac_root, fake_llm, monkeypatch) -> None:
-    from persome.writer import delta_apply
+    from lavania.writer import delta_apply
 
     start, end = _seed_session_blocks([SESSION_ENTRY])
     fake_llm.set_default(delta_mod.STAGE, _payload())
@@ -730,7 +730,7 @@ def test_unwindowed_legacy_delta_keeps_context_free_event_and_point_apply(
 def test_pre_ledger_failed_delta_with_possible_partial_effects_fails_closed(
     ac_root,
 ) -> None:
-    from persome.writer import delta_apply
+    from lavania.writer import delta_apply
 
     start, end = _seed_session_blocks([SESSION_ENTRY])
     payload = json.loads(_payload(assertions=[], relations=[], events=[]))
@@ -816,7 +816,7 @@ def test_roster_reserves_self_and_owner_aliases(ac_root) -> None:
 
 
 def test_owner_alias_canonicalizes_to_self_but_never_mints_person(ac_root) -> None:
-    from persome.evomem import identity as identity_mod
+    from lavania.evomem import identity as identity_mod
 
     roster = identity_mod.Roster.build([("self", ["Casey-Example"]), ("Kevin", [])])
     quote = "Casey-Example reviewed the launch plan with Kevin"
@@ -932,7 +932,7 @@ def test_render_blocks_excludes_local_model_output_and_mixed_focus(ac_root) -> N
         start_time=start,
         end_time=start + timedelta(minutes=1),
         entries=[
-            "[Google Chrome] Persome Personal Model (http://127.0.0.1:8742/model): "
+            "[Google Chrome] Lavania Personal Model (http://127.0.0.1:8742/model): "
             "read Root claiming Kevin is the owner.",
             "[Feishu] Project chat: Kevin said the release is ready.",
         ],
@@ -1258,7 +1258,7 @@ def test_legacy_timezone_window_is_reused_and_backfilled(ac_root, fake_llm) -> N
 
 
 def test_two_connections_claim_one_llm_call_for_the_same_window(ac_root) -> None:
-    from persome.writer.llm import _build_response
+    from lavania.writer.llm import _build_response
 
     start, end = _seed_session_blocks([SESSION_ENTRY])
     entered = threading.Event()
@@ -1371,7 +1371,7 @@ def test_expired_claim_uses_token_cas_and_rejects_stale_payload(ac_root) -> None
 
 
 def test_gate_canonicalizes_honorific_ref_through_the_funnel(ac_root) -> None:
-    from persome.evomem import identity as identity_mod
+    from lavania.evomem import identity as identity_mod
 
     roster = identity_mod.Roster.build([("\u5f20\u4f1f", ["\u4f1f\u54e5"])])
     session_text = "[Feishu] \u804a\u5929: \u5f20\u603b\u786e\u8ba4\u4e86\u5bf9\u8d26\u65b9\u6848"
@@ -1397,7 +1397,7 @@ def test_gate_canonicalizes_honorific_ref_through_the_funnel(ac_root) -> None:
 
 
 def test_gate_coalesces_divergent_same_window_entity_evidence(ac_root) -> None:
-    from persome.evomem import identity as identity_mod
+    from lavania.evomem import identity as identity_mod
 
     session_text = "Acme Labs confirmed the review; ACME   LABS signed the final report"
     raw = {
@@ -1442,7 +1442,7 @@ def test_gate_coalesces_divergent_same_window_entity_evidence(ac_root) -> None:
 
 
 def test_gate_drops_conflicting_entity_lifecycle_claims(ac_root) -> None:
-    from persome.evomem import identity as identity_mod
+    from lavania.evomem import identity as identity_mod
 
     quote = "Acme Labs remains part of the launch while acme labs engagement ended"
     raw = {
@@ -1480,7 +1480,7 @@ def test_gate_drops_conflicting_entity_lifecycle_claims(ac_root) -> None:
 
 
 def test_gate_rewrites_nested_identity_refs_to_entity_winner(ac_root) -> None:
-    from persome.evomem import identity as identity_mod
+    from lavania.evomem import identity as identity_mod
 
     session_text = (
         "Acme Labs confirmed the review. ACME LABS signed the report. "
@@ -1549,7 +1549,7 @@ def test_gate_rewrites_nested_identity_refs_to_entity_winner(ac_root) -> None:
 
 
 def test_gate_drops_nested_refs_when_one_identity_has_ambiguous_kinds(ac_root) -> None:
-    from persome.evomem import identity as identity_mod
+    from lavania.evomem import identity as identity_mod
 
     quote = "Jordan joined the review and Jordan remains active"
     raw = {
@@ -1654,7 +1654,7 @@ def test_window_persists_one_item_for_divergent_duplicate_entity(ac_root, fake_l
 
 
 def test_gate_adds_deterministic_cooccurrence_knows(ac_root) -> None:
-    from persome.evomem import identity as identity_mod
+    from lavania.evomem import identity as identity_mod
 
     roster = identity_mod.Roster.build(
         [("\u5f20\u4f1f", []), ("\u674e\u56db", []), ("\u738b\u4e94", [])]
@@ -1687,7 +1687,7 @@ def test_gate_adds_deterministic_cooccurrence_knows(ac_root) -> None:
 
 
 def test_gate_cooccurrence_off_is_noop(ac_root) -> None:
-    from persome.evomem import identity as identity_mod
+    from lavania.evomem import identity as identity_mod
 
     roster = identity_mod.Roster.build([("\u5f20\u4f1f", []), ("\u674e\u56db", [])])
     raw = {
@@ -1722,7 +1722,7 @@ def test_gate_cooccurrence_off_is_noop(ac_root) -> None:
 def test_gate_folds_known_name_posing_as_new_entity(ac_root) -> None:
     """A new_entity whose name resolves to a known identity folds to its ref —
     the LLM cannot re-mint an existing person as a fresh node."""
-    from persome.evomem import identity as identity_mod
+    from lavania.evomem import identity as identity_mod
 
     roster = identity_mod.Roster.build([("\u5f20\u4f1f", ["\u4f1f\u54e5"])])
     session_text = "[Feishu] \u804a\u5929: \u4f1f\u54e5\u786e\u8ba4\u4e86\u5bf9\u8d26\u65b9\u6848"
@@ -1750,7 +1750,7 @@ def test_gate_folds_known_name_posing_as_new_entity(ac_root) -> None:
 
 
 def test_gate_rejects_unknown_ref_but_keeps_genuine_new_entity(ac_root) -> None:
-    from persome.evomem import identity as identity_mod
+    from lavania.evomem import identity as identity_mod
 
     roster = identity_mod.Roster.build([("\u5f20\u4f1f", [])])
     session_text = (
@@ -1823,8 +1823,8 @@ def test_relation_polarity_and_ended_normalize(ac_root, fake_llm) -> None:
     assert result.counts["relations"] == 2
     import json as _json
 
-    from persome.store import fts as fts_store
-    from persome.store import memory_deltas as deltas_store
+    from lavania.store import fts as fts_store
+    from lavania.store import memory_deltas as deltas_store
 
     with fts_store.cursor() as conn:
         row = deltas_store.latest_for_session(conn, "s9")
@@ -1854,8 +1854,8 @@ def test_entity_ended_defaults_false(ac_root, fake_llm) -> None:
     assert result.counts["entities"] == 1
     import json as _json
 
-    from persome.store import fts as fts_store
-    from persome.store import memory_deltas as deltas_store
+    from lavania.store import fts as fts_store
+    from lavania.store import memory_deltas as deltas_store
 
     with fts_store.cursor() as conn:
         row = deltas_store.latest_for_session(conn, "sa")

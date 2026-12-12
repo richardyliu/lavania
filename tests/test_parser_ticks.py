@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from persome.store import fts
-from persome.store import parser_ticks as pt
+from lavania.store import fts
+from lavania.store import parser_ticks as pt
 
 
 def _tick(conn, *, ts, bundle_id, outcome):  # noqa: ANN001

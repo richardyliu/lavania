@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from persome.capture import ocr_structure
+from lavania.capture import ocr_structure
 
 FIXTURES = Path(__file__).parent / "fixtures" / "ocr"
 WECHAT = "com.tencent.xinWeChat"

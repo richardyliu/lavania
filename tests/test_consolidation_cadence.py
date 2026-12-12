@@ -12,10 +12,10 @@ from pathlib import Path
 
 import pytest
 
-from persome import config as config_mod
-from persome.session import store as session_store
-from persome.store import fts
-from persome.writer import classifier as classifier_mod
+from lavania import config as config_mod
+from lavania.session import store as session_store
+from lavania.store import fts
+from lavania.writer import classifier as classifier_mod
 
 
 def _counter() -> int:

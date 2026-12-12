@@ -1,57 +1,50 @@
-# AGENTS.md
+# AGENTS.md — Lavania Runtime (`lavania-core`)
 
-Orientation for coding agents in `persome-core`. Code is authoritative; the
-documents explain its public contract and operational intent.
+Single source of truth for coding agents working in `lavania-core`.
+Code is authoritative; keep code, schemas, and docs in sync within the same PR.
 
-## Runtime boundary
+## Mission & Runtime Boundary
 
-Persome Runtime is a local-first macOS daemon that observes one real person's
-screen context, forms durable state, builds an auditable personal model, and
-serves it to MCP clients. The public geometry is Point, Line, Face,
-Volume, and at most one Root. `/model` renders the current geometry locally.
+Lavania is a commercial-grade, local-first Personal Database and Context Runtime
+derived from `Intuition-Lab/personal-model` (Apache-2.0) and augmented with a
+hardware-adaptive Liquid AI (LFM2/LFM2.5) edge inference sidecar and a 3-layer
+zero-leak privacy firewall.
 
 This repository owns:
+- Cross-platform OS adapter interfaces (`src/lavania/platform/`) with v1 production
+  implementation for Apple Silicon macOS (`arm64`) and typed stubs for Windows/Linux;
+- Hardware & Memory Tier Discriminator (`src/lavania/hardware/`) routing S/M/L/XL tiers;
+- Process-isolated Local Edge Sidecar (`src/lavania/edge/`) running Liquid LFM models
+  via `llama-server` / `MLX` behind a pluggable `EdgeModelProvider` protocol;
+- 3-layer Privacy Firewall (`src/lavania/privacy/`): L0 deterministic regex, L1 local
+  LFM exact-span PII extraction, L2 Keychain-encrypted reversible pseudonymization vault;
+- Timeline, deterministic sessions, narrow auditable writers, EvoMem, `HUMAN.md`,
+  English-only local 3D viewer, REST API, and bounded MCP server.
 
-- AX capture and optional, local, subprocess-isolated OCR;
-- timeline and deterministic session formation;
-- incremental session reduction and personal modeling;
-- Markdown/SQLite/evomem storage, provenance, correction, and forgetting;
-- the versioned model snapshot, local viewer, REST, and MCP.
+This repository does NOT own:
+- Cloud SaaS billing/auth servers, computer-use actuation, meeting audio recording,
+  or unrestricted autonomous task execution.
 
-It does not own product dashboards, notification/task lifecycles, computer-use
-actuation, meeting audio, or evaluation datasets and runners.
+## Environment & Key Constants
 
-- macOS 13+ for live capture; Python 3.12-3.13 via `uv`.
-- Package: `src/persome/`; CLI: `persome = "persome.cli:app"`.
-- Default data root: `~/.persome`.
+- Primary v1 target: macOS 14+ Apple Silicon (`arm64`), Python 3.12–3.13 via `uv`.
+- Package: `src/lavania/`; CLI: `lavania = "lavania.cli:app"`.
+- Data root: `~/.lavania` (override via `LAVANIA_ROOT`).
+- Loopback ports: Daemon `127.0.0.1:8742`, Edge Sidecar `127.0.0.1:8743`.
 
-## Commands
+## Required Verification Gates (Run Before Every Commit/PR)
 
 ```bash
-uv sync --all-extras
-bash install.sh
-
-PERSOME_LLM_MOCK=1 uv run pytest -m "not macos and not integration"
+LAVANIA_LLM_MOCK=1 uv run pytest -m "not macos and not integration"
 uv run ruff check .
 uv run ruff format --check .
 uv run python scripts/secret_scan.py
 uv run python scripts/pii_scan.py
 uv run python scripts/language_scan.py
-
-persome doctor
-persome llm setup
-persome llm status --check
-persome start
-persome status
-persome stop
-persome update
-persome mcp
-persome model build
-persome model status
-persome model export
+uv run python scripts/license_check.py
 ```
 
-Regenerate committed contracts after intentional changes:
+When touching SQLite schema or FastAPI routes, ALWAYS regenerate and test drift:
 
 ```bash
 uv run python scripts/regen_openapi.py
@@ -59,82 +52,33 @@ uv run python scripts/regen_db_schema.py
 uv run pytest tests/test_openapi_drift.py tests/test_db_schema_drift.py -q
 ```
 
-Commits require DCO sign-off: `git commit -s`.
+## Non-Negotiable Architecture, UX & Security Invariants
 
-## Pipeline
-
-There is one production path:
-
-```text
-mac-ax-watcher or trusted ingest
-  -> S0 debounce/dedup
-  -> S1 focused element + visible text + URL
-  -> capture buffer
-  -> one-minute timeline blocks
-  -> deterministic session cuts
-  -> five-minute active reducer / event memory
-  -> incremental Point/Line modeling
-  -> session-end trailing-window finalizer
-       -> classifier compatibility/incremental pass
-       -> pattern detector
-       -> evidence-gated memory_delta + deterministic apply
-  -> debounced/daily/explicit structural model build
-       -> cases -> Faces -> Volumes -> Root
-  -> snapshot / MCP / localhost viewer
-```
-
-The windowed modeling service in `writer/agent.py` is shared by active flush,
-session-end finalization, retry, safety-net, CLI recovery, and model build.
-`sessions.delta_end`, `sessions.modeled_at`, and `session-model.lock` make it
-cross-process idempotent. Do not add another session-modeling entrance.
-
-## Documentation map
-
-| Need | Document |
-|---|---|
-| Installation and release verification | `README.md`, `VALIDATION.md` |
-| Public Runtime flow | `ARCHITECTURE.md` |
-| Snapshot contract | `MODEL_FORMAT.md`, `docs/model-contract.md` |
-| Public MCP contract | `MCP.md`, `docs/mcp.md` |
-| Capture through model build | `docs/architecture.md`, `docs/capture.md`, `docs/timeline.md`, `docs/session.md`, `docs/writer.md` |
-| Configuration and secrets | `docs/config.md`, `docs/runtime-internals.md` |
-| Privacy boundary | `SECURITY_PRIVACY.md` |
-
-Update matching docs in the same change as behavior.
-
-## Invariants
-
-- Use `src/persome/paths.py` for every runtime path. Tests use `ac_root` and
-  must never touch the real data root.
-- Use `with fts.cursor() as conn:` for SQLite. The store runs in WAL mode.
-- All stage LLM calls go through `writer/llm.py`. The selected profile uses
-  Anthropic Messages or OpenAI-compatible Chat Completions. Provider, protocol,
-  model, endpoint, and key variable name live in `config.toml`; key values
-  belong in `<PERSOME_ROOT>/env`, never TOML.
-- `install.sh` generates and preserves `PERSOME_SCREENSHOT_KEY`. If encrypted
-  screenshot persistence lacks a valid key, omit pixels; never write plaintext.
-- Default Point/Line production is the windowed `memory_delta` followed by
-  deterministic `delta_apply`: active flushes advance `sessions.delta_end` and
-  terminal finalization only catches the trailing window. Do not silently
-  reintroduce parallel writers.
-- Every modeled object preserves evidence receipts and bitemporal history.
-- At most one live Root exists. Missing geometry is `degraded`, never fabricated.
-- The HTTP server is loopback by default. Except canonical `GET /health`,
-  every REST, viewer, and HTTP MCP route requires the owner-local
-  `PERSOME_LOCAL_API_TOKEN` bearer (or the one-use viewer capability); still
-  treat local endpoint access as access to personal data.
-- Prompt edits follow `docs/prompt-engineering.md`: define an eval criterion,
-  then change and verify the smallest prompt surface.
-- Live capture uses compiled Swift helpers bundled into the wheel. On supported
-  Apple Silicon installs, onboarding enables bundled OCR and requests Screen
-  Recording; inference runs in an isolated worker.
-- `--capture-only` disables timeline and model-processing tasks, but keeps
-  capture, session tracking, reducer recovery/safety net, and configured MCP.
-
-## Naming and provenance
-
-The public Runtime uses Persome names and `PERSOME_*` configuration throughout.
-Historical product compatibility belongs in downstream consumers, not in this
-repository. Legally required third-party attribution remains in `NOTICE` and
-`THIRD_PARTY_NOTICES`. Do not add product-specific ports, launchd labels, paths,
-or UI behavior to this Runtime.
+1. **English-Only UI/UX & Prompts**: Every user-facing surface — CLI help/output,
+   `onboard`/`doctor` copy, error messages, local 3D web viewer UI/UX, MCP tool
+   descriptions, `HUMAN.md` section headings/templates, logs, docs, and ALL internal
+   LLM system/user prompts — MUST be written strictly in clean, idiomatic **English**
+   (enforced in CI via `scripts/language_scan.py`). Data ingestion, OCR, and PII
+   extraction MUST still handle multilingual user content safely (non-English strings
+   are permitted ONLY inside dedicated multilingual test fixtures).
+2. **Zero-Leak Outbound Boundary**: Raw screen/AX/OCR text MUST NEVER be sent to
+   any non-loopback LLM endpoint without passing `L0 scrub -> L1 LFM PII -> L2 Vault`.
+3. **Never Rewrite Source Text**: Local LFM PII extraction MUST run at `temperature=0.0`
+   with strict JSON Schema returning exact verbatim substrings. Every extracted span
+   MUST be verified with `span in original_text` before deterministic replacement.
+4. **Irreversible Secrets**: L0 matches (API keys, JWTs, passwords, home paths,
+   high-entropy secrets) MUST be permanently masked as `[SECRET_REDACTED]` and
+   NEVER stored in `pseudonym_vault`.
+5. **Platform Isolation**: No file outside `src/lavania/platform/macos/` may import
+   macOS-only frameworks, call `launchctl`/`sysctl`/`security`, or hardcode macOS paths.
+6. **Sidecar Process Isolation**: Never load `mlx` or `llama.cpp` model weights
+   in-process inside the main Python daemon. Always communicate over loopback IPC
+   with strict timeouts, health checks, and graceful degradation.
+7. **Single Modeling Entrance**: `writer/agent.py` remains the sole shared session
+   modeling entrypoint guarded by `sessions.delta_end`, `sessions.modeled_at`, and
+   `session-model.lock`. Do NOT create duplicate modeling pipelines.
+8. **Commercial License Compliance**: Never delete or strip `NOTICE`, `LICENSE`,
+   or `THIRD_PARTY_NOTICES` (Apache-2.0 Persome + MIT OpenChronicle + Apache-2.0
+   PaddleOCR + LFM Open License v1.0). Never add GPL/AGPL dependencies.
+9. **File Permissions**: Enforce `0700` on data directories and `0600` on `env`,
+   `config.toml`, `index.db`, `HUMAN.md`, and vault metadata.

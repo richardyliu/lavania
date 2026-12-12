@@ -2,9 +2,9 @@ import sqlite3
 
 import pytest
 
-from persome.evomem.models import MemoryLayer, MemoryNode, MemoryStatus
-from persome.evomem.store import NodeStore
-from persome.store import fts
+from lavania.evomem.models import MemoryLayer, MemoryNode, MemoryStatus
+from lavania.evomem.store import NodeStore
+from lavania.store import fts
 
 
 @pytest.fixture

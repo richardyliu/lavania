@@ -6,7 +6,7 @@ caveats, and threat model are documented in
 
 ## Supported versions
 
-Security fixes are made on the latest `0.2.x` release and `main`. Persome is
+Security fixes are made on the latest `0.2.x` release and `main`. Lavania is
 currently an alpha macOS Runtime, so users should upgrade to the newest patch
 before reporting a defect. The live capture stack supports macOS 13 and newer;
 Linux CI covers the offline Python pipeline only.
@@ -20,7 +20,7 @@ Linux CI covers the offline Python pipeline only.
 ## Reporting a vulnerability
 
 Use GitHub's private vulnerability reporting:
-https://github.com/Intuition-Lab/personal-model/security/advisories/new.
+https://github.com/richardyliu/lavania/security/advisories/new.
 
 Do not include vulnerabilities or personal capture data in a public issue.
 Private vulnerability reporting is enabled for this repository.

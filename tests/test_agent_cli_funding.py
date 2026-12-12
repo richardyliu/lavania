@@ -13,12 +13,12 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
-from persome import config, paths
-from persome import doctor as doctor_mod
-from persome.cli import app
-from persome.config import AgentFundingConfig, Config
-from persome.writer import agent_cli
-from persome.writer import llm as llm_mod
+from lavania import config, paths
+from lavania import doctor as doctor_mod
+from lavania.cli import app
+from lavania.config import AgentFundingConfig, Config
+from lavania.writer import agent_cli
+from lavania.writer import llm as llm_mod
 
 
 def _executable(tmp_path: Path, name: str) -> str:
@@ -56,7 +56,7 @@ def test_codex_bridge_uses_stdin_structured_output_and_strips_auth_env(
     ac_root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("OPENAI_API_KEY", "must-not-leak")
-    monkeypatch.setenv("PERSOME_LLM_API_KEY", "must-not-leak-either")
+    monkeypatch.setenv("LAVANIA_LLM_API_KEY", "must-not-leak-either")
     seen: dict[str, Any] = {}
 
     def fake_run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
@@ -78,7 +78,7 @@ def test_codex_bridge_uses_stdin_structured_output_and_strips_auth_env(
     assert "--ignore-user-config" in seen["command"]
     assert "--ephemeral" in seen["command"]
     assert seen["env"].get("OPENAI_API_KEY") is None
-    assert seen["env"].get("PERSOME_LLM_API_KEY") is None
+    assert seen["env"].get("LAVANIA_LLM_API_KEY") is None
     assert stat.S_IMODE(paths.agent_funding_usage_file().stat().st_mode) == 0o600
 
 
@@ -230,7 +230,7 @@ def test_client_capability_detection_requires_safe_noninteractive_flags(
 
 
 def test_call_llm_prefers_enabled_agent_funding(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("PERSOME_LLM_MOCK", raising=False)
+    monkeypatch.delenv("LAVANIA_LLM_MOCK", raising=False)
     seen: dict[str, Any] = {}
 
     def fake_complete(funding: AgentFundingConfig, **kwargs: Any) -> Any:
@@ -309,11 +309,11 @@ def test_installer_fund_model_flag_is_explicit_consent(
 ) -> None:
     executable = _executable(tmp_path, "codex")
     monkeypatch.setattr(
-        "persome.cli.shutil.which",
-        lambda name: executable if name in {"codex", "persome"} else None,
+        "lavania.cli.shutil.which",
+        lambda name: executable if name in {"codex", "lavania"} else None,
     )
     monkeypatch.setattr(
-        "persome.cli.subprocess.run",
+        "lavania.cli.subprocess.run",
         lambda command, **kwargs: subprocess.CompletedProcess(command, 0, "", ""),
     )
     status = agent_cli.AgentClientStatus(

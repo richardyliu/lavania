@@ -23,14 +23,14 @@ from __future__ import annotations
 import subprocess
 import sys
 
-# Child program: stub persome.daemon._run so it parks a forever-blocking job on the
+# Child program: stub lavania.daemon._run so it parks a forever-blocking job on the
 # DEFAULT executor (mimicking an in-flight SSL embed/LLM call at SIGTERM) and then
 # returns, exactly like the real _run after the stop signal. The fixed run() must
 # hard-exit(0) without joining that worker. On the old asyncio.run() path this
 # child would hang in shutdown_default_executor() and hit the timeout below.
 _CHILD = r"""
 import asyncio, threading
-import persome.daemon as d
+import lavania.daemon as d
 
 _blocking_started = threading.Event()
 
@@ -70,7 +70,7 @@ def test_run_hard_exits_with_blocked_executor_worker() -> None:
 def test_run_nonzero_exit_on_crash() -> None:
     """A crash inside _run hard-exits non-zero (and still never joins the executor)."""
     child = (
-        "import persome.daemon as d\n"
+        "import lavania.daemon as d\n"
         "async def boom(cfg, *, capture_only=False, hard_exit=False):\n"
         "    raise RuntimeError('boom')\n"
         "d._run = boom\n"

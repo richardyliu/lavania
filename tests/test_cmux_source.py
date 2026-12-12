@@ -18,10 +18,10 @@ from typing import Any
 
 import pytest
 
-from persome.capture import cmux_source, screen_state, window_meta
-from persome.capture import scheduler as sched_mod
-from persome.capture.ax_models import AXCaptureResult
-from persome.config import CaptureConfig
+from lavania.capture import cmux_source, screen_state, window_meta
+from lavania.capture import scheduler as sched_mod
+from lavania.capture.ax_models import AXCaptureResult
+from lavania.config import CaptureConfig
 
 # ─── Sanitized protocol fixtures ────────────────────────────────────────────
 

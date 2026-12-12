@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from persome import cli, paths
-from persome.store import fts
+from lavania import cli, paths
+from lavania.store import fts
 
 
 def _seed_snapshot_only_capture() -> None:
@@ -19,7 +19,7 @@ def _seed_snapshot_only_capture() -> None:
             id="snapshot-only",
             timestamp="2026-06-01T00:00:00+00:00",
             app_name="Archive",
-            bundle_id="com.persome.archive",
+            bundle_id="com.lavania.archive",
             window_title="Older snapshot capture",
             focused_role="AXTextArea",
             focused_value="historical",
@@ -36,7 +36,7 @@ def _write_buffer_capture() -> Path:
                 "timestamp": "2026-07-12T00:00:00+00:00",
                 "window_meta": {
                     "app_name": "Browser",
-                    "bundle_id": "com.persome.browser",
+                    "bundle_id": "com.lavania.browser",
                     "title": "New buffer capture",
                 },
                 "focused_element": {"role": "AXTextField", "value": "fresh"},
@@ -76,7 +76,7 @@ def test_rebuild_captures_merge_only_writes_missing_or_changed_rows(
                     "timestamp": "2026-07-12T00:00:00+00:00",
                     "window_meta": {
                         "app_name": "Browser",
-                        "bundle_id": "com.persome.browser",
+                        "bundle_id": "com.lavania.browser",
                         "title": "Retained capture",
                     },
                     "focused_element": {"role": "AXTextField", "value": "fresh"},
@@ -100,7 +100,7 @@ def test_rebuild_captures_merge_only_writes_missing_or_changed_rows(
                 id=capture_id,
                 timestamp="2026-07-12T00:00:00+00:00",
                 app_name="Browser",
-                bundle_id="com.persome.browser",
+                bundle_id="com.lavania.browser",
                 window_title="Retained capture",
                 focused_role="AXTextField",
                 focused_value="fresh",
@@ -161,7 +161,7 @@ def test_rebuild_captures_refuses_a_running_or_ambiguous_runtime_before_init(
     assert result.exit_code == 1
     output = " ".join(result.output.split())
     assert "Refusing to rebuild the capture index" in output
-    assert "persome stop" in output
+    assert "lavania stop" in output
 
 
 def test_rebuild_captures_indexes_inside_exclusive_transaction(
@@ -281,7 +281,7 @@ def test_rebuild_captures_sanitizes_historical_placeholder_projection(ac_root: P
 
 
 def test_rebuild_captures_normalizes_historical_iterm_nuls(ac_root: Path) -> None:
-    malformed = "\0\u6d4b\0\u8bd5\0\u4e00\0\u4e0b\0:persome"
+    malformed = "\0\u6d4b\0\u8bd5\0\u4e00\0\u4e0b\0:lavania"
     target = paths.capture_buffer_dir() / "iterm-nul-old.json"
     target.write_text(
         json.dumps(
@@ -334,8 +334,8 @@ def test_rebuild_captures_normalizes_historical_iterm_nuls(ac_root: Path) -> Non
         ).fetchone()
         hits = fts.search_captures(conn, query="\u6d4b\u8bd5\u4e00\u4e0b")
     assert row is not None
-    assert row["focused_value"] == "\u6d4b\u8bd5\u4e00\u4e0b:persome"
-    assert "\u6d4b\u8bd5\u4e00\u4e0b:persome" in row["visible_text"]
+    assert row["focused_value"] == "\u6d4b\u8bd5\u4e00\u4e0b:lavania"
+    assert "\u6d4b\u8bd5\u4e00\u4e0b:lavania" in row["visible_text"]
     assert "\0" not in row["visible_text"]
     assert [hit.id for hit in hits] == ["iterm-nul-old"]
 

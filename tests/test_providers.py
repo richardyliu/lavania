@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import pytest
 
-from persome.config import ModelConfig
-from persome.providers import LLM_API_KEY_ENV, PROVIDERS, detected_providers, resolve_profile
+from lavania.config import ModelConfig
+from lavania.providers import LLM_API_KEY_ENV, PROVIDERS, detected_providers, resolve_profile
 
 
 def _clear_provider_env(monkeypatch) -> None:  # type: ignore[no-untyped-def]
@@ -96,7 +96,7 @@ def test_local_provider_does_not_require_a_key(monkeypatch) -> None:
     )
     assert profile.api_key is None
     assert profile.credential_ready is True
-    assert profile.client_api_key() == "persome-local"
+    assert profile.client_api_key() == "lavania-local"
 
 
 def test_hosted_profile_fails_before_network_when_key_is_missing(monkeypatch) -> None:

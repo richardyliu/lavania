@@ -1,7 +1,7 @@
-# Persome Apple Health Connector
+# Lavania Apple Health Connector
 
 This Swift package is the iPhone-side bridge from Apple HealthKit (including
-Apple Watch observations synchronized to the phone) to the owner-local Persome
+Apple Watch observations synchronized to the phone) to the owner-local Lavania
 Runtime. It requests read-only access, performs anchored incremental queries,
 normalizes samples, and uploads bounded change pages through a
 `HealthEventUploader`. Each page contains additions/corrections and HealthKit
@@ -12,7 +12,7 @@ deletion receipts; its anchor is persisted only after the entire page succeeds.
 1. Add this directory as a local Swift package in Xcode.
 2. Enable the HealthKit capability for the app target.
 3. Add `NSHealthShareUsageDescription` to the app's `Info.plist`, explaining
-   that selected observations are sent only to the owner's local Persome Runtime.
+   that selected observations are sent only to the owner's local Lavania Runtime.
 4. Create the connector with an uploader implemented by the host app, then
    authorize and sync:
 
@@ -22,7 +22,7 @@ try await connector.requestAuthorization()
 let result = try await connector.sync()
 ```
 
-The Runtime is loopback-only. `PersomeHealthClient` therefore accepts only
+The Runtime is loopback-only. `LavaniaHealthClient` therefore accepts only
 `localhost`, `127.0.0.1`, or `::1` and is intended for the Mac relay and tests.
 Never place the owner bearer on the phone or expose the Runtime over LAN.
 
@@ -40,15 +40,15 @@ to the loopback `POST /health-events/import` route:
 ```bash
 cd connectors/apple-health
 set -a
-source "${PERSOME_ROOT:-$HOME/.persome}/env"
+source "${LAVANIA_ROOT:-$HOME/.lavania}/env"
 set +a
-swift run persome-health-relay
+swift run lavania-health-relay
 ```
 
 The command prints a six-digit comparison code and a short-lived base64 pairing
-payload suitable for a QR code. `PERSOME_RUNTIME_URL` may override the default
+payload suitable for a QR code. `LAVANIA_RUNTIME_URL` may override the default
 `http://127.0.0.1:8742`, but non-loopback URLs are rejected. The long-lived
-`PERSOME_LOCAL_API_TOKEN` is used only by `LoopbackHealthRuntimeForwarder`; it is
+`LAVANIA_LOCAL_API_TOKEN` is used only by `LoopbackHealthRuntimeForwarder`; it is
 never encoded into a pairing offer, credential, relay request, or phone client.
 
 ## Pair and upload from the phone
@@ -100,7 +100,7 @@ bounded to 3 MiB for the Runtime's 2 MiB plaintext ceiling, allow one in-flight
 request per peer, and time out after 30 seconds.
 
 iOS host apps must add `NSLocalNetworkUsageDescription` and
-`_persome-health._tcp` under `NSBonjourServices` in `Info.plist`.
+`_lavania-health._tcp` under `NSBonjourServices` in `Info.plist`.
 
 The deterministic protocol, restart, replay, bound, and loopback-forwarding
 paths run under `swift test`. HealthKit authorization, entitlements, real

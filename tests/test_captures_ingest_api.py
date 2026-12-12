@@ -1,6 +1,6 @@
 """POST /captures/ingest — Swift-side capture push into the daemon pipeline.
 
-The Swift "Persome" process now owns OS capture (AX tree + screenshot); the daemon
+The Swift "Lavania" process now owns OS capture (AX tree + screenshot); the daemon
 becomes a zero-permission compute backend that receives pre-captured payloads via
 this endpoint and runs the SAME enrich → persist → hook tail as the in-daemon
 capture loop. These tests pin the contract:
@@ -23,9 +23,9 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from persome import paths
-from persome.api import build_api_app
-from persome.config import load as load_config
+from lavania import paths
+from lavania.api import build_api_app
+from lavania.config import load as load_config
 
 
 def _client(cfg=None):
@@ -34,7 +34,7 @@ def _client(cfg=None):
     # Ingest contract tests must not depend on the workstation/CI runner's real
     # screen state. Lock fail-closed behavior is covered separately.
     cfg.capture.pause_on_lock = False
-    from persome.api import routes as routes_mod
+    from lavania.api import routes as routes_mod
 
     routes_mod.set_config(cfg)
     return TestClient(build_api_app(cfg, auth_enabled=False))
@@ -121,7 +121,7 @@ def _prebuilt_capture(*, timestamp: str, text: str, title: str = "Dynamic title"
 
 
 def test_ingest_writes_and_enriches_byte_compatibly(ac_root) -> None:
-    from persome.capture import s1_parser
+    from lavania.capture import s1_parser
 
     cap, payload = _payload()
     resp = _client().post("/captures/ingest", json=payload)
@@ -147,7 +147,7 @@ def test_ingest_writes_and_enriches_byte_compatibly(ac_root) -> None:
 
 
 def test_ingest_readable_via_recent(ac_root) -> None:
-    from persome.mcp.captures import read_recent_capture
+    from lavania.mcp.captures import read_recent_capture
 
     _, payload = _payload()
     client = _client()
@@ -194,7 +194,7 @@ def test_ingest_filters_empty_composer_placeholder(ac_root) -> None:
 
 
 def test_ingest_through_runner_fires_session_hook_and_dedups(ac_root) -> None:
-    from persome.capture import scheduler
+    from lavania.capture import scheduler
 
     seen: list[dict] = []
     runner = scheduler._CaptureRunner(
@@ -244,7 +244,7 @@ def test_ingest_rejects_path_traversal_timestamp(ac_root) -> None:
 
 def test_ingest_honors_screenshot_optout(ac_root) -> None:
     """With [capture].include_screenshot=false the daemon must not persist a pushed image."""
-    from persome.api import routes as routes_mod
+    from lavania.api import routes as routes_mod
 
     routes_mod.set_config(None)  # force _get_cfg() → load_config() (reads our config.toml)
     (ac_root / "config.toml").write_text("[capture]\ninclude_screenshot = false\n")
@@ -261,7 +261,7 @@ def test_ingest_honors_screenshot_optout(ac_root) -> None:
 
 def test_commit_prebuilt_propagates_write_error_not_dedup(ac_root, monkeypatch) -> None:
     """A real write failure must PROPAGATE (→ HTTP 500), never be reported as a dedup."""
-    from persome.capture import scheduler
+    from lavania.capture import scheduler
 
     capture_cfg = load_config().capture
     capture_cfg.pause_on_lock = False
@@ -286,7 +286,7 @@ def test_commit_prebuilt_propagates_write_error_not_dedup(ac_root, monkeypatch) 
 
 
 def test_v2_fingerprint_keeps_distinct_title_context_with_semantic_content() -> None:
-    from persome.capture import scheduler
+    from lavania.capture import scheduler
 
     first = _prebuilt_capture(
         timestamp="2026-08-11T00:00:00+00:00",
@@ -304,7 +304,7 @@ def test_v2_fingerprint_keeps_distinct_title_context_with_semantic_content() -> 
 
 
 def test_v2_fingerprint_keeps_distinct_title_context_for_opaque_capture() -> None:
-    from persome.capture import scheduler
+    from lavania.capture import scheduler
 
     first = _prebuilt_capture(
         timestamp="2026-08-11T00:00:00+00:00",
@@ -323,7 +323,7 @@ def test_v2_fingerprint_keeps_distinct_title_context_for_opaque_capture() -> Non
 def test_runner_dedups_recent_a_b_a_without_refreshing_skip(
     ac_root, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from persome.capture import scheduler
+    from lavania.capture import scheduler
 
     now = [100.0]
     monkeypatch.setattr(scheduler.time, "monotonic", lambda: now[0])
@@ -351,7 +351,7 @@ def test_runner_dedups_recent_a_b_a_without_refreshing_skip(
 def test_runner_uses_configured_recent_content_horizon(
     ac_root, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from persome.capture import scheduler
+    from lavania.capture import scheduler
 
     now = [100.0]
     monkeypatch.setattr(scheduler.time, "monotonic", lambda: now[0])
@@ -373,7 +373,7 @@ def test_runner_uses_configured_recent_content_horizon(
 
 
 def test_runner_restores_retained_head_across_restart(ac_root) -> None:
-    from persome.capture import scheduler
+    from lavania.capture import scheduler
 
     cfg = load_config().capture
     first = scheduler._CaptureRunner(cfg, provider=None)
@@ -392,7 +392,7 @@ def test_runner_restores_retained_head_across_restart(ac_root) -> None:
 
 
 def test_direct_ingest_invalidates_stale_head_before_restart(ac_root) -> None:
-    from persome.capture import scheduler
+    from lavania.capture import scheduler
 
     cfg = load_config()
     cfg.capture.pause_on_lock = False
@@ -416,7 +416,7 @@ def test_direct_ingest_invalidates_stale_head_before_restart(ac_root) -> None:
 def test_direct_ingest_write_failure_leaves_fail_open_marker(
     ac_root, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from persome.capture import scheduler
+    from lavania.capture import scheduler
 
     cfg = load_config()
     cfg.capture.pause_on_lock = False
@@ -449,7 +449,7 @@ def test_direct_ingest_write_failure_leaves_fail_open_marker(
 def test_direct_ingest_clear_failure_retains_durable_invalidation_marker(
     ac_root, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from persome.capture import scheduler
+    from lavania.capture import scheduler
 
     cfg = load_config()
     cfg.capture.pause_on_lock = False
@@ -481,7 +481,7 @@ def test_direct_ingest_clear_failure_retains_durable_invalidation_marker(
 def test_runner_load_clear_failure_keeps_marker_and_fails_open(
     ac_root, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from persome.capture import scheduler
+    from lavania.capture import scheduler
 
     cfg = load_config().capture
     seeded = scheduler._CaptureRunner(cfg, provider=None)
@@ -510,7 +510,7 @@ def test_runner_load_clear_failure_keeps_marker_and_fails_open(
 def test_runner_load_marker_cleanup_failure_retries_safe_clear(
     ac_root, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from persome.capture import scheduler
+    from lavania.capture import scheduler
 
     cfg = load_config().capture
     seeded = scheduler._CaptureRunner(cfg, provider=None)
@@ -541,7 +541,7 @@ def test_runner_load_marker_cleanup_failure_retries_safe_clear(
 def test_direct_ingest_marker_cleanup_failure_remains_fail_open(
     ac_root, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from persome.capture import scheduler
+    from lavania.capture import scheduler
 
     cfg = load_config()
     cfg.capture.pause_on_lock = False
@@ -576,7 +576,7 @@ def test_direct_ingest_marker_cleanup_failure_remains_fail_open(
 def test_capture_once_invalidates_stale_head_before_restart(
     ac_root, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from persome.capture import scheduler
+    from lavania.capture import scheduler
 
     cfg = load_config().capture
     stale = _prebuilt_capture(
@@ -600,7 +600,7 @@ def test_capture_once_invalidates_stale_head_before_restart(
 
 
 def test_missing_newest_receipt_backing_does_not_promote_older_head(ac_root) -> None:
-    from persome.capture import scheduler
+    from lavania.capture import scheduler
 
     cfg = load_config().capture
     first = scheduler._CaptureRunner(cfg, provider=None)
@@ -623,7 +623,7 @@ def test_missing_newest_receipt_backing_does_not_promote_older_head(ac_root) -> 
 
 
 def test_runner_activation_reloads_after_interleaved_direct_write(ac_root) -> None:
-    from persome.capture import scheduler
+    from lavania.capture import scheduler
 
     cfg = load_config()
     cfg.capture.pause_on_lock = False
@@ -650,7 +650,7 @@ def test_runner_activation_reloads_after_interleaved_direct_write(ac_root) -> No
 def test_receipt_failure_keeps_in_process_head_but_fails_open_after_restart(
     ac_root, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from persome.capture import scheduler
+    from lavania.capture import scheduler
 
     def receipt_failure(*_args, **_kwargs):
         raise OSError("receipt database unavailable")
@@ -678,7 +678,7 @@ def test_receipt_failure_keeps_in_process_head_but_fails_open_after_restart(
 def test_recent_a_b_a_uses_monotonic_horizon_when_wall_clock_moves_backward(
     ac_root, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from persome.capture import scheduler
+    from lavania.capture import scheduler
 
     wall_now = [100.0]
     monotonic_now = [100.0]
@@ -707,7 +707,7 @@ def test_recent_a_b_a_uses_monotonic_horizon_when_wall_clock_moves_backward(
 
 
 def test_force_success_becomes_content_head(ac_root) -> None:
-    from persome.capture import scheduler
+    from lavania.capture import scheduler
 
     runner = scheduler._CaptureRunner(load_config().capture, provider=None)
     assert runner.commit_prebuilt(
@@ -729,7 +729,7 @@ def test_force_success_becomes_content_head(ac_root) -> None:
 
 
 def test_runner_capture_and_receipt_share_maintenance_boundary(ac_root) -> None:
-    from persome.capture import scheduler
+    from lavania.capture import scheduler
 
     runner = scheduler._CaptureRunner(load_config().capture, provider=None)
     started = threading.Event()

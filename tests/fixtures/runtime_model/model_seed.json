@@ -25,21 +25,21 @@
     },
     {
       "id": "point-runtime",
-      "content": "The user treats Persome as a local-first personal model runtime.",
+      "content": "The user treats Lavania as a local-first personal model runtime.",
       "file_name": "synthetic/projects.md",
-      "tags": "project persome runtime",
+      "tags": "project lavania runtime",
       "valid_from": "2026-06-20T08:00:00+00:00"
     }
   ],
   "relation": {
-    "id": "relation-self-persome",
+    "id": "relation-self-lavania",
     "source": "self",
-    "target": "persome",
+    "target": "lavania",
     "predicate": "participates_in",
     "source_kind": "self",
     "target_kind": "project",
     "label": "maintains",
-    "quote": "The user maintains the Persome runtime.",
+    "quote": "The user maintains the Lavania runtime.",
     "valid_from": "2026-06-20T08:00:00+00:00",
     "source_event_kind": "session",
     "source_event_id": "event:session:synthetic-1",
@@ -50,24 +50,24 @@
       "key": "face-focus",
       "signature": "Focused mornings are used for writing and review.",
       "members": ["point-focus-v2", "point-runtime"],
-      "anchors": ["self", "persome"]
+      "anchors": ["self", "lavania"]
     },
     {
       "key": "face-collaboration",
       "signature": "Architecture decisions are reviewed collaboratively.",
       "members": ["point-collaboration", "point-runtime"],
-      "anchors": ["self", "persome"]
+      "anchors": ["self", "lavania"]
     }
   ],
   "volume": {
     "key": "volume-work",
     "signature": "The user combines focused authorship with collaborative runtime stewardship.",
     "members": ["face-focus", "face-collaboration"],
-    "anchors": ["self", "persome"]
+    "anchors": ["self", "lavania"]
   },
   "root": {
     "signature": "A focused builder who turns personal context into an inspectable local model.",
     "members": ["volume-work"],
-    "anchors": ["self", "persome"]
+    "anchors": ["self", "lavania"]
   }
 }

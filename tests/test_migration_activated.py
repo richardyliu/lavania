@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from persome.config import SchemaConfig
+from lavania.config import SchemaConfig
 
 
 def test_schema_modeling_activated_by_default() -> None:

@@ -12,9 +12,9 @@ import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from persome.store import fts
-from persome.timeline import store as timeline_store
-from persome.writer import session_reducer
+from lavania.store import fts
+from lavania.timeline import store as timeline_store
+from lavania.writer import session_reducer
 
 _TZ = timezone(timedelta(hours=8))
 

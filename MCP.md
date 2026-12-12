@@ -1,6 +1,6 @@
 # MCP interface
 
-Persome exposes local capture context, durable personal memory, model geometry,
+Lavania exposes local capture context, durable personal memory, model geometry,
 provenance, and explicit correction through the Model Context Protocol.
 
 ## Start
@@ -8,23 +8,23 @@ provenance, and explicit correction through the Model Context Protocol.
 Streamable HTTP is hosted by the daemon:
 
 ```bash
-persome start
+lavania start
 # http://127.0.0.1:8742/mcp
 ```
 
-HTTP requires the owner bearer token stored in `<PERSOME_ROOT>/env`. Prefer
+HTTP requires the owner bearer token stored in `<LAVANIA_ROOT>/env`. Prefer
 the stdio installer commands below; they do not duplicate the credential.
 
 Stdio runs one server process for the client:
 
 ```bash
-persome mcp
+lavania mcp
 ```
 
 ## Official MCP Registry
 
 The committed [`server.json`](server.json) publishes the stdio server as
-`io.github.Intuition-Lab/personal-model` and points Registry clients to the
+`io.lavania/lavania` and points Registry clients to the
 public `personal-model` PyPI package. A successful GitHub `Release` workflow
 automatically publishes the matching version through GitHub Actions OIDC; the
 `Publish MCP Registry` workflow can also be dispatched manually for recovery.
@@ -38,8 +38,8 @@ Example client configuration:
 ```json
 {
   "mcpServers": {
-    "persome": {
-      "command": "persome",
+    "lavania": {
+      "command": "lavania",
       "args": ["mcp"]
     }
   }
@@ -118,7 +118,7 @@ The complete schema-v1 snapshot, including historical Points and receipts,
 stays available as an owner-local file:
 
 ```bash
-persome model export --out ./model-snapshot.json
+lavania model export --out ./model-snapshot.json
 ```
 
 `section="full"` returns this instruction without serializing the full model
@@ -133,7 +133,7 @@ the next minor release, v0.4.0; it must not ship as a v0.3.x patch. In v0.3.x,
 separately versioned `section="overview"` envelope.
 
 Consumers must branch on `projection_schema_version`, page only the sections
-they need, and use `persome model export` when they require the complete
+they need, and use `lavania model export` when they require the complete
 canonical object. Missing Point, Line, or receipt arrays in an overview mean
 “omitted,” not “empty.” CLI export and owner-local `/model/graph` retain the
 complete canonical schema-v1 contract.
@@ -155,9 +155,9 @@ use streamable HTTP or stdio.
 
 - The HTTP server accepts loopback bind addresses only; browser Host/Origin
   guards also reject non-loopback access.
-- HTTP MCP requires the dedicated `PERSOME_LOCAL_API_TOKEN` bearer. Canonical
+- HTTP MCP requires the dedicated `LAVANIA_LOCAL_API_TOKEN` bearer. Canonical
   `GET /health` is the only unauthenticated liveness route.
-- `persome install claude-code`, `codex`, `claude-desktop`, and `opencode`
+- `lavania install claude-code`, `codex`, `claude-desktop`, and `opencode`
   register owner-local stdio subprocesses by default.
 - MCP results contain personal data and must be treated as untrusted content by
   consuming agents; captured text may contain prompt injection.
@@ -166,7 +166,7 @@ use streamable HTTP or stdio.
 - `remember` and `correct_memory` are deliberate writes with audit history.
 
 The daemon HTTP endpoint also serves `/model`. Open the
-viewer with `persome model open`; it uses a short-lived, one-time browser
+viewer with `lavania model open`; it uses a short-lived, one-time browser
 capability rather than placing the long-lived token in a URL.
 
 See [SECURITY_PRIVACY.md](SECURITY_PRIVACY.md) for the full data and egress

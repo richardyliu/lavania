@@ -13,8 +13,8 @@ from types import SimpleNamespace
 import httpx
 from typer.testing import CliRunner
 
-from persome import cli
-from persome.env_file import LOCAL_API_TOKEN_ENV
+from lavania import cli
+from lavania.env_file import LOCAL_API_TOKEN_ENV
 
 
 def _mode(path: Path) -> int:
@@ -126,7 +126,7 @@ def test_model_open_can_schedule_detached_one_shot_reminder(ac_root: Path, monke
     assert launched["command"] == [
         sys.executable,
         "-m",
-        "persome",
+        "lavania",
         "model",
         "open",
         "--scheduled-after-seconds",
@@ -136,12 +136,12 @@ def test_model_open_can_schedule_detached_one_shot_reminder(ac_root: Path, monke
     assert launched["stderr"] is subprocess.STDOUT
     assert launched["close_fds"] is True
     assert launched["start_new_session"] is True
-    assert launched["env"]["PERSOME_ROOT"] == str(ac_root)
+    assert launched["env"]["LAVANIA_ROOT"] == str(ac_root)
     log_path = ac_root / "logs" / "model-open-reminder.log"
     assert launched["stdout"] is not subprocess.DEVNULL
     assert _mode(log_path) == 0o600
     assert "open automatically in 30 minutes" in result.output
-    assert "persome model open" in result.output
+    assert "lavania model open" in result.output
 
 
 def test_scheduled_model_open_waits_before_requesting_browser_capability(
@@ -333,7 +333,7 @@ def test_model_open_fails_immediately_when_runtime_is_stopped(ac_root: Path, mon
     assert "Could not authorize" in result.output
 
 
-def test_background_start_probe_requires_authenticated_persome_identity(
+def test_background_start_probe_requires_authenticated_lavania_identity(
     ac_root: Path, monkeypatch
 ) -> None:
     token = "s" * 48
@@ -369,7 +369,7 @@ def test_background_start_probe_requires_authenticated_persome_identity(
     assert request["trust_env"] is False
 
 
-def test_background_start_probe_rejects_non_persome_service_on_port(
+def test_background_start_probe_rejects_non_lavania_service_on_port(
     ac_root: Path, monkeypatch
 ) -> None:
     process = _runtime_process()
@@ -413,7 +413,7 @@ def test_background_start_wait_is_bounded_when_socket_never_binds(
 def test_cli_client_installers_use_stdio_without_bearer(ac_root: Path, monkeypatch) -> None:
     monkeypatch.setenv(LOCAL_API_TOKEN_ENV, "secret-bearer-value" * 3)
     binaries = {
-        "persome": "/opt/persome/bin/persome",
+        "lavania": "/opt/lavania/bin/lavania",
         "claude": "/opt/claude/bin/claude",
         "codex": "/opt/codex/bin/codex",
     }
@@ -437,18 +437,18 @@ def test_cli_client_installers_use_stdio_without_bearer(ac_root: Path, monkeypat
         "add",
         "-s",
         "user",
-        "persome",
+        "lavania",
         "--",
-        "/opt/persome/bin/persome",
+        "/opt/lavania/bin/lavania",
         "mcp",
     ] in calls
     assert [
         "/opt/codex/bin/codex",
         "mcp",
         "add",
-        "persome",
+        "lavania",
         "--",
-        "/opt/persome/bin/persome",
+        "/opt/lavania/bin/lavania",
         "mcp",
     ] in calls
     assert all("Bearer" not in " ".join(command) for command in calls)
@@ -459,15 +459,15 @@ def test_opencode_installer_writes_private_local_stdio_config(
 ) -> None:
     config_path = tmp_path / "opencode.json"
     monkeypatch.setattr(cli, "_opencode_config_path", lambda: config_path)
-    monkeypatch.setattr(cli, "_stdio_mcp_command", lambda: ["/opt/persome", "mcp"])
+    monkeypatch.setattr(cli, "_stdio_mcp_command", lambda: ["/opt/lavania", "mcp"])
 
     result = CliRunner().invoke(cli.app, ["install", "opencode"])
 
     assert result.exit_code == 0, result.output
     data = json.loads(config_path.read_text(encoding="utf-8"))
-    assert data["mcp"]["persome"] == {
+    assert data["mcp"]["lavania"] == {
         "type": "local",
-        "command": ["/opt/persome", "mcp"],
+        "command": ["/opt/lavania", "mcp"],
         "enabled": True,
     }
     assert _mode(config_path) == 0o600
@@ -483,7 +483,7 @@ def test_cursor_installer_defaults_to_project_and_preserves_config(
         json.dumps({"theme": "dark", "mcpServers": {"keep": {"command": "keep"}}}),
         encoding="utf-8",
     )
-    monkeypatch.setattr(cli, "_stdio_mcp_command", lambda: ["/opt/persome", "mcp"])
+    monkeypatch.setattr(cli, "_stdio_mcp_command", lambda: ["/opt/lavania", "mcp"])
 
     first = CliRunner().invoke(cli.app, ["install", "cursor"])
     second = CliRunner().invoke(cli.app, ["install", "cursor"])
@@ -493,7 +493,7 @@ def test_cursor_installer_defaults_to_project_and_preserves_config(
     data = json.loads(config_path.read_text(encoding="utf-8"))
     assert data["theme"] == "dark"
     assert data["mcpServers"]["keep"] == {"command": "keep"}
-    assert data["mcpServers"]["persome"] == {"command": "/opt/persome", "args": ["mcp"]}
+    assert data["mcpServers"]["lavania"] == {"command": "/opt/lavania", "args": ["mcp"]}
     assert "Updated" in second.output
     assert _mode(config_path) == 0o600
 
@@ -507,7 +507,7 @@ def test_cursor_user_scope_and_uninstall_are_isolated(
     project.mkdir()
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.chdir(project)
-    monkeypatch.setattr(cli, "_stdio_mcp_command", lambda: ["/opt/persome", "mcp"])
+    monkeypatch.setattr(cli, "_stdio_mcp_command", lambda: ["/opt/lavania", "mcp"])
 
     installed = CliRunner().invoke(cli.app, ["install", "cursor", "--scope", "user"])
     removed = CliRunner().invoke(cli.app, ["uninstall", "cursor", "--scope", "user"])
@@ -517,7 +517,7 @@ def test_cursor_user_scope_and_uninstall_are_isolated(
     assert removed.exit_code == 0, removed.output
     assert removed_again.exit_code == 0, removed_again.output
     user_config = home / ".cursor" / "mcp.json"
-    assert "persome" not in json.loads(user_config.read_text(encoding="utf-8"))["mcpServers"]
+    assert "lavania" not in json.loads(user_config.read_text(encoding="utf-8"))["mcpServers"]
     assert not (project / ".cursor" / "mcp.json").exists()
 
 
@@ -544,12 +544,12 @@ def test_http_mcp_json_is_authenticated_private_and_warned(
 
     result = CliRunner().invoke(
         cli.app,
-        ["install", "mcp-json", "--http", "--filename", "persome.json"],
+        ["install", "mcp-json", "--http", "--filename", "lavania.json"],
     )
 
     assert result.exit_code == 0, result.output
-    output = tmp_path / "persome.json"
-    entry = json.loads(output.read_text(encoding="utf-8"))["mcpServers"]["persome"]
+    output = tmp_path / "lavania.json"
+    entry = json.loads(output.read_text(encoding="utf-8"))["mcpServers"]["lavania"]
     assert entry["headers"] == {"Authorization": f"Bearer {token}"}
     assert _mode(output) == 0o600
     assert "do not commit or share" in result.output
@@ -574,7 +574,7 @@ def test_private_json_writer_rejects_symlink(tmp_path: Path) -> None:
 def test_opencode_uninstaller_preserves_private_mode(tmp_path: Path, monkeypatch) -> None:
     config_path = tmp_path / "opencode.json"
     config_path.write_text(
-        json.dumps({"mcp": {"persome": {"type": "local"}, "keep": {"enabled": True}}}),
+        json.dumps({"mcp": {"lavania": {"type": "local"}, "keep": {"enabled": True}}}),
         encoding="utf-8",
     )
     config_path.chmod(0o644)
@@ -583,14 +583,14 @@ def test_opencode_uninstaller_preserves_private_mode(tmp_path: Path, monkeypatch
     result = CliRunner().invoke(cli.app, ["uninstall", "opencode"])
 
     assert result.exit_code == 0, result.output
-    assert "persome" not in json.loads(config_path.read_text(encoding="utf-8"))["mcp"]
+    assert "lavania" not in json.loads(config_path.read_text(encoding="utf-8"))["mcp"]
     assert _mode(config_path) == 0o600
 
 
 def test_claude_desktop_uninstaller_preserves_private_mode(tmp_path: Path, monkeypatch) -> None:
     config_path = tmp_path / "claude_desktop_config.json"
     config_path.write_text(
-        json.dumps({"mcpServers": {"persome": {"command": "x"}, "keep": {"command": "y"}}}),
+        json.dumps({"mcpServers": {"lavania": {"command": "x"}, "keep": {"command": "y"}}}),
         encoding="utf-8",
     )
     config_path.chmod(0o644)
@@ -601,7 +601,7 @@ def test_claude_desktop_uninstaller_preserves_private_mode(tmp_path: Path, monke
 
     assert result.exit_code == 0, result.output
     data = json.loads(config_path.read_text(encoding="utf-8"))
-    assert "persome" not in data["mcpServers"]
+    assert "lavania" not in data["mcpServers"]
     assert _mode(config_path) == 0o600
 
 

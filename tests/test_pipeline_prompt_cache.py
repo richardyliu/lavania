@@ -17,7 +17,7 @@ from typing import Any
 
 import pytest
 
-from persome.writer.llm import (
+from lavania.writer.llm import (
     _to_anthropic_messages,
     _to_anthropic_tools,
     _to_openai_messages,
@@ -109,9 +109,9 @@ def test_to_openai_messages_omits_nonstandard_tool_name() -> None:
 
 
 def test_call_llm_forwards_bare_model_and_converted_tools(monkeypatch) -> None:
-    monkeypatch.delenv("PERSOME_LLM_MOCK", raising=False)
-    from persome import config as config_mod
-    from persome.writer import llm as llm_mod
+    monkeypatch.delenv("LAVANIA_LLM_MOCK", raising=False)
+    from lavania import config as config_mod
+    from lavania.writer import llm as llm_mod
 
     captured: dict[str, Any] = {}
 
@@ -157,10 +157,10 @@ def test_call_llm_forwards_bare_model_and_converted_tools(monkeypatch) -> None:
 
 
 def test_call_llm_openai_compatible_strips_anthropic_extensions(monkeypatch) -> None:
-    monkeypatch.delenv("PERSOME_LLM_MOCK", raising=False)
+    monkeypatch.delenv("LAVANIA_LLM_MOCK", raising=False)
     monkeypatch.setenv("OPENROUTER_API_KEY", "synthetic")
-    from persome import config as config_mod
-    from persome.writer import llm as llm_mod
+    from lavania import config as config_mod
+    from lavania.writer import llm as llm_mod
 
     captured: dict[str, Any] = {}
 
@@ -224,7 +224,7 @@ def test_call_llm_openai_compatible_strips_anthropic_extensions(monkeypatch) -> 
 def test_system_prompt_template_has_no_format_placeholder(name: str) -> None:
     """A {placeholder} in a system prompt is a silent cache invalidator — every
     request gets a different prefix. Catch it at CI time."""
-    from persome.prompts import load as load_prompt
+    from lavania.prompts import load as load_prompt
 
     body = load_prompt(name)
     placeholders = re.findall(r"(?<!\{)\{[a-z_][a-z_0-9]*\}(?!\})", body)

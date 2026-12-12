@@ -14,12 +14,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from persome import paths
-from persome.evomem import retype
-from persome.evomem.engine import EvoMemory
-from persome.evomem.person_graph import PersonEvent, PersonGraph
-from persome.evomem.reconciler import Reconciler
-from persome.store import fts
+from lavania import paths
+from lavania.evomem import retype
+from lavania.evomem.engine import EvoMemory
+from lavania.evomem.person_graph import PersonEvent, PersonGraph
+from lavania.evomem.reconciler import Reconciler
+from lavania.store import fts
 
 
 def _no_llm(messages):

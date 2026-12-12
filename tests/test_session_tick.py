@@ -7,12 +7,12 @@ from pathlib import Path
 
 import pytest
 
-from persome import config as config_mod
-from persome.session import store as session_store
-from persome.session import tick as session_tick
-from persome.store import fts
-from persome.timeline import store as timeline_store
-from persome.writer import session_reducer
+from lavania import config as config_mod
+from lavania.session import store as session_store
+from lavania.session import tick as session_tick
+from lavania.store import fts
+from lavania.timeline import store as timeline_store
+from lavania.writer import session_reducer
 
 _TZ = timezone(timedelta(hours=8))
 
@@ -56,9 +56,9 @@ def test_reduce_all_pending_catches_ended_row(ac_root: Path, monkeypatch) -> Non
             ),
         )
 
-    monkeypatch.setenv("PERSOME_LLM_MOCK", "1")
+    monkeypatch.setenv("LAVANIA_LLM_MOCK", "1")
     monkeypatch.setenv(
-        "PERSOME_LLM_MOCK_JSON",
+        "LAVANIA_LLM_MOCK_JSON",
         json.dumps({"summary": "ok", "sub_tasks": ["[09:00-09:05, Cursor] x, involving —"]}),
     )
 
@@ -78,9 +78,9 @@ def test_build_manager_wires_reducer_end_to_end(ac_root: Path, monkeypatch) -> N
     start_dt = datetime.now().astimezone().replace(microsecond=0)
     _seed_block(start_dt - timedelta(minutes=5))  # a block in the session's range
 
-    monkeypatch.setenv("PERSOME_LLM_MOCK", "1")
+    monkeypatch.setenv("LAVANIA_LLM_MOCK", "1")
     monkeypatch.setenv(
-        "PERSOME_LLM_MOCK_JSON",
+        "LAVANIA_LLM_MOCK_JSON",
         json.dumps({"summary": "done", "sub_tasks": ["[--, Cursor] ok, involving —"]}),
     )
 

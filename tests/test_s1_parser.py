@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import copy
 
-from persome.capture import s1_parser
+from lavania.capture import s1_parser
 
 
 def _ax_tree(*apps: dict) -> dict:
@@ -40,13 +40,13 @@ def test_enrich_noop_without_ax_tree() -> None:
 
 
 def test_enrich_removes_iterm_nuls_from_helper_focus_and_visible_text() -> None:
-    malformed = "\0\0\u6d4b\0\u8bd5\0\u4e00\0\u4e0b\0:persome\0\u7684\0current_context"
+    malformed = "\0\0\u6d4b\0\u8bd5\0\u4e00\0\u4e0b\0:lavania\0\u7684\0current_context"
     capture = _iterm_capture(malformed, helper_focus=True)
     raw_ax = copy.deepcopy(capture["ax_tree"])
 
     s1_parser.enrich(capture)
 
-    expected = "\u6d4b\u8bd5\u4e00\u4e0b:persome\u7684current_context"
+    expected = "\u6d4b\u8bd5\u4e00\u4e0b:lavania\u7684current_context"
     assert capture["focused_element"]["value"] == expected
     assert capture["focused_element"]["value_length"] == len(expected)
     assert expected in capture["visible_text"]
@@ -269,7 +269,7 @@ def test_enrich_browser_narrows_to_page_and_folds_chrome() -> None:
     """Progressive disclosure: a browser's visible_text is the page (AXWebArea)
     plus a one-line chrome digest — the bookmarks/tabs/toolbar are dropped from
     the text (they stay in ax_tree)."""
-    from persome.capture import browser_detect
+    from lavania.capture import browser_detect
 
     browser_detect.set_http_handlers_for_test({"com.google.Chrome"})
     try:
@@ -332,7 +332,7 @@ def test_enrich_browser_narrows_to_page_and_folds_chrome() -> None:
 def test_enrich_browser_without_webarea_falls_open() -> None:
     """A browser frame with no AXWebArea (e.g. a blank/new tab) keeps the normal
     whole-window render rather than blanking the capture."""
-    from persome.capture import browser_detect
+    from lavania.capture import browser_detect
 
     browser_detect.set_http_handlers_for_test({"com.google.Chrome"})
     try:

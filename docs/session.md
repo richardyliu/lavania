@@ -72,7 +72,7 @@ not a silent loss. The same result still enters terminal modeling.
 
 The reducer task runs one unconditional catch-up pass at daemon boot, then
 checks due retries once per minute. The 23:55 safety net also ignores backoff
-and catches every stranded `ended` or `failed` row. `persome writer run` is the
+and catches every stranded `ended` or `failed` row. `lavania writer run` is the
 same manual recovery entrance.
 
 ## Shared terminal finalizer
@@ -83,8 +83,8 @@ by:
 - the asynchronous session-end callback;
 - the one-minute reducer retry task;
 - the daily safety net;
-- `persome writer run`;
-- `persome model build`.
+- `lavania writer run`;
+- `lavania model build`.
 
 It re-reads the session under a cross-process `flock`, skips a non-reduced row,
 and returns success immediately when `modeled_at` already exists. It then runs

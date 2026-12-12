@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from persome.evomem import integrity
-from persome.store import fts
+from lavania.evomem import integrity
+from lavania.store import fts
 
 
 def test_check_and_handle_records_a_run(ac_root) -> None:

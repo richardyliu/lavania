@@ -16,8 +16,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from persome.capture import watcher
-from persome.capture.watcher import AXWatcherProcess
+from lavania.capture import watcher
+from lavania.capture.watcher import AXWatcherProcess
 
 
 def test_resolve_watcher_path_non_darwin_is_none(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -47,7 +47,7 @@ def test_on_event_sets_callback(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_available_true_when_binary_resolved(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
-    fake = tmp_path / "mac-ax-watcher"
+    fake = tmp_path / "lavania-ax-watcher"
     fake.write_text("#!/bin/sh\n")
     monkeypatch.setattr(watcher, "_resolve_watcher_path", lambda: fake)
     proc = AXWatcherProcess()
@@ -59,10 +59,10 @@ def _propagate_capture_logs(monkeypatch: pytest.MonkeyPatch) -> None:
     """Re-enable propagation on the capture logger for caplog.
 
     ``logger.setup()`` (run by any earlier test that initializes logging)
-    turns ``propagate`` off on persome loggers; caplog captures via the
+    turns ``propagate`` off on lavania loggers; caplog captures via the
     root logger, so flip it back for the duration of the test.
     """
-    monkeypatch.setattr(logging.getLogger("persome.capture"), "propagate", True)
+    monkeypatch.setattr(logging.getLogger("lavania.capture"), "propagate", True)
 
 
 def _read_events_from_lines(
@@ -111,7 +111,7 @@ def test_electron_ax_activated_logged_info_not_dispatched(
         },
     }
     regular = {"event_type": "AXApplicationActivated", "bundle_id": "com.electron.lark"}
-    with caplog.at_level(logging.DEBUG, logger="persome.capture"):
+    with caplog.at_level(logging.DEBUG, logger="lavania.capture"):
         _read_events_from_lines(
             proc,
             [
@@ -146,7 +146,7 @@ def test_electron_ax_activated_missing_details_does_not_raise(
     received: list[dict] = []
     proc.on_event(received.append)
 
-    with caplog.at_level(logging.INFO, logger="persome.capture"):
+    with caplog.at_level(logging.INFO, logger="lavania.capture"):
         _read_events_from_lines(
             proc, [json.dumps({"event_type": "_electron_ax_activated", "pid": 1})]
         )
@@ -214,7 +214,7 @@ def test_resolve_watcher_path_darwin_smoke() -> None:
 def test_request_accessibility_uses_one_shot_native_watcher(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    binary = tmp_path / "mac-ax-watcher"
+    binary = tmp_path / "lavania-ax-watcher"
     binary.write_text("", encoding="utf-8")
     binary.chmod(0o755)
     seen: list[list[str]] = []
@@ -231,9 +231,9 @@ def test_request_accessibility_uses_one_shot_native_watcher(
 
 
 def test_normal_watcher_start_uses_pure_accessibility_check() -> None:
-    source = (Path(__file__).resolve().parents[1] / "resources" / "mac-ax-watcher.swift").read_text(
-        encoding="utf-8"
-    )
+    source = (
+        Path(__file__).resolve().parents[1] / "resources" / "lavania-ax-watcher.swift"
+    ).read_text(encoding="utf-8")
     normal_start = source.split("// Normal Runtime starts are pure checks.", 1)[1]
 
     assert "let trusted = AXIsProcessTrusted()" in normal_start
@@ -241,9 +241,9 @@ def test_normal_watcher_start_uses_pure_accessibility_check() -> None:
 
 
 def test_native_watcher_filters_standard_placeholder_without_descendant_scan() -> None:
-    source = (Path(__file__).resolve().parents[1] / "resources" / "mac-ax-watcher.swift").read_text(
-        encoding="utf-8"
-    )
+    source = (
+        Path(__file__).resolve().parents[1] / "resources" / "lavania-ax-watcher.swift"
+    ).read_text(encoding="utf-8")
     describe = source.split("func describeElement", 1)[1].split("func appInfoForElement", 1)[0]
 
     assert 'axString(element, "AXPlaceholderValue")' in source

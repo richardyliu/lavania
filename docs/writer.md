@@ -1,6 +1,6 @@
 # State and personal-model writers
 
-Persome has narrow, auditable write stations rather than one unrestricted
+Lavania has narrow, auditable write stations rather than one unrestricted
 agent. Session reduction records what happened; windowed modeling creates
 Points and Lines incrementally; slower build stages create Faces, Volumes, and
 Root.
@@ -101,7 +101,7 @@ slug-to-display-name adoption.
 
 Configured `memory_delta.owner_aliases` remain a trusted override, but ordinary
 operation does not require users to discover or fill the setting themselves.
-Persome's own localhost `/model` output is removed from the delta evidence so a
+Lavania's own localhost `/model` output is removed from the delta evidence so a
 rendered Face, Volume, or Root cannot train the next model window on itself.
 
 New entity and assertion items first enter `model_candidates`. The same canonical
@@ -175,7 +175,7 @@ does not propose scripts, grant permission, or execute automation.
 
 ## Higher-level build
 
-The dirty-gated 30-minute refresh, `persome model build`, and the unconditional
+The dirty-gated 30-minute refresh, `lavania model build`, and the unconditional
 00:15 daemon schedule share `model/ModelBuildCoordinator` and one
 `model-build.lock`.
 
@@ -194,7 +194,7 @@ deterministically folds the day's attention-locus dwell (the Step-1
 screen-derived window, pane, tab, or document title; it is whitespace-normalized,
 length-bounded, and quoted as data, but it is not anonymized. Enabling this
 stage therefore copies that title into independently retained durable memory
-and schema-miner input; `persome clean timeline` does not remove the digest.
+and schema-miner input; `lavania clean timeline` does not remove the digest.
 
 Only observed block duration counts toward dwell; tolerated gaps in the
 trajectory view are not counted. Surfaces under five minutes are excluded. A
@@ -283,15 +283,15 @@ selected projections and preserve receipts/history.
 ## LLM and failure rules
 
 - Stage calls use `writer/llm.py` with the profile selected by
-  `persome llm setup`. Anthropic Messages and OpenAI-compatible Chat
+  `lavania llm setup`. Anthropic Messages and OpenAI-compatible Chat
   Completions share one response/tool-loop contract; keys come from
-  `<PERSOME_ROOT>/env`.
+  `<LAVANIA_ROOT>/env`.
 - During an explicit MCP `process_pending_model_work` request, the same stage
   contract is temporarily backed by MCP Sampling. The connected client spends
-  its own model allowance; Persome receives completions, never its login token.
+  its own model allowance; Lavania receives completions, never its login token.
   This override is request-scoped and does not enable unattended daemon calls.
 - When `[agent_funding].enabled=true`, ordinary daemon stages use the selected
-  authenticated coding-agent CLI before provider resolution. Persome sends a
+  authenticated coding-agent CLI before provider resolution. Lavania sends a
   role-preserving transcript and function schemas over stdin, validates the
   structured response envelope, and never reads the client's OAuth store.
   Daily invocation, timeout, and parallel-process caps are enforced before the
@@ -310,7 +310,7 @@ selected projections and preserve receipts/history.
 cuts, retries, and finalization; `logs/compact.log` records preservation checks.
 
 ```bash
-persome writer run    # catch up reductions and terminal modeling
-persome model build   # then build Face/Volume/Root/layout
-persome model status
+lavania writer run    # catch up reductions and terminal modeling
+lavania model build   # then build Face/Volume/Root/layout
+lavania model status
 ```

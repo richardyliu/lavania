@@ -6,7 +6,7 @@ import sqlite3
 
 import pytest
 
-from persome.store import capture_content_receipts as receipts
+from lavania.store import capture_content_receipts as receipts
 
 
 def _connection() -> sqlite3.Connection:

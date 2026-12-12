@@ -6,12 +6,12 @@ import json
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
-from persome.evomem.engine import EvoMemory
-from persome.evomem.models import MemoryLayer, MemoryNode, MemoryStatus
-from persome.evomem.person_graph import PersonEvent, PersonGraph
-from persome.evomem.reconciler import Reconciler
-from persome.store import fts
-from persome.store import owner_aliases as owner_alias_store
+from lavania.evomem.engine import EvoMemory
+from lavania.evomem.models import MemoryLayer, MemoryNode, MemoryStatus
+from lavania.evomem.person_graph import PersonEvent, PersonGraph
+from lavania.evomem.reconciler import Reconciler
+from lavania.store import fts
+from lavania.store import owner_aliases as owner_alias_store
 
 
 def _no_llm(messages):

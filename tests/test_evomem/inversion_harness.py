@@ -9,10 +9,10 @@ from pathlib import Path
 
 import pytest
 
-from persome import paths
-from persome.evomem import inversion as evo_inversion
-from persome.evomem import shadow as evo_shadow
-from persome.store import entries, fts
+from lavania import paths
+from lavania.evomem import inversion as evo_inversion
+from lavania.evomem import shadow as evo_shadow
+from lavania.store import entries, fts
 
 FROZEN_MINUTE = "2026-06-11T10:00"
 
@@ -114,7 +114,7 @@ def run_in_both_modes(
         with monkeypatch.context() as mp:
             root = tmp_path / f"root-{mode}"
             root.mkdir()
-            mp.setenv("PERSOME_ROOT", str(root))
+            mp.setenv("LAVANIA_ROOT", str(root))
             paths.ensure_dirs()
             (root / "config.toml").write_text(f'[evomem]\nwrite_authority = "{mode}"\n')
             _patch_deterministic(mp)
@@ -123,7 +123,7 @@ def run_in_both_modes(
             script()
             snap = take_snapshot()
             if mode == "markdown":
-                from persome.evomem import backfill
+                from lavania.evomem import backfill
 
                 with fts.cursor() as conn:
                     entries.rebuild_index(conn)

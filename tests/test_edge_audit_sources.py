@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from persome.evomem import edge_audit
-from persome.store import entries as entries_store
-from persome.store import event_occurrences as occurrences
-from persome.store import fts
-from persome.store import relation_edges as edges
+from lavania.evomem import edge_audit
+from lavania.store import entries as entries_store
+from lavania.store import event_occurrences as occurrences
+from lavania.store import fts
+from lavania.store import relation_edges as edges
 
 
 def test_entry_activity_edge_audits_against_durable_entry(ac_root) -> None:
@@ -20,7 +20,7 @@ def test_entry_activity_edge_audits_against_durable_entry(ac_root) -> None:
         entry_id = entries_store.append_entry(
             conn,
             name="event-2026-07-10.md",
-            content="Reviewed the Persome runtime architecture.",
+            content="Reviewed the Lavania runtime architecture.",
             tags=["work"],
         )
         edge_id = edges.add_edge(
@@ -32,7 +32,7 @@ def test_entry_activity_edge_audits_against_durable_entry(ac_root) -> None:
             dst_kind="event",
             provenance="inferred",
             confidence=0.9,
-            quote="Reviewed the Persome runtime architecture.",
+            quote="Reviewed the Lavania runtime architecture.",
             source_kind="entry",
             source_id=entry_id,
             source_receipt=f"⟨{entry_id}:event-2026-07-10.md⟩",
@@ -79,7 +79,7 @@ def test_occurrence_activity_edge_audits_against_occurrence_receipt(ac_root) -> 
             item_key="review-1",
             title="Weekly review",
             participants=["self"],
-            quote="Reviewed the Persome runtime architecture.",
+            quote="Reviewed the Lavania runtime architecture.",
             confidence=0.9,
         )
         edge_id = edges.add_edge(
@@ -91,7 +91,7 @@ def test_occurrence_activity_edge_audits_against_occurrence_receipt(ac_root) -> 
             dst_kind="event",
             provenance="inferred",
             confidence=0.9,
-            quote="Reviewed the Persome runtime architecture.",
+            quote="Reviewed the Lavania runtime architecture.",
             source_kind="occurrence",
             source_id=occurrence.occurrence_id,
             source_receipt=occurrence.source_receipt,
@@ -117,7 +117,7 @@ def test_occurrence_activity_edge_rejects_mismatched_receipt(ac_root) -> None:
             item_key="review-1",
             title="Weekly review",
             participants=["self"],
-            quote="Reviewed the Persome runtime architecture.",
+            quote="Reviewed the Lavania runtime architecture.",
             confidence=0.9,
         )
         edge_id = edges.add_edge(
@@ -129,7 +129,7 @@ def test_occurrence_activity_edge_rejects_mismatched_receipt(ac_root) -> None:
             dst_kind="event",
             provenance="inferred",
             confidence=0.9,
-            quote="Reviewed the Persome runtime architecture.",
+            quote="Reviewed the Lavania runtime architecture.",
             source_kind="occurrence",
             source_id=occurrence.occurrence_id,
             source_receipt="⟨00000000000000000000:event_occurrences⟩",
@@ -159,8 +159,8 @@ def test_legacy_chinese_quote_edges_are_not_condemned(ac_root) -> None:
     from datetime import UTC, datetime
     from types import SimpleNamespace
 
-    from persome.evomem.engine import EvoMemory
-    from persome.evomem.person_graph import PersonEvent, PersonGraph
+    from lavania.evomem.engine import EvoMemory
+    from lavania.evomem.person_graph import PersonEvent, PersonGraph
 
     class _StaticSource:
         def __init__(self, events):

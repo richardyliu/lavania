@@ -7,11 +7,11 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from persome import config, paths
-from persome.capture import ocr_health, ocr_local, screen_recording
-from persome.cli import app
-from persome.config import CaptureConfig
-from persome.ocr_setup import save_ocr_config
+from lavania import config, paths
+from lavania.capture import ocr_health, ocr_local, screen_recording
+from lavania.cli import app
+from lavania.config import CaptureConfig
+from lavania.ocr_setup import save_ocr_config
 
 
 def _ready_probes(monkeypatch: pytest.MonkeyPatch, *, permission: bool = True) -> None:
@@ -122,7 +122,7 @@ def test_setup_enables_ocr_but_fails_until_permission_is_granted(
     monkeypatch.setattr(screen_recording, "request_screen_recording", lambda: False)
     monkeypatch.setattr(ocr_local, "warm", lambda tier: True)
     monkeypatch.setattr(
-        "persome.cli._open_screen_recording_settings",
+        "lavania.cli._open_screen_recording_settings",
         lambda: opened.append(True),
     )
 
@@ -162,7 +162,7 @@ def test_install_routes_ocr_through_the_complete_onboarding_gate() -> None:
     script = (Path(__file__).resolve().parents[1] / "install.sh").read_text(encoding="utf-8")
 
     assert "run_onboarding()" in script
-    assert 'persome" onboard --tier tiny' in script
+    assert 'lavania" onboard --tier tiny' in script
     assert script.index("run_onboarding\n") < script.index(
         "print_summary\n", script.index("main()")
     )

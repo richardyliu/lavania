@@ -21,7 +21,7 @@ OUT = ROOT / "openapi.json"
 # Allow running from any cwd; src/ is the package root.
 sys.path.insert(0, str(ROOT / "src"))
 
-from persome.api import render_openapi_json  # noqa: E402
+from lavania.api import render_openapi_json  # noqa: E402
 
 
 def main() -> int:

@@ -1,14 +1,14 @@
 # Memory Format
 
 Under the default Markdown write authority, memory files are plain Markdown
-under `~/.persome/memory/`. Three rules:
+under `~/.lavania/memory/`. Three rules:
 
 1. One file per entity. Filename encodes the entity type and name.
 2. Each file is YAML frontmatter + a list of append-only entries.
 3. When information changes, the *old entry* is struck through in place; new content is appended.
 
 A human can read, grep, and diff these files. Under Markdown authority the
-SQLite FTS index (`index.db`) is a derived mirror and `persome rebuild-index`
+SQLite FTS index (`index.db`) is a derived mirror and `lavania rebuild-index`
 replays it. Under evomem authority, Markdown itself is a projection.
 
 ## File prefixes
@@ -16,7 +16,7 @@ replays it. Under evomem authority, Markdown itself is a projection.
 | Prefix | Purpose | Example |
 |---|---|---|
 | `user-` | Persistent facts about the user themselves | `user-profile.md`, `user-preferences.md` |
-| `project-` | A specific project with clear boundaries | `project-persome.md` |
+| `project-` | A specific project with clear boundaries | `project-lavania.md` |
 | `tool-` | A software, service, or command-line tool | `tool-cursor.md`, `tool-slack.md` |
 | `topic-` | A knowledge domain or ongoing area of attention | `topic-rust-async.md` |
 | `person-` | Another person the user interacts with | `person-alice.md` |
@@ -105,15 +105,15 @@ consolidation_cadence = 8    # drain flagged files every N completed passes
 
 ## Reading & writing from the outside
 
-**Reading.** Any tool that can read Markdown works. `grep -r user- ~/.persome/memory/` is a valid first pass.
+**Reading.** Any tool that can read Markdown works. `grep -r user- ~/.lavania/memory/` is a valid first pass.
 
-**Writing.** Use `persome correct` or an explicitly trusted MCP client's
+**Writing.** Use `lavania correct` or an explicitly trusted MCP client's
 `remember` / `correct_memory` tools. Direct editing depends on write authority:
 
 - Under default `write_authority="markdown"`, edit Markdown only when you intend
-  to own the correction, then run `persome rebuild-index`.
+  to own the correction, then run `lavania rebuild-index`.
 - Under `write_authority="evomem"`, Markdown is a projection and direct edits
-  are overwritten. Use `persome evomem-import-markdown <file>` for an explicit
+  are overwritten. Use `lavania evomem-import-markdown <file>` for an explicit
   import.
 
 The rebuild is safe and idempotent — it parses every file and rebuilds the `entries`, `files`, and `entries_fts` tables from scratch.
@@ -121,8 +121,8 @@ The rebuild is safe and idempotent — it parses every file and rebuilds the `en
 ## Wiping memory
 
 ```bash
-persome clean memory       # asks to confirm; removes every memory/ file and resets model/FTS
-persome clean all          # ...plus captures, timeline blocks, writer state
+lavania clean memory       # asks to confirm; removes every memory/ file and resets model/FTS
+lavania clean all          # ...plus captures, timeline blocks, writer state
 ```
 
 Config (`config.toml`) is never touched by `clean` commands.

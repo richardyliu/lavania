@@ -6,11 +6,11 @@ import hashlib
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
-from persome.evomem.engine import EvoMemory
-from persome.store import event_occurrences as occurrences_store
-from persome.store import fts
-from persome.store import relation_edges as edges_store
-from persome.writer import delta_apply
+from lavania.evomem.engine import EvoMemory
+from lavania.store import event_occurrences as occurrences_store
+from lavania.store import fts
+from lavania.store import relation_edges as edges_store
+from lavania.writer import delta_apply
 
 
 def _apply(clean: dict, **context) -> delta_apply.ApplyResult:
@@ -597,7 +597,7 @@ def test_classifier_retired_when_apply_enabled(ac_root):
     from datetime import UTC, datetime
     from types import SimpleNamespace
 
-    from persome.writer import classifier as classifier_mod
+    from lavania.writer import classifier as classifier_mod
 
     cfg = SimpleNamespace(
         reducer=SimpleNamespace(enabled=True),
@@ -707,7 +707,7 @@ def test_assertions_idempotent_across_sessions(ac_root):
 
 
 def test_reproject_entries_from_evomem_feeds_retrieval(ac_root):
-    from persome.session.tick import _reproject_entries_from_evomem
+    from lavania.session.tick import _reproject_entries_from_evomem
 
     clean = {
         "entities": [{"ref": "\u5f20\u4e09", "kind": "person", "ended": False, "quote": "x"}],

@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from persome import env_file
-from persome.env_file import load_env_file
+from lavania import env_file
+from lavania.env_file import load_env_file
 
 
 def test_missing_file_returns_zero(tmp_path: Path) -> None:
@@ -38,20 +38,20 @@ def test_owner_env_cannot_set_process_bootstrap_authority(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The owner file cannot redirect the root or forge an internal lock handoff."""
-    monkeypatch.delenv("PERSOME_ROOT", raising=False)
-    monkeypatch.delenv("PERSOME_DAEMON_LOCK_FD", raising=False)
+    monkeypatch.delenv("LAVANIA_ROOT", raising=False)
+    monkeypatch.delenv("LAVANIA_DAEMON_LOCK_FD", raising=False)
     monkeypatch.delenv("SAFE_OWNER_KEY", raising=False)
     path = tmp_path / "env"
     path.write_text(
-        f"PERSOME_ROOT={tmp_path / 'different-root'}\n"
-        "PERSOME_DAEMON_LOCK_FD=3\n"
+        f"LAVANIA_ROOT={tmp_path / 'different-root'}\n"
+        "LAVANIA_DAEMON_LOCK_FD=3\n"
         "SAFE_OWNER_KEY=loaded\n",
         encoding="utf-8",
     )
 
     assert load_env_file(path) == 1
-    assert "PERSOME_ROOT" not in os.environ
-    assert "PERSOME_DAEMON_LOCK_FD" not in os.environ
+    assert "LAVANIA_ROOT" not in os.environ
+    assert "LAVANIA_DAEMON_LOCK_FD" not in os.environ
     assert os.environ["SAFE_OWNER_KEY"] == "loaded"
 
 
@@ -108,14 +108,14 @@ def test_write_env_values_upserts_atomically(
 
 def test_ensure_screenshot_key_generates_owner_only_file(tmp_path: Path) -> None:
     path = tmp_path / "env"
-    path.write_text("PERSOME_LLM_API_KEY=synthetic\n")
+    path.write_text("LAVANIA_LLM_API_KEY=synthetic\n")
 
     status = env_file.ensure_screenshot_key(path)
 
     assert status == "generated"
     assert path.stat().st_mode & 0o777 == 0o600
     lines = path.read_text().splitlines()
-    assert "PERSOME_LLM_API_KEY=synthetic" in lines
+    assert "LAVANIA_LLM_API_KEY=synthetic" in lines
     generated = next(
         line.partition("=")[2]
         for line in lines

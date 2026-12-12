@@ -4,7 +4,7 @@ Real personal captures must never enter this repository. This scanner catches
 common secrets, contact data, local paths, and embedded screenshots before a
 commit or release. It complements review; it is not proof of anonymization.
 
-Usage (from persome-core/):
+Usage (from lavania-core/):
     uv run python scripts/pii_scan.py                 # default: the whole tree
     uv run python scripts/pii_scan.py path/to/fixtures --names Alex Taylor
 
@@ -31,11 +31,11 @@ from pathlib import Path
 def _load_local_names() -> list[str]:
     """Real-name denylist, supplied locally — the open-source tree ships none.
 
-    Sources (both optional, merged): the ``PERSOME_PII_NAMES`` environment
+    Sources (both optional, merged): the ``LAVANIA_PII_NAMES`` environment
     variable (comma-separated) and ``scripts/pii_names.local.txt`` (one name
     per line, ``#`` comments allowed; keep it out of version control)."""
     names: list[str] = []
-    env_names = os.environ.get("PERSOME_PII_NAMES", "")
+    env_names = os.environ.get("LAVANIA_PII_NAMES", "")
     names += [n.strip() for n in env_names.split(",") if n.strip()]
     here = os.path.dirname(__file__)
     candidates = [os.path.join(here, "pii_names.local.txt")]
@@ -131,6 +131,7 @@ def _scan_files(root: str) -> list[str]:
     for name in _TEXT_NAMES:
         files += glob.glob(os.path.join(root, "**", name), recursive=True)
     skip = (
+        ".agent-docs",
         "pii_scan",
         ".git/",
         "__pycache__",

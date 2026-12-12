@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from persome.evomem.as_of import node_as_of, nodes_as_of
-from persome.evomem.models import MemoryLayer, MemoryNode, MemoryStatus
-from persome.evomem.store import NodeStore
-from persome.store import fts
+from lavania.evomem.as_of import node_as_of, nodes_as_of
+from lavania.evomem.models import MemoryLayer, MemoryNode, MemoryStatus
+from lavania.evomem.store import NodeStore
+from lavania.store import fts
 
 
 def _node(nid: str, content: str, *, created: str, **kw) -> MemoryNode:

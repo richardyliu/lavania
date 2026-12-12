@@ -1,7 +1,7 @@
 import json
 from types import SimpleNamespace
 
-from persome.evomem.schema_miner import SchemaMiner
+from lavania.evomem.schema_miner import SchemaMiner
 
 
 def _resp(payload):

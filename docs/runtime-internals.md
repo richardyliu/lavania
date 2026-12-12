@@ -2,26 +2,26 @@
 
 ## Secrets and configuration
 
-Runtime secrets live in `<PERSOME_ROOT>/env` (`~/.persome/env` by default),
-mode `0600`. `persome start` loads this file before daemonization. Business
+Runtime secrets live in `<LAVANIA_ROOT>/env` (`~/.lavania/env` by default),
+mode `0600`. `lavania start` loads this file before daemonization. Business
 code reads the resulting environment variables:
 
 ```text
-PERSOME_LLM_API_KEY (active Runtime provider)
+LAVANIA_LLM_API_KEY (active Runtime provider)
 OPENAI_API_KEY / OPENAI_BASE_URL (optional dense retrieval)
-PERSOME_SCREENSHOT_KEY
-PERSOME_LOCAL_API_TOKEN
+LAVANIA_SCREENSHOT_KEY
+LAVANIA_LOCAL_API_TOKEN
 ```
 
 `config.toml` contains behavior plus the provider id, protocol, model, endpoint,
-and key variable name, never the key value. `persome llm setup` writes that
+and key variable name, never the key value. `lavania llm setup` writes that
 profile only after a live check. `[agent_funding]` is an alternative opt-in
 route that stores a client id, absolute executable path, model override, and
 spend bounds only. The client owns authentication; `.agent-funding-usage.json`
 records a secret-free daily invocation count under a cross-process owner-only
 lock. `[capture].ocr_policy` records OCR intent:
 `auto` is unconfigured, while `enabled` and `disabled` are durable user choices
-that ordinary onboarding and updates preserve. `PERSOME_ROOT`
+that ordinary onboarding and updates preserve. `LAVANIA_ROOT`
 redirects the entire runtime for tests or isolated profiles.
 `install.sh` generates the machine-local screenshot key and local HTTP bearer
 automatically and preserves both across reinstalls; neither is a provider
@@ -32,15 +32,15 @@ credential.
 Direct CLI lifecycle:
 
 ```bash
-persome start
-persome status
-persome stop
+lavania start
+lavania status
+lavania stop
 ```
 
-`persome update` fetches official `main` into a temporary checkout and asks the
+`lavania update` fetches official `main` into a temporary checkout and asks the
 installer to build a marked, inactive `venv.replacement.update`; the current
 `venv` remains executable throughout preparation. The candidate is created as a
-relocatable uv environment, and activation rejects any `persome` console script
+relocatable uv environment, and activation rejects any `lavania` console script
 that still embeds the inactive candidate path. Under `.update.lock`, the
 updater stops the current lifecycle owner and exchanges those two same-filesystem
 directories in one kernel operation (`renameatx_np(RENAME_SWAP)` on macOS). It
@@ -51,18 +51,18 @@ is retained at the replacement path until that point. Failure or recovery uses
 the same atomic exchange in reverse before restoring the old owner. The
 transaction id and `preparing`/`prepared`/`activated`/`committing` phase are
 fsynced in `.update-state.json`, so a crash between the exchange and phase write
-is recoverable from the candidate marker. The updater pins both `PERSOME_ROOT`
-and the installer's `PERSOME_INSTALL_HOME` to the active data root so an isolated
-profile cannot be redirected to `~/.persome`.
+is recoverable from the candidate marker. The updater pins both `LAVANIA_ROOT`
+and the installer's `LAVANIA_INSTALL_HOME` to the active data root so an isolated
+profile cannot be redirected to `~/.lavania`.
 
-Model builds materialize `<PERSOME_ROOT>/HUMAN.md` after producing the current
-raw snapshot. Daemon startup and `persome onboard` also reconcile it, which
-backfills a valid existing Root after `persome update` or after
+Model builds materialize `<LAVANIA_ROOT>/HUMAN.md` after producing the current
+raw snapshot. Daemon startup and `lavania onboard` also reconcile it, which
+backfills a valid existing Root after `lavania update` or after
 `uv tool upgrade --python 3.12 personal-model` plus onboarding without recapture or an LLM
 call. Reconciliation emits a forming placeholder when no Root exists and
 refuses to replace an unmarked file at that path.
 
-`start` holds `<PERSOME_ROOT>/.daemon.lock` from preflight through the entire
+`start` holds `<LAVANIA_ROOT>/.daemon.lock` from preflight through the entire
 foreground or background daemon lifetime. Background start transfers that held
 lock into a fresh `posix_spawn`/exec process instead of running Runtime code in a
 fork-cloned Python/SQLite process. The child also uses Python's safe-path mode
@@ -76,25 +76,25 @@ its random generation, start/update times, readiness phase, effective capture
 and OCR policy, native permission probes, and the last capture/privacy receipt.
 Lifecycle operations resolve PID, current-user ownership, command/executable,
 process start time, and (when present) generation immediately before signaling.
-A dead or unrelated reused PID is stale; a live Persome-shaped process with an
+A dead or unrelated reused PID is stale; a live Lavania-shaped process with an
 invalid generation fails closed instead of allowing a second writer.
 
 The HTTP/MCP server
 is restricted to loopback and defaults to `127.0.0.1:8742`; the same app serves `/model` and the
 REST routes. Except for canonical `GET /health`, the outer app requires the
-dedicated bearer provisioned in the owner-only env file. `persome model open`
+dedicated bearer provisioned in the owner-only env file. `lavania model open`
 uses the one-time browser exchange.
 
 Optional launchd ownership:
 
 ```bash
-persome launchagent install
-persome launchagent status
-persome launchagent uninstall
+lavania launchagent install
+lavania launchagent status
+lavania launchagent uninstall
 ```
 
-The LaunchAgent label is `com.persome.runtime`; logs go to
-`<PERSOME_ROOT>/logs/launchd.{out,err}.log`. A successful install writes the
+The LaunchAgent label is `com.lavania.daemon`; logs go to
+`<LAVANIA_ROOT>/logs/launchd.{out,err}.log`. A successful install writes the
 owner-only `.launchagent-owner` intent marker. Ownership proof requires the
 loaded launchd job, its configured program, its live PID, and the recorded
 Runtime process to agree; merely finding a plist or marker is insufficient.
@@ -103,7 +103,7 @@ labels, ports, and data roots do not belong in core.
 
 ## Data root
 
-`src/persome/paths.py` is authoritative.
+`src/lavania/paths.py` is authoritative.
 
 | Path | Purpose |
 |---|---|
@@ -124,7 +124,7 @@ labels, ports, and data roots do not belong in core.
 | `model-build.lock` | cross-process build lock |
 | `session-model.lock` | cross-process terminal-session finalization lock |
 | `model-build.json` | last build manifest |
-| `HUMAN.md` | Persome-managed raw model reading view; owner-only mode `0600` |
+| `HUMAN.md` | Lavania-managed raw model reading view; owner-only mode `0600` |
 | `.integrity-recovery.pending.json` | resumable full-database recovery phase journal |
 | `.integrity-config-recovery.pending.json` | pre-quarantine config intent and authority guard |
 | `.integrity-recovery.json` | last completed quarantine/recovery report |
@@ -132,23 +132,23 @@ labels, ports, and data roots do not belong in core.
 | `backup/` | optional SQLite snapshots |
 | `logs/` | component logs |
 
-Supported installs enable OCR through `persome ocr setup` or an explicit
-`persome onboard --tier ...`. `persome ocr disable` records a durable opt-out;
-an ordinary `persome onboard` and every update preserve that policy and tier.
+Supported installs enable OCR through `lavania ocr setup` or an explicit
+`lavania onboard --tier ...`. `lavania ocr disable` records a durable opt-out;
+an ordinary `lavania onboard` and every update preserve that policy and tier.
 The child worker managed by `capture/ocr_subprocess.py` isolates native OCR
 faults from the daemon. Apple Silicon uses bundled PP-OCRv6; Intel uses the
 system Apple Vision framework. Quick health checks inspect configuration,
 Runtime/assets, kill switch, and Screen Recording without loading an engine. Run
-`persome ocr status --check` to verify the worker engine. In trusted-ingest mode,
+`lavania ocr status --check` to verify the worker engine. In trusted-ingest mode,
 the producer owns the OS permission boundary; the daemon starts no AX watcher
 and requires authenticated HTTP ingest readiness.
 
 ## Native helper identity
 
 The wheel ships Swift source rather than a mutable helper binary. At install or
-first resolution, Persome hashes a format version, the machine architecture,
+first resolution, Lavania hashes a format version, the machine architecture,
 and the source bytes, then compiles under
-`<PERSOME_ROOT>/native/<source-digest>/`. A root-scoped build lock and atomic
+`<LAVANIA_ROOT>/native/<source-digest>/`. A root-scoped build lock and atomic
 rename prevent partial or concurrent publication. Existing executable files at
 that immutable path are reused exactly, so reinstalling the same source version
 does not manufacture a new TCC principal. The capture helper and, when
@@ -162,41 +162,41 @@ the old wheel source and deterministically resolves the prior binary path again.
 Never overwrite a digest path in place; that would break both the immutable
 identity contract and macOS permission diagnostics.
 
-New code must use `paths.py`; tests use a temporary `PERSOME_ROOT` and must
+New code must use `paths.py`; tests use a temporary `LAVANIA_ROOT` and must
 never inspect the real store.
 
 ## Recovery
 
-If direct `persome start` reports unsafe or ambiguous lifecycle state, inspect
+If direct `lavania start` reports unsafe or ambiguous lifecycle state, inspect
 without deleting or signaling from the numeric PID alone:
 
 ```bash
-persome status
-cat ~/.persome/.pid
-cat ~/.persome/.runtime-state.json | jq .
-launchctl print "gui/$(id -u)/com.persome.runtime" 2>/dev/null || true
+lavania status
+cat ~/.lavania/.pid
+cat ~/.lavania/.runtime-state.json | jq .
+launchctl print "gui/$(id -u)/com.lavania.daemon" 2>/dev/null || true
 lsof -nP -iTCP:8742 -sTCP:LISTEN
 ```
 
 Do not `kill $(cat .pid)` or remove `.pid`/`.runtime-state.json` while a live
-Persome-shaped process may exist: the number may have been reused, or the
+Lavania-shaped process may exist: the number may have been reused, or the
 generation receipt may be the evidence preventing a second writer. Stop the
-owning Desktop app or LaunchAgent first, then rerun `persome stop` or
-`persome start`; dead and unrelated reused PIDs are treated as safely stale. If
+owning Desktop app or LaunchAgent first, then rerun `lavania stop` or
+`lavania start`; dead and unrelated reused PIDs are treated as safely stale. If
 the port belongs to another application, stop it or change the configured port
 rather than erasing Runtime receipts.
 
 For launchd:
 
 ```bash
-launchctl print "gui/$(id -u)/com.persome.runtime"
-persome launchagent status
-tail -f ~/.persome/logs/launchd.err.log
+launchctl print "gui/$(id -u)/com.lavania.daemon"
+lavania launchagent status
+tail -f ~/.lavania/logs/launchd.err.log
 ```
 
 ## Index health sidecar
 
-`~/.persome/.index-health.json` (owner-only, atomically replaced) is the
+`~/.lavania/.index-health.json` (owner-only, atomically replaced) is the
 latest report from the daemon's periodic `index-health` task: main-index and
 FTS5 integrity, buffer-vs-index backlog, the capture heartbeat
 (`active`/`paused`/`idle`/`broken`), and the last daily-snapshot outcome. It

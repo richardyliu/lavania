@@ -10,12 +10,12 @@ import contextlib
 from datetime import timedelta, timezone
 from pathlib import Path
 
-from persome import config as config_mod
-from persome import paths
-from persome.store import entries as entries_mod
-from persome.store import fts
-from persome.writer import classifier as classifier_mod
-from persome.writer import tools as tools_mod
+from lavania import config as config_mod
+from lavania import paths
+from lavania.store import entries as entries_mod
+from lavania.store import fts
+from lavania.writer import classifier as classifier_mod
+from lavania.writer import tools as tools_mod
 
 _TZ = timezone(timedelta(hours=8))
 
@@ -142,7 +142,7 @@ def test_entity_index_injected_when_person_file_exists(ac_root: Path, fake_llm) 
 
     import unittest.mock as mock
 
-    from persome.writer import llm as llm_mod
+    from lavania.writer import llm as llm_mod
 
     with (
         mock.patch.object(llm_mod, "call_llm", side_effect=capturing_call_llm),
@@ -175,7 +175,7 @@ def test_entity_index_absent_when_no_person_project_files(ac_root: Path, fake_ll
 
     import unittest.mock as mock
 
-    from persome.writer import llm as llm_mod
+    from lavania.writer import llm as llm_mod
 
     with (
         mock.patch.object(llm_mod, "call_llm", side_effect=capturing_call_llm),

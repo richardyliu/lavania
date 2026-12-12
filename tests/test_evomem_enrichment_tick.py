@@ -6,10 +6,10 @@ from types import SimpleNamespace
 
 import pytest
 
-import persome.evomem.person_graph as pg_mod
-import persome.session.tick as tick
-import persome.writer.attention_digest as digest_mod
-import persome.writer.case_extractor as case_mod
+import lavania.evomem.person_graph as pg_mod
+import lavania.session.tick as tick
+import lavania.writer.attention_digest as digest_mod
+import lavania.writer.case_extractor as case_mod
 
 
 class _FakeGraph:
@@ -127,6 +127,6 @@ def test_enrichment_skips_attention_digest_when_disabled(ac_root, monkeypatch) -
 
 
 def test_enrichment_has_no_second_daemon_schedule() -> None:
-    from persome.daemon import _build_task_registry
+    from lavania.daemon import _build_task_registry
 
     assert "evomem-enrichment-tick" not in {t.name for t in _build_task_registry()}

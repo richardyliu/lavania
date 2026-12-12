@@ -10,15 +10,15 @@ from datetime import UTC, datetime
 
 import pytest
 
-from persome import paths
-from persome.api import routes
-from persome.api.model_view import render_memory_view
-from persome.evomem.models import MemoryLayer, MemoryNode
-from persome.evomem.store import NodeStore
-from persome.model import ActivitySource, ModelBuildCoordinator, create_build_manifest
-from persome.store import entries, fts, schema_faces
-from persome.store import relation_edges as edges_store
-from persome.store import schema_faces as schema_faces_store
+from lavania import paths
+from lavania.api import routes
+from lavania.api.model_view import render_memory_view
+from lavania.evomem.models import MemoryLayer, MemoryNode
+from lavania.evomem.store import NodeStore
+from lavania.model import ActivitySource, ModelBuildCoordinator, create_build_manifest
+from lavania.store import entries, fts, schema_faces
+from lavania.store import relation_edges as edges_store
+from lavania.store import schema_faces as schema_faces_store
 
 BUILD_KEYS = {
     "build_id",
@@ -48,7 +48,7 @@ def _save_point(
     *,
     node_id: str,
     content: str,
-    file_name: str = "project-persome.md",
+    file_name: str = "project-lavania.md",
 ) -> None:
     NodeStore().save(
         MemoryNode(
@@ -557,7 +557,7 @@ class TestViewPage:
         assert b"shareReady = Boolean" in viewer.body
         assert b"window.open" in viewer.body
         assert b"my-human-card.png" in share.body
-        assert b"my-persome-constellation.png" in share.body
+        assert b"my-lavania-constellation.png" in share.body
         assert b'cardButton.addEventListener("click", exportHumanCard)' in viewer.body
         assert b'shareButton.addEventListener("click", shareConstellationToX)' in viewer.body
         assert b"exportHumanCard({ toX: true })" not in viewer.body
@@ -571,9 +571,9 @@ class TestViewPage:
         )
         assert b"drawConstellationCard(context, renderer.domElement, model)" not in viewer.body
         assert b"private source content" in share.body
-        assert b"Built locally with Persome \xc2\xb7 Build yours" in share.body
-        assert b"window.__persomeZoomState" in viewer.body
-        assert b"window.__persomeInteractionState" in viewer.body
+        assert b"Built locally with Lavania \xc2\xb7 Build yours" in share.body
+        assert b"window.__lavaniaZoomState" in viewer.body
+        assert b"window.__lavaniaInteractionState" in viewer.body
         assert b"TOUCH_NODE_HIT_RADIUS_PX = 22" in viewer.body
         assert b"focusVisualsSuspended = true" in viewer.body
         assert b"fittedOverviewPose" in viewer.body
@@ -686,7 +686,7 @@ class TestViewPage:
 
 class TestEvidenceResolverRoute:
     def test_historical_cutoff_is_forwarded_to_the_resolver(self, ac_root, monkeypatch):
-        from persome import evidence as evidence_mod
+        from lavania import evidence as evidence_mod
 
         cutoff = datetime(2026, 2, 1, 10, 0, tzinfo=UTC)
         observed: dict[str, object] = {}

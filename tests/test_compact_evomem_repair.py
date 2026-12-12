@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import re
 
-from persome import config as config_mod
-from persome.evomem import backfill
-from persome.retrieval import associative as recall
-from persome.store import entries as entries_mod
-from persome.store import files as files_mod
-from persome.store import fts
-from persome.writer import compact as compact_mod
-from persome.writer import llm as llm_mod
+from lavania import config as config_mod
+from lavania.evomem import backfill
+from lavania.retrieval import associative as recall
+from lavania.store import entries as entries_mod
+from lavania.store import files as files_mod
+from lavania.store import fts
+from lavania.writer import compact as compact_mod
+from lavania.writer import llm as llm_mod
 
 _ID_RE = re.compile(r"\{id:\s*([0-9a-zA-Z-]+)\}")
 

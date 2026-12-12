@@ -1,6 +1,6 @@
 # Runtime architecture
 
-Persome is one local daemon with one production ingestion path. It observes a
+Lavania is one local daemon with one production ingestion path. It observes a
 person, forms bounded state, updates an auditable personal model, and exposes
 that model to local consumers. There is no product workflow or predictor hidden
 beside this path.
@@ -77,7 +77,7 @@ intent across updates. Ambiguous live state fails closed rather than starting a
 second writer.
 
 AX permissions are similarly bound to the actual principals. The immutable
-`mac-ax-helper` and optional `mac-ax-watcher` each self-check/request
+`lavania-ax-helper` and optional `lavania-ax-watcher` each self-check/request
 Accessibility. Their machine-local path is derived from architecture and Swift
 source bytes, so same-version installs reuse the exact executable. Changed
 helper source resolves a new path and requires a new explicit grant; rollback
@@ -119,7 +119,7 @@ receives `modeled_at` only after all terminal stages finish. A kernel
 ### Higher geometry
 
 New Point/Line evidence triggers a debounced build every 30 minutes by default;
-`persome model build` and the unconditional 00:15 build call the same locked
+`lavania model build` and the unconditional 00:15 build call the same locked
 coordinator:
 
 1. recover pending reductions and terminal modeling;
@@ -137,7 +137,7 @@ empty replacement for a previously valid Root.
 
 ## Daemon tasks
 
-The registry in `src/persome/daemon.py` is the authoritative task list.
+The registry in `src/lavania/daemon.py` is the authoritative task list.
 
 | Task | Cadence and responsibility |
 |---|---|
@@ -161,7 +161,7 @@ ingestion architecture.
 
 ## Storage
 
-`src/persome/paths.py` owns every location. The default root is `~/.persome`.
+`src/lavania/paths.py` owns every location. The default root is `~/.lavania`.
 
 | Artifact | Role |
 |---|---|
@@ -182,7 +182,7 @@ readers and writers coexist under WAL mode.
 
 - **CLI:** lifecycle, recovery, inspection, correction, and model build/export.
 - **MCP:** memory/model reads, provenance drill-down, and explicit audited writes.
-- **Viewer:** `persome model open` while the daemon HTTP server is active. It
+- **Viewer:** `lavania model open` while the daemon HTTP server is active. It
   exchanges the owner bearer for a one-time browser capability, then reads
   `/model/graph` and packaged local Three.js assets.
 - **Snapshot:** schema-versioned JSON for external clients and products.

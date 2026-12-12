@@ -8,9 +8,9 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 from starlette.testclient import TestClient
 
-from persome.api import build_api_app
-from persome.config import Config
-from persome.security.body_limit import (
+from lavania.api import build_api_app
+from lavania.config import Config
+from lavania.security.body_limit import (
     DEFAULT_MAX_REQUEST_BODY_BYTES,
     HEALTH_IMPORT_MAX_REQUEST_BODY_BYTES,
     RequestBodyLimitMiddleware,

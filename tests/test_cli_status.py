@@ -1,4 +1,4 @@
-"""Tests for `persome status` — particularly the per-stage LLM probes."""
+"""Tests for `lavania status` — particularly the per-stage LLM probes."""
 
 from __future__ import annotations
 
@@ -10,13 +10,13 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from persome import __version__, cli, paths
-from persome.writer import llm as llm_mod
+from lavania import __version__, cli, paths
+from lavania.writer import llm as llm_mod
 
 
 def test_status_renders_mocked_pings(ac_root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """PERSOME_LLM_MOCK=1 short-circuits each stage probe to '✓ mocked'."""
-    monkeypatch.setenv("PERSOME_LLM_MOCK", "1")
+    """LAVANIA_LLM_MOCK=1 short-circuits each stage probe to '✓ mocked'."""
+    monkeypatch.setenv("LAVANIA_LLM_MOCK", "1")
     runner = CliRunner()
     result = runner.invoke(cli.app, ["status"])
     assert result.exit_code == 0, result.output
@@ -39,7 +39,7 @@ def test_ping_stages_dedups_identical_configs(
     status call should invoke ping_stage exactly once and reuse the result
     via dataclasses.replace for the other three.
     """
-    monkeypatch.delenv("PERSOME_LLM_MOCK", raising=False)
+    monkeypatch.delenv("LAVANIA_LLM_MOCK", raising=False)
     call_count = {"n": 0}
 
     def counting_ping(cfg, stage, *, timeout=5.0):  # noqa: ARG001
@@ -65,24 +65,24 @@ def test_ping_stages_dedups_identical_configs(
 
 
 def test_status_loads_env_file_before_probe(ac_root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """status sources ~/.persome/env before the per-stage model probe.
+    """status sources ~/.lavania/env before the per-stage model probe.
 
     Regression: the probe used to run in the `status` process without loading the
-    env file, so ping_stage built the client with no PERSOME_LLM_API_KEY
+    env file, so ping_stage built the client with no LAVANIA_LLM_API_KEY
     and every stage falsely reported "Could not resolve authentication method" —
     even when the daemon (which loads env in start()) was healthy.
     """
-    monkeypatch.delenv("PERSOME_LLM_MOCK", raising=False)
+    monkeypatch.delenv("LAVANIA_LLM_MOCK", raising=False)
     # load_env_file does not overwrite an already-set var, so clear it first.
-    monkeypatch.delenv("PERSOME_LLM_API_KEY", raising=False)
+    monkeypatch.delenv("LAVANIA_LLM_API_KEY", raising=False)
     env_path = paths.env_file()
     env_path.parent.mkdir(parents=True, exist_ok=True)
-    env_path.write_text("PERSOME_LLM_API_KEY=sk-test-from-env-file\n")
+    env_path.write_text("LAVANIA_LLM_API_KEY=sk-test-from-env-file\n")
 
     seen: dict[str, str | None] = {}
 
     def capture_ping(cfg, stage, *, timeout=5.0):  # noqa: ARG001
-        seen[stage] = os.environ.get("PERSOME_LLM_API_KEY")
+        seen[stage] = os.environ.get("LAVANIA_LLM_API_KEY")
         return llm_mod.PingResult(
             stage=stage,
             model=cfg.model_for(stage).model,
@@ -104,7 +104,7 @@ def test_status_loads_env_file_before_probe(ac_root: Path, monkeypatch: pytest.M
 def test_status_renders_probe_failure(ac_root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """When ping_stage raises, status shows ✗ <ErrorClass> and still exits 0."""
     # Make sure mock-mode is OFF so the real ping_stage path runs.
-    monkeypatch.delenv("PERSOME_LLM_MOCK", raising=False)
+    monkeypatch.delenv("LAVANIA_LLM_MOCK", raising=False)
 
     def boom(cfg, stage, *, timeout=5.0):  # noqa: ARG001
         return llm_mod.PingResult(
@@ -257,7 +257,7 @@ def test_status_renders_new_fields(ac_root: Path) -> None:
 def test_status_capture_rebuild_guidance_uses_offline_sequence(
     ac_root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("PERSOME_LLM_MOCK", "1")
+    monkeypatch.setenv("LAVANIA_LLM_MOCK", "1")
     paths.index_health_file().write_text(
         json.dumps(
             {

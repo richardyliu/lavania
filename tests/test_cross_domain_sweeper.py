@@ -6,14 +6,14 @@ import json
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
-from persome.config import Config
-from persome.model import schema_reader
-from persome.store import entries as entries_mod
-from persome.store import files as files_mod
-from persome.store import schema_faces
-from persome.timeline import store as timeline_store
-from persome.writer import cross_domain_sweeper as sweeper
-from persome.writer import schema_miner_stage as stage
+from lavania.config import Config
+from lavania.model import schema_reader
+from lavania.store import entries as entries_mod
+from lavania.store import files as files_mod
+from lavania.store import schema_faces
+from lavania.timeline import store as timeline_store
+from lavania.writer import cross_domain_sweeper as sweeper
+from lavania.writer import schema_miner_stage as stage
 
 # ── fakes / seeds ─────────────────────────────────────────────────────────────
 
@@ -94,7 +94,7 @@ def test_topic_distinct_requires_different_source():
 
 
 def test_behavior_signature_traces_occurred_at(ac_root):
-    from persome.store import fts
+    from lavania.store import fts
 
     with fts.cursor() as conn:
         t = datetime(2026, 6, 1, 9, 0).astimezone()
@@ -125,7 +125,7 @@ def test_behavior_signature_traces_occurred_at(ac_root):
 
 
 def test_sweep_fuses_and_is_consumed(ac_root):
-    from persome.store import fts
+    from lavania.store import fts
 
     with fts.cursor() as conn:
         _seed_schema(
@@ -163,7 +163,7 @@ def test_sweep_fuses_and_is_consumed(ac_root):
 
 
 def test_resweep_is_idempotent(ac_root):
-    from persome.store import fts
+    from lavania.store import fts
 
     with fts.cursor() as conn:
         _seed_schema(
@@ -234,7 +234,7 @@ def test_resweep_is_idempotent(ac_root):
 
 
 def test_no_collision_writes_nothing(ac_root):
-    from persome.store import fts
+    from lavania.store import fts
 
     with fts.cursor() as conn:
         _seed_schema(
@@ -257,7 +257,7 @@ def test_no_collision_writes_nothing(ac_root):
 
 
 def test_probe_budget_is_hard_and_pair_order_is_deterministic(ac_root):
-    from persome.store import fts
+    from lavania.store import fts
 
     with fts.cursor() as conn:
         # Seed out of lexical order: scheduling must not inherit insertion or
@@ -291,7 +291,7 @@ def test_probe_budget_is_hard_and_pair_order_is_deterministic(ac_root):
 
 
 def test_deferred_pairs_rotate_into_later_builds(ac_root):
-    from persome.store import fts
+    from lavania.store import fts
 
     with fts.cursor() as conn:
         for name, central in (
@@ -322,7 +322,7 @@ def test_deferred_pairs_rotate_into_later_builds(ac_root):
 
 
 def test_shadow_volume_is_reprobed_first_and_promoted_without_weakening_gate(ac_root):
-    from persome.store import fts
+    from lavania.store import fts
 
     with fts.cursor() as conn:
         _seed_schema(conn, "schema-alpha.md", "Check maps before travel", ["Confirm routes early"])
@@ -384,7 +384,7 @@ def test_shadow_volume_is_reprobed_first_and_promoted_without_weakening_gate(ac_
 
 def test_negative_shadow_retry_yields_budget_to_every_unseen_pair(ac_root):
     """A stale shadow gets one priority retry, then joins the rotating queue."""
-    from persome.store import fts
+    from lavania.store import fts
 
     with fts.cursor() as conn:
         for name, central in (
@@ -432,7 +432,7 @@ def test_negative_shadow_retry_yields_budget_to_every_unseen_pair(ac_root):
 
 
 def test_probe_history_write_failure_does_not_abort_sweep(ac_root, monkeypatch):
-    from persome.store import fts
+    from lavania.store import fts
 
     with fts.cursor() as conn:
         _seed_schema(conn, "schema-alpha.md", "Check maps before travel", ["Confirm routes"])
@@ -460,7 +460,7 @@ def test_probe_history_write_failure_does_not_abort_sweep(ac_root, monkeypatch):
 
 
 def test_failed_volume_evidence_is_not_recorded_as_promotable(ac_root, monkeypatch):
-    from persome.store import fts
+    from lavania.store import fts
 
     with fts.cursor() as conn:
         _seed_schema(conn, "schema-alpha.md", "Check maps before travel", ["Confirm routes"])
@@ -493,7 +493,7 @@ def test_failed_volume_evidence_is_not_recorded_as_promotable(ac_root, monkeypat
 
 
 def test_repeated_low_confidence_collision_never_promotes_volume(ac_root):
-    from persome.store import fts
+    from lavania.store import fts
 
     with fts.cursor() as conn:
         _seed_schema(conn, "schema-alpha.md", "Check maps before travel", ["Confirm routes"])
@@ -528,7 +528,7 @@ def test_repeated_low_confidence_collision_never_promotes_volume(ac_root):
 
 
 def test_fewer_than_two_schemas_is_noop(ac_root):
-    from persome.store import fts
+    from lavania.store import fts
 
     with fts.cursor() as conn:
         _seed_schema(conn, "schema-project-a.md", "\u552f\u4e00\u4e00\u4e2a", ["\u63a8\u8bba"])
@@ -543,7 +543,7 @@ def test_fewer_than_two_schemas_is_noop(ac_root):
 
 def test_xdomain_schemas_are_not_re_fused(ac_root):
     """A fused schema-xdomain-* is excluded from the base set (no recursive collision)."""
-    from persome.store import fts
+    from lavania.store import fts
 
     with fts.cursor() as conn:
         # one normal schema + one already-fused xdomain schema
@@ -562,12 +562,12 @@ def test_xdomain_schemas_are_not_re_fused(ac_root):
 
 def test_person_schemas_are_not_cross_domain_inputs(ac_root):
     """Collaborator schemas cannot be fused into the owner's project model."""
-    from persome.store import fts
+    from lavania.store import fts
 
     with fts.cursor() as conn:
         _seed_schema(conn, "schema-person-kevin.md", "Kevin iterates with a fixed prompt", ["x"])
-        _seed_schema(conn, "schema-project-persome.md", "The owner iterates on Persome", ["y"])
+        _seed_schema(conn, "schema-project-lavania.md", "The owner iterates on Lavania", ["y"])
 
         bases = sweeper._load_stable_schemas(conn)
 
-    assert [schema.name for schema in bases] == ["schema-project-persome.md"]
+    assert [schema.name for schema in bases] == ["schema-project-lavania.md"]

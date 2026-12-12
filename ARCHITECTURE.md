@@ -1,6 +1,6 @@
 # Runtime architecture
 
-persome-core is a local-first macOS Personal Model Runtime. It owns four
+lavania-core is a local-first macOS Personal Model Runtime. It owns four
 things: observation, state formation, personal-model construction, and model
 access. Product notification lifecycles, computer-use actuation, meetings,
 task dashboards, and evaluation harnesses are outside this repository.
@@ -62,9 +62,9 @@ The detailed stage behavior lives in
 
 ## Runtime control plane
 
-`persome onboard` proves the configured mode rather than assuming one universal
+`lavania onboard` proves the configured mode rather than assuming one universal
 capture path. Daemon mode requests Accessibility for the actual immutable
-`mac-ax-helper` and optional `mac-ax-watcher` principals, requests Screen
+`lavania-ax-helper` and optional `lavania-ax-watcher` principals, requests Screen
 Recording only when the effective pixel policy requires it, and obtains a fresh
 capture from the running scheduler. Ingest mode proves the authenticated ingest
 runner. Intel, explicit OCR opt-out, paused/locked privacy state, and
@@ -72,7 +72,7 @@ HTTP-disabled daemon mode each publish their truthful readiness receipt. The
 durable `[capture].ocr_policy` prevents ordinary onboarding or an update from
 silently reversing an explicit choice.
 
-Every daemon holds `<PERSOME_ROOT>/.daemon.lock` for its lifetime and publishes
+Every daemon holds `<LAVANIA_ROOT>/.daemon.lock` for its lifetime and publishes
 an owner-only `.runtime-state.json` with generation, phase, policy, permission,
 worker, and capture/privacy receipts. PID, current-user process identity, start
 time, executable/command, and generation are revalidated before signaling.
@@ -90,8 +90,8 @@ explicit new grant, and rollback resolves the old binary again.
 
 ## Model construction
 
-`persome model build` enters `ModelBuildCoordinator`, which takes an exclusive
-`<PERSOME_ROOT>/model-build.lock` using `flock`. The same one-shot service is
+`lavania model build` enters `ModelBuildCoordinator`, which takes an exclusive
+`<LAVANIA_ROOT>/model-build.lock` using `flock`. The same one-shot service is
 safe to call from CLI and scheduled runtime paths; a competing caller waits up
 to 30 seconds by default or returns `busy` with `--no-wait`.
 
@@ -115,8 +115,8 @@ projection makes no additional LLM call and never fabricates a Root.
 
 ## Storage
 
-`src/persome/paths.py` is the path authority. The default root is
-`~/.persome`; tests set `PERSOME_ROOT` to a temporary directory.
+`src/lavania/paths.py` is the path authority. The default root is
+`~/.lavania`; tests set `LAVANIA_ROOT` to a temporary directory.
 
 | Artifact | Purpose |
 |---|---|
@@ -152,7 +152,7 @@ legacy completed activity can be read through a neutral adapter.
   `event:intent:*` records are read-only compatibility data.
 - At most one live Root exists.
 - A model export is redacted by default and written with mode `0600`.
-- A Persome-managed `HUMAN.md` is refreshed automatically; an unknown file at
+- A Lavania-managed `HUMAN.md` is refreshed automatically; an unknown file at
   that path is preserved instead of overwritten.
 - SQLite access uses `with fts.cursor() as conn:` so readers and the writer
   coexist under WAL mode.

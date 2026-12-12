@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import pytest
 
-from persome.capture import browser_detect as bd
+from lavania.capture import browser_detect as bd
 
 
 @pytest.fixture(autouse=True)
@@ -162,8 +162,8 @@ class TestParserDispatch:
     (possibly UNLISTED) browser — the headline behavior the generic detector buys."""
 
     def test_unlisted_http_handler_browser_routes_to_browser_parser(self):
-        from persome import parsers
-        from persome.parsers.web import BrowserParser
+        from lavania import parsers
+        from lavania.parsers.web import BrowserParser
 
         # An http handler in NO registry and NO _KNOWN_BROWSERS list (e.g. Doubao).
         bd.set_http_handlers_for_test({"com.bot.pc.doubao.browser"})
@@ -173,20 +173,20 @@ class TestParserDispatch:
         assert isinstance(parsers.parser_for_capture(unlisted, tree), BrowserParser)
 
     def test_non_browser_unregistered_app_routes_to_none(self):
-        from persome import parsers
+        from lavania import parsers
 
         bd.set_http_handlers_for_test({"com.tab-browser.Tabbit"})
         # VSCode: not registered, not an http handler, web content but no address bar.
         assert parsers.parser_for_capture("com.microsoft.VSCode", VSCODE) is None
 
     def test_no_crash_on_none_ax_tree(self):
-        from persome import parsers
-        from persome.parsers import _axtree
+        from lavania import parsers
+        from lavania.parsers import _axtree
 
         assert _axtree.frontmost_app(None) is None
         # Unregistered, non-browser bundle + no ax_tree → None (and no crash).
         assert parsers.parser_for_capture("com.unknown.app", None) is None
         # A registered browser still resolves via the registry even with no ax_tree.
-        from persome.parsers.web import BrowserParser
+        from lavania.parsers.web import BrowserParser
 
         assert isinstance(parsers.parser_for_capture("com.tab-browser.Tabbit", None), BrowserParser)

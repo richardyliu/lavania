@@ -7,7 +7,7 @@ import re
 import tokenize
 from pathlib import Path
 
-SRC = Path(__file__).resolve().parents[1] / "src" / "persome"
+SRC = Path(__file__).resolve().parents[1] / "src" / "lavania"
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 
 #: Python identifiers that must no longer appear as code (NAME tokens).

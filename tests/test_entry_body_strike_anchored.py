@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import sqlite3
 
-from persome.store import entries as entries_mod
-from persome.store import files as files_mod
-from persome.store import fts
+from lavania.store import entries as entries_mod
+from lavania.store import files as files_mod
+from lavania.store import fts
 
 
 def _superseded(conn: sqlite3.Connection, entry_id: str) -> int:

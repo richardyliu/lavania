@@ -8,7 +8,7 @@ prompt stays a general principle instead of hardcoding per-app rules.
 
 from __future__ import annotations
 
-from persome.timeline.aggregator import _focus_pane
+from lavania.timeline.aggregator import _focus_pane
 
 
 def test_extracts_region_after_marker_and_drops_chrome() -> None:

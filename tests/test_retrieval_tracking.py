@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from persome.store import entries as entries_mod
-from persome.store import fts
+from lavania.store import entries as entries_mod
+from lavania.store import fts
 
 
 def _new_count(conn, entry_id: str) -> int:
@@ -30,13 +30,13 @@ def test_search_increments_retrieval_count(ac_root: Path) -> None:
     with fts.cursor() as conn:
         entries_mod.create_file(
             conn,
-            name="project-persome.md",
-            description="Persome OSS project",
+            name="project-lavania.md",
+            description="Lavania OSS project",
             tags=["project"],
         )
         eid = entries_mod.append_entry(
             conn,
-            name="project-persome.md",
+            name="project-lavania.md",
             content="User chose Python CLI + daemon form factor.",
             tags=["project"],
         )

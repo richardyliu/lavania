@@ -24,7 +24,7 @@ import anthropic
 # threshold (4096 tokens on Opus/Haiku4.5, 2048 on Sonnet 4.6). The repeated
 # pseudo-rulebook keeps it well above 4 KB without injecting any volatile bytes.
 _SYSTEM_PROMPT_TEMPLATE = """You are a meticulous test fixture used by the
-persome prompt-caching probe. Your sole job is to acknowledge the
+lavania prompt-caching probe. Your sole job is to acknowledge the
 incoming question with a short factual reply.
 
 The following pseudo-rulebook exists purely to bulk up the cached prefix so
@@ -51,18 +51,18 @@ def main() -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument(
         "--base-url",
-        default=os.environ.get("PERSOME_LLM_BASE_URL", "https://api.anthropic.com"),
-        help="Anthropic-compatible base URL (default: PERSOME_LLM_BASE_URL or official API).",
+        default=os.environ.get("LAVANIA_LLM_BASE_URL", "https://api.anthropic.com"),
+        help="Anthropic-compatible base URL (default: LAVANIA_LLM_BASE_URL or official API).",
     )
     p.add_argument(
         "--model",
-        default=os.environ.get("PERSOME_CACHE_PROBE_MODEL", "claude-haiku-4-5"),
-        help="Model id to test (default: PERSOME_CACHE_PROBE_MODEL or claude-haiku-4-5).",
+        default=os.environ.get("LAVANIA_CACHE_PROBE_MODEL", "claude-haiku-4-5"),
+        help="Model id to test (default: LAVANIA_CACHE_PROBE_MODEL or claude-haiku-4-5).",
     )
     p.add_argument(
         "--api-key-env",
-        default="PERSOME_LLM_API_KEY",
-        help="Environment variable holding the API key (default: PERSOME_LLM_API_KEY).",
+        default="LAVANIA_LLM_API_KEY",
+        help="Environment variable holding the API key (default: LAVANIA_LLM_API_KEY).",
     )
     args = p.parse_args()
 

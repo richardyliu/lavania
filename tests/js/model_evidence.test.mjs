@@ -16,8 +16,8 @@ import {
 const oldPoint = {
   id: "point-old",
   content: "The user checked the original evidence.",
-  file_name: "project-persome.md",
-  receipt: "⟨point-old:project-persome.md⟩",
+  file_name: "project-lavania.md",
+  receipt: "⟨point-old:project-lavania.md⟩",
   status: "superseded",
 };
 const currentPoint = {

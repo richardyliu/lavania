@@ -7,8 +7,8 @@ pin the forwarding so it cannot regress.
 
 from __future__ import annotations
 
-from persome import config as config_mod
-from persome.timeline import tick
+from lavania import config as config_mod
+from lavania.timeline import tick
 
 
 def _capturing_cleanup(captured: dict):

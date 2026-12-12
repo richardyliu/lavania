@@ -13,18 +13,18 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from mcp.types import CallToolResult
 
-from persome import __version__, paths
-from persome import model as model_mod
-from persome.capture import s1_parser
-from persome.evomem.models import MemoryLayer, MemoryNode
-from persome.evomem.store import NodeStore
-from persome.mcp import captures as captures_mod
-from persome.mcp import model_projection
-from persome.mcp import server as mcp_server
-from persome.model import ModelBuildCoordinator, create_build_manifest
-from persome.store import entries as entries_mod
-from persome.store import fts, health_events, schema_faces
-from persome.timeline import store as timeline_store
+from lavania import __version__, paths
+from lavania import model as model_mod
+from lavania.capture import s1_parser
+from lavania.evomem.models import MemoryLayer, MemoryNode
+from lavania.evomem.store import NodeStore
+from lavania.mcp import captures as captures_mod
+from lavania.mcp import model_projection
+from lavania.mcp import server as mcp_server
+from lavania.model import ModelBuildCoordinator, create_build_manifest
+from lavania.store import entries as entries_mod
+from lavania.store import fts, health_events, schema_faces
+from lavania.timeline import store as timeline_store
 
 BUILD_KEYS = {
     "build_id",
@@ -301,9 +301,9 @@ def test_registered_get_model_snapshot_bounds_large_default_result(
 def test_stdio_get_model_snapshot_bounds_17_mib_canonical_snapshot(ac_root: Path) -> None:
     fts.initialize_runtime_schema()
     child_code = """
-from persome.config import Config
-from persome.mcp.server import build_server
-import persome.model as model
+from lavania.config import Config
+from lavania.mcp.server import build_server
+import lavania.model as model
 
 marker = "transport-private-marker-" + "x" * (17 * 1024 * 1024)
 snapshot = {
@@ -334,8 +334,8 @@ build_server(Config(), auth_enabled=False, include_http_routes=False).run()
 
     async def call_snapshot() -> CallToolResult:
         env = os.environ.copy()
-        env["PERSOME_ROOT"] = str(ac_root)
-        env["PERSOME_LLM_MOCK"] = "1"
+        env["LAVANIA_ROOT"] = str(ac_root)
+        env["LAVANIA_LLM_MOCK"] = "1"
         params = StdioServerParameters(command=sys.executable, args=["-c", child_code], env=env)
         async with (
             stdio_client(params) as (read, write),
@@ -671,8 +671,8 @@ def test_registered_get_model_snapshot_redacts_real_model_pages(ac_root: Path) -
 
 
 def test_registered_model_writes_invalidate_snapshot_cache(ac_root: Path, monkeypatch) -> None:
-    from persome.writer import agent as writer_agent
-    from persome.writer import correct as correct_mod
+    from lavania.writer import agent as writer_agent
+    from lavania.writer import correct as correct_mod
 
     build_calls: list[bool] = []
 
@@ -737,7 +737,7 @@ def test_registered_get_model_snapshot_full_returns_cli_hint_without_build(
     direct = model_projection.project_snapshot(_synthetic_snapshot(), redact=True, section="full")
 
     assert parsed["error"]["code"] == "full_snapshot_not_available_over_mcp"
-    assert parsed["full_export"]["command"].startswith("persome model export")
+    assert parsed["full_export"]["command"].startswith("lavania model export")
     assert direct["error"]["code"] == "full_snapshot_not_available_over_mcp"
 
 

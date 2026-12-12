@@ -10,9 +10,9 @@ from typing import Any
 
 import pytest
 
-from persome import paths
-from persome.model import build as model_build
-from persome.model import human
+from lavania import paths
+from lavania.model import build as model_build
+from lavania.model import human
 
 
 def _manifest(*, build_id: str | None = "build-1", status: str = "complete") -> dict[str, Any]:
@@ -123,9 +123,9 @@ def test_render_is_deterministic_safe_and_keeps_only_unknown_handles() -> None:
     assert 'root_id: "root-1"' in first
     assert 'visibility: "owner-only"' in first
     assert "redacted: false" in first
-    assert 'projection: "persome-model"' in first
+    assert 'projection: "lavania-model"' in first
 
-    portrait = first.split("## Persome's portrait of me", 1)[1].split("## Stable patterns", 1)[0]
+    portrait = first.split("## Lavania's portrait of me", 1)[1].split("## Stable patterns", 1)[0]
     assert "⟨Known Domain⟩" not in portrait
     assert "⟨Unrecognized Lens⟩" in portrait
     assert "![tracking](" not in portrait
@@ -218,7 +218,7 @@ def test_materialize_is_owner_only_and_atomically_replaces_managed_file(
 
 def test_materialize_preserves_unrecognized_existing_file(tmp_path: Path) -> None:
     target = tmp_path / "HUMAN.md"
-    unknown = '# My hand-written HUMAN.md\n\n---\nprojection: "persome-model"\n---\n'
+    unknown = '# My hand-written HUMAN.md\n\n---\nprojection: "lavania-model"\n---\n'
     target.write_text(unknown, encoding="utf-8")
     target.chmod(0o640)
     before = target.stat()
@@ -416,7 +416,7 @@ def test_materialize_recovers_journaled_post_exchange_crash(tmp_path: Path) -> N
 
     assert not stage.exists()
     assert "2026-07-13T12:00:03Z" in target.read_text(encoding="utf-8")
-    assert list(tmp_path.glob(".HUMAN.md.persome-stage.*")) == []
+    assert list(tmp_path.glob(".HUMAN.md.lavania-stage.*")) == []
 
 
 def test_materialize_ignores_truncated_transaction_tail(tmp_path: Path) -> None:
@@ -460,7 +460,7 @@ def test_materialize_fails_closed_when_atomic_exchange_is_unavailable(
     after = target.stat()
     assert after.st_ino == before.st_ino
     assert target.read_bytes() == before_content
-    assert list(tmp_path.glob(".HUMAN.md.persome-stage.*")) == []
+    assert list(tmp_path.glob(".HUMAN.md.lavania-stage.*")) == []
     assert (tmp_path / ".HUMAN.md.lock").read_bytes() == b""
 
 
@@ -474,7 +474,7 @@ def test_sync_writes_truthful_cold_start_placeholder(
     def generation():
         yield manifest
 
-    monkeypatch.setattr("persome.model.build.live_model_generation", generation)
+    monkeypatch.setattr("lavania.model.build.live_model_generation", generation)
 
     target = human.sync_live_human_markdown()
     rendered = target.read_text(encoding="utf-8")
@@ -503,12 +503,12 @@ def test_sync_is_noop_when_build_schema_and_renderer_match(
     def generation():
         yield snapshot["build"]
 
-    monkeypatch.setattr("persome.model.build.live_model_generation", generation)
+    monkeypatch.setattr("lavania.model.build.live_model_generation", generation)
 
     def fail_if_rebuilt(*args: Any, **kwargs: Any) -> dict[str, Any]:
         raise AssertionError("matching HUMAN.md must not rebuild the live snapshot")
 
-    monkeypatch.setattr("persome.model.build._build_live_snapshot_from_manifest", fail_if_rebuilt)
+    monkeypatch.setattr("lavania.model.build._build_live_snapshot_from_manifest", fail_if_rebuilt)
 
     assert human.sync_live_human_markdown() == ac_root / "HUMAN.md"
     after = target.stat()

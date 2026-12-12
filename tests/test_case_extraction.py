@@ -7,11 +7,11 @@ from datetime import datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
 
-from persome.evomem.engine import EvoMemory
-from persome.evomem.models import MemoryLayer
-from persome.store import fts
-from persome.timeline import store as tl_store
-from persome.writer import case_extractor
+from lavania.evomem.engine import EvoMemory
+from lavania.evomem.models import MemoryLayer
+from lavania.store import fts
+from lavania.timeline import store as tl_store
+from lavania.writer import case_extractor
 
 # ── helpers ─────────────────────────────────────────────────────────────────
 

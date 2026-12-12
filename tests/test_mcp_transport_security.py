@@ -12,8 +12,8 @@ from __future__ import annotations
 
 from mcp.server.transport_security import TransportSecurityMiddleware
 
-from persome.config import Config
-from persome.mcp.server import build_server
+from lavania.config import Config
+from lavania.mcp.server import build_server
 
 
 def _middleware() -> TransportSecurityMiddleware:
@@ -25,7 +25,7 @@ def _middleware() -> TransportSecurityMiddleware:
 
 def test_native_local_client_passes() -> None:
     mw = _middleware()
-    # Local Host on any port (wildcard) — covers both the default 8742 and the Persome 8773.
+    # Local Host on any port (wildcard) — covers both the default 8742 and the Lavania 8773.
     assert mw._validate_host("127.0.0.1:8773") is True
     assert mw._validate_host("localhost:8773") is True
     assert mw._validate_host("127.0.0.1:8742") is True

@@ -12,11 +12,11 @@ from __future__ import annotations
 import json
 from types import SimpleNamespace
 
-from persome import config as config_mod
-from persome.store import contradictions as contradictions_store
-from persome.store import entries as entries_mod
-from persome.store import fts
-from persome.writer import contradiction_check as check
+from lavania import config as config_mod
+from lavania.store import contradictions as contradictions_store
+from lavania.store import entries as entries_mod
+from lavania.store import fts
+from lavania.writer import contradiction_check as check
 
 
 def _resp(payload: dict):

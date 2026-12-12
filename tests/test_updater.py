@@ -15,13 +15,13 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from persome import cli, paths, updater
+from lavania import cli, paths, updater
 
 
 def _source_tree(root: Path) -> Path:
-    (root / "src" / "persome").mkdir(parents=True)
+    (root / "src" / "lavania").mkdir(parents=True)
     (root / "pyproject.toml").write_text(
-        '[project]\nname = "persome-core"\nversion = "0.0.0"\n',
+        '[project]\nname = "lavania-core"\nversion = "0.0.0"\n',
         encoding="utf-8",
     )
     (root / "uv.lock").write_text("version = 1\n", encoding="utf-8")
@@ -36,7 +36,7 @@ def test_external_package_install_requires_public_distribution_and_no_managed_ve
     monkeypatch.setattr(
         importlib.metadata,
         "distribution",
-        lambda name: object() if name == "personal-model" else None,
+        lambda name: object() if name == "lavania" else None,
     )
     assert updater.is_external_package_install() is True
 
@@ -60,11 +60,11 @@ def _begin_transaction(*, launchagent: bool = False) -> str:
 
 def _write_candidate_marker(directory: Path, transaction_id: str) -> None:
     directory.mkdir(parents=True, exist_ok=True)
-    executable = directory / "bin" / "persome"
+    executable = directory / "bin" / "lavania"
     executable.parent.mkdir(parents=True, exist_ok=True)
     executable.write_text("#!/bin/sh\nprintf 'candidate runtime\\n'\n", encoding="utf-8")
     executable.chmod(0o700)
-    marker = directory / ".persome-update-transaction"
+    marker = directory / ".lavania-update-transaction"
     marker.write_text(transaction_id + "\n", encoding="utf-8")
     marker.chmod(0o600)
 
@@ -89,7 +89,7 @@ def test_source_rejects_symlinked_installer(tmp_path: Path) -> None:
     installer.unlink()
     installer.symlink_to(tmp_path / "attacker.sh")
 
-    with pytest.raises(updater.UpdateError, match="complete Persome"):
+    with pytest.raises(updater.UpdateError, match="complete Lavania"):
         updater._validate_source(root)
 
 
@@ -134,7 +134,7 @@ def test_official_source_is_a_fresh_shallow_main_clone(
 def test_stop_runtime_terminates_daemon_after_disabling_launchagent(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    process = updater.runtime_pid.ProcessIdentity(4242, os.getuid(), 1.0, "persome start")
+    process = updater.runtime_pid.ProcessIdentity(4242, os.getuid(), 1.0, "lavania start")
     calls: list[object] = []
     monkeypatch.setattr(updater, "_running_daemon_process", lambda: process)
     monkeypatch.setattr(updater, "launchagent_is_loaded", lambda: True)
@@ -164,7 +164,7 @@ def test_stop_runtime_rejects_live_daemon_with_unverifiable_generation(
         4242,
         os.getuid(),
         1.0,
-        "/tmp/persome start --foreground",
+        "/tmp/lavania start --foreground",
     )
     monkeypatch.setattr(updater.runtime_pid, "inspect_process", lambda _pid: process)
     monkeypatch.setattr(updater, "launchagent_is_loaded", lambda: False)
@@ -201,16 +201,16 @@ def test_installer_uses_update_mode_without_shell_interpolation(
     assert seen["kwargs"]["start_new_session"] is True  # type: ignore[index]
     assert seen["kwargs"]["pass_fds"] == (91,)  # type: ignore[index]
     env = seen["kwargs"]["env"]  # type: ignore[index]
-    assert env["PERSOME_ROOT"] == str(paths.root())
-    assert env["PERSOME_INSTALL_HOME"] == str(paths.root())
+    assert env["LAVANIA_ROOT"] == str(paths.root())
+    assert env["LAVANIA_INSTALL_HOME"] == str(paths.root())
     assert "SSL_CERT_FILE" not in env
     assert "PYTHONEXECUTABLE" not in env
     assert "PYTHONPATH" not in env
     assert "PYTHONPLATLIBDIR" not in env
-    assert env["PERSOME_UPDATE_DEFER_COMMIT"] == "1"
-    assert env["PERSOME_UPDATE_REPLACEMENT"] == str(paths.root() / "venv.replacement.update")
-    assert env["PERSOME_UPDATE_TRANSACTION_ID"] == transaction_id
-    assert env["PERSOME_UPDATE_LOCK_FD"] == "91"
+    assert env["LAVANIA_UPDATE_DEFER_COMMIT"] == "1"
+    assert env["LAVANIA_UPDATE_REPLACEMENT"] == str(paths.root() / "venv.replacement.update")
+    assert env["LAVANIA_UPDATE_TRANSACTION_ID"] == transaction_id
+    assert env["LAVANIA_UPDATE_LOCK_FD"] == "91"
 
 
 def test_installer_candidate_preparation_never_touches_active_venv(
@@ -220,10 +220,10 @@ def test_installer_candidate_preparation_never_touches_active_venv(
     (source_root / "install.sh").write_text(
         "#!/bin/bash\n"
         "set -euo pipefail\n"
-        'mkdir -p "$PERSOME_UPDATE_REPLACEMENT/bin"\n'
-        'printf "%s\\n" "$PERSOME_UPDATE_TRANSACTION_ID" '
-        '> "$PERSOME_UPDATE_REPLACEMENT/.persome-update-transaction"\n'
-        'chmod 0600 "$PERSOME_UPDATE_REPLACEMENT/.persome-update-transaction"\n',
+        'mkdir -p "$LAVANIA_UPDATE_REPLACEMENT/bin"\n'
+        'printf "%s\\n" "$LAVANIA_UPDATE_TRANSACTION_ID" '
+        '> "$LAVANIA_UPDATE_REPLACEMENT/.lavania-update-transaction"\n'
+        'chmod 0600 "$LAVANIA_UPDATE_REPLACEMENT/.lavania-update-transaction"\n',
         encoding="utf-8",
     )
     source = updater.UpdateSource(source_root, "c" * 40, False)
@@ -245,7 +245,7 @@ def test_interrupted_installer_waits_for_transaction_rollback(
 ) -> None:
     source = updater.UpdateSource(_source_tree(tmp_path / "source"), "c" * 40, False)
     signals: list[tuple[int, int]] = []
-    binary = paths.root() / "venv" / "bin" / "persome"
+    binary = paths.root() / "venv" / "bin" / "lavania"
     binary.parent.mkdir(parents=True)
     binary.write_text("", encoding="utf-8")
     binary.chmod(0o755)
@@ -283,7 +283,7 @@ def test_second_interrupt_does_not_kill_transaction_rollback(
     ac_root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     source = updater.UpdateSource(_source_tree(tmp_path / "source"), "c" * 40, False)
-    binary = paths.root() / "venv" / "bin" / "persome"
+    binary = paths.root() / "venv" / "bin" / "lavania"
     binary.parent.mkdir(parents=True)
     binary.write_text("", encoding="utf-8")
     binary.chmod(0o755)
@@ -348,7 +348,7 @@ def test_interrupt_after_installer_exits_zero_still_cancels(
 def test_failed_update_recovers_background_runtime(
     ac_root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    binary = paths.root() / "venv" / "bin" / "persome"
+    binary = paths.root() / "venv" / "bin" / "lavania"
     binary.parent.mkdir(parents=True)
     binary.write_text("", encoding="utf-8")
     binary.chmod(0o755)
@@ -365,7 +365,7 @@ def test_failed_update_recovers_background_runtime(
 def test_launchagent_restore_uses_new_binary_and_waits_for_running_state(
     ac_root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    binary = paths.root() / "venv" / "bin" / "persome"
+    binary = paths.root() / "venv" / "bin" / "lavania"
     binary.parent.mkdir(parents=True)
     binary.write_text("", encoding="utf-8")
     binary.chmod(0o755)
@@ -455,13 +455,13 @@ def test_cli_update_runs_download_stop_install_and_restore(
         "clear",
         ("cleanup", cleanup),
     ]
-    assert "Persome update complete" in result.output
+    assert "Lavania update complete" in result.output
     assert "personal data were" in result.output
     assert "preserved" in result.output
-    assert "Restart every editor/client connected to Persome" in result.output
+    assert "Restart every editor/client connected to Lavania" in result.output
     assert "previous release" in result.output
     assert "Reopen any /model tab from before the update" in result.output
-    assert "persome model open" in result.output
+    assert "lavania model open" in result.output
     assert "Checking for an interrupted update" in result.output
     assert "Downloading the latest official main revision" in result.output
 
@@ -612,18 +612,18 @@ def test_existing_install_delegates_to_transactional_update(
     record = tmp_path / "delegated.txt"
     python.write_text(
         "#!/bin/bash\n"
-        'printf "%s\\n" "$@" > "$PERSOME_DELEGATION_RECORD"\n'
-        'printf "%s\\n" "$PERSOME_ROOT" "$PYTHONPATH" >> "$PERSOME_DELEGATION_RECORD"\n'
-        'printf "marker=%s\\n" "${PERSOME_UPDATE_INFER_LAUNCHAGENT_FROM_PLIST:-0}" '
-        '>> "$PERSOME_DELEGATION_RECORD"\n',
+        'printf "%s\\n" "$@" > "$LAVANIA_DELEGATION_RECORD"\n'
+        'printf "%s\\n" "$LAVANIA_ROOT" "$PYTHONPATH" >> "$LAVANIA_DELEGATION_RECORD"\n'
+        'printf "marker=%s\\n" "${LAVANIA_UPDATE_INFER_LAUNCHAGENT_FROM_PLIST:-0}" '
+        '>> "$LAVANIA_DELEGATION_RECORD"\n',
         encoding="utf-8",
     )
     python.chmod(0o755)
     repo = Path(__file__).resolve().parents[1]
     env = {
         **os.environ,
-        "PERSOME_INSTALL_HOME": str(root),
-        "PERSOME_DELEGATION_RECORD": str(record),
+        "LAVANIA_INSTALL_HOME": str(root),
+        "LAVANIA_DELEGATION_RECORD": str(record),
     }
 
     result = subprocess.run(
@@ -639,7 +639,7 @@ def test_existing_install_delegates_to_transactional_update(
     assert "bootstrapping the current source-tree updater" in result.stdout
     assert record.read_text(encoding="utf-8").splitlines() == [
         "-m",
-        "persome",
+        "lavania",
         "update",
         "--source",
         str(repo),
@@ -658,12 +658,12 @@ def test_previous_updater_parent_enables_legacy_handoff_only_for_compatibility(
     record = tmp_path / "delegated.txt"
     python.write_text(
         "#!/bin/bash\n"
-        'printf "%s" "${PERSOME_UPDATE_INFER_LAUNCHAGENT_FROM_PLIST:-0}" '
-        '> "$PERSOME_DELEGATION_RECORD"\n',
+        'printf "%s" "${LAVANIA_UPDATE_INFER_LAUNCHAGENT_FROM_PLIST:-0}" '
+        '> "$LAVANIA_DELEGATION_RECORD"\n',
         encoding="utf-8",
     )
     python.chmod(0o755)
-    wrapper = tmp_path / "persome"
+    wrapper = tmp_path / "lavania"
     wrapper.write_text('#!/bin/bash\n/bin/bash "$2" --update\n', encoding="utf-8")
     wrapper.chmod(0o755)
     repo = Path(__file__).resolve().parents[1]
@@ -673,8 +673,8 @@ def test_previous_updater_parent_enables_legacy_handoff_only_for_compatibility(
         cwd=repo,
         env={
             **os.environ,
-            "PERSOME_INSTALL_HOME": str(root),
-            "PERSOME_DELEGATION_RECORD": str(record),
+            "LAVANIA_INSTALL_HOME": str(root),
+            "LAVANIA_DELEGATION_RECORD": str(record),
         },
         capture_output=True,
         text=True,
@@ -701,7 +701,7 @@ def test_update_signal_restores_old_venv_with_real_bash(
     (active / "new-marker").write_text("new", encoding="utf-8")
     (backup / "old-marker").write_text("old", encoding="utf-8")
     env_file = root / "env"
-    env_file.write_text("PERSOME_LLM_API_KEY=preserved\n", encoding="utf-8")
+    env_file.write_text("LAVANIA_LLM_API_KEY=preserved\n", encoding="utf-8")
     harness = (
         transaction_code
         + "\n"
@@ -725,7 +725,7 @@ def test_update_signal_restores_old_venv_with_real_bash(
     assert (active / "old-marker").read_text(encoding="utf-8") == "old"
     assert not (active / "new-marker").exists()
     assert not backup.exists()
-    assert env_file.read_text(encoding="utf-8") == "PERSOME_LLM_API_KEY=preserved\n"
+    assert env_file.read_text(encoding="utf-8") == "LAVANIA_LLM_API_KEY=preserved\n"
 
 
 def test_update_mode_skips_setup_prompts_but_keeps_runtime_proof() -> None:
@@ -734,11 +734,11 @@ def test_update_mode_skips_setup_prompts_but_keeps_runtime_proof() -> None:
     assert "--update" in script
     assert "UPDATE_MODE=1" in script
     assert "update mode: preserving the existing LLM profile and credentials" in script
-    assert "PERSOME_UPDATE_DEFER_COMMIT" in script
-    assert "PERSOME_UPDATE_TRANSACTION_ID" in script
-    assert "PERSOME_UPDATE_LOCK_FD" in script
+    assert "LAVANIA_UPDATE_DEFER_COMMIT" in script
+    assert "LAVANIA_UPDATE_TRANSACTION_ID" in script
+    assert "LAVANIA_UPDATE_LOCK_FD" in script
     assert "venv.replacement.update" in script
-    assert "final Runtime proof and commit are owned by persome update" in script
+    assert "final Runtime proof and commit are owned by lavania update" in script
     assert script.index("defer_install_commit\n") < script.index("run_onboarding\n")
     assert "restoring the previous virtualenv" in script
     assert "discarding the inactive update candidate" in script
@@ -748,7 +748,7 @@ def test_update_mode_skips_setup_prompts_but_keeps_runtime_proof() -> None:
 
 @pytest.mark.parametrize(
     "missing_variable",
-    ["PERSOME_UPDATE_TRANSACTION_ID", "PERSOME_UPDATE_LOCK_FD"],
+    ["LAVANIA_UPDATE_TRANSACTION_ID", "LAVANIA_UPDATE_LOCK_FD"],
 )
 def test_internal_deferred_install_flags_cannot_bypass_transaction_validation(
     tmp_path: Path, missing_variable: str
@@ -777,11 +777,11 @@ def test_internal_deferred_install_flags_cannot_bypass_transaction_validation(
     fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
     env = {
         **os.environ,
-        "PERSOME_INSTALL_HOME": str(root),
-        "PERSOME_UPDATE_DEFER_COMMIT": "1",
-        "PERSOME_UPDATE_REPLACEMENT": str(root / "venv.replacement.update"),
-        "PERSOME_UPDATE_TRANSACTION_ID": transaction_id,
-        "PERSOME_UPDATE_LOCK_FD": str(descriptor),
+        "LAVANIA_INSTALL_HOME": str(root),
+        "LAVANIA_UPDATE_DEFER_COMMIT": "1",
+        "LAVANIA_UPDATE_REPLACEMENT": str(root / "venv.replacement.update"),
+        "LAVANIA_UPDATE_TRANSACTION_ID": transaction_id,
+        "LAVANIA_UPDATE_LOCK_FD": str(descriptor),
     }
     env.pop(missing_variable)
     repo = Path(__file__).resolve().parents[1]
@@ -831,11 +831,11 @@ def test_internal_deferred_install_rejects_mismatched_state_nonce(tmp_path: Path
             cwd=repo,
             env={
                 **os.environ,
-                "PERSOME_INSTALL_HOME": str(root),
-                "PERSOME_UPDATE_DEFER_COMMIT": "1",
-                "PERSOME_UPDATE_REPLACEMENT": str(root / "venv.replacement.update"),
-                "PERSOME_UPDATE_TRANSACTION_ID": "b" * 32,
-                "PERSOME_UPDATE_LOCK_FD": str(descriptor),
+                "LAVANIA_INSTALL_HOME": str(root),
+                "LAVANIA_UPDATE_DEFER_COMMIT": "1",
+                "LAVANIA_UPDATE_REPLACEMENT": str(root / "venv.replacement.update"),
+                "LAVANIA_UPDATE_TRANSACTION_ID": "b" * 32,
+                "LAVANIA_UPDATE_LOCK_FD": str(descriptor),
             },
             pass_fds=(descriptor,),
             capture_output=True,
@@ -878,11 +878,11 @@ def test_internal_deferred_install_rejects_an_unlocked_descriptor(tmp_path: Path
             cwd=repo,
             env={
                 **os.environ,
-                "PERSOME_INSTALL_HOME": str(root),
-                "PERSOME_UPDATE_DEFER_COMMIT": "1",
-                "PERSOME_UPDATE_REPLACEMENT": str(root / "venv.replacement.update"),
-                "PERSOME_UPDATE_TRANSACTION_ID": transaction_id,
-                "PERSOME_UPDATE_LOCK_FD": str(descriptor),
+                "LAVANIA_INSTALL_HOME": str(root),
+                "LAVANIA_UPDATE_DEFER_COMMIT": "1",
+                "LAVANIA_UPDATE_REPLACEMENT": str(root / "venv.replacement.update"),
+                "LAVANIA_UPDATE_TRANSACTION_ID": transaction_id,
+                "LAVANIA_UPDATE_LOCK_FD": str(descriptor),
             },
             pass_fds=(descriptor,),
             capture_output=True,
@@ -934,11 +934,11 @@ def test_internal_deferred_install_accepts_matching_nonce_and_inherited_lock(
             env={
                 **os.environ,
                 "PATH": f"{fake_bin}{os.pathsep}{os.environ['PATH']}",
-                "PERSOME_INSTALL_HOME": str(root),
-                "PERSOME_UPDATE_DEFER_COMMIT": "1",
-                "PERSOME_UPDATE_REPLACEMENT": str(root / "venv.replacement.update"),
-                "PERSOME_UPDATE_TRANSACTION_ID": transaction_id,
-                "PERSOME_UPDATE_LOCK_FD": str(descriptor),
+                "LAVANIA_INSTALL_HOME": str(root),
+                "LAVANIA_UPDATE_DEFER_COMMIT": "1",
+                "LAVANIA_UPDATE_REPLACEMENT": str(root / "venv.replacement.update"),
+                "LAVANIA_UPDATE_TRANSACTION_ID": transaction_id,
+                "LAVANIA_UPDATE_LOCK_FD": str(descriptor),
             },
             pass_fds=(descriptor,),
             capture_output=True,
@@ -965,7 +965,7 @@ def test_update_lock_rejects_a_concurrent_updater(ac_root: Path) -> None:
 def test_final_proof_executes_installed_binary_with_clean_environment(
     ac_root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    binary = paths.root() / "venv" / "bin" / "persome"
+    binary = paths.root() / "venv" / "bin" / "lavania"
     binary.parent.mkdir(parents=True)
     binary.write_text("#!/bin/bash\n", encoding="utf-8")
     binary.chmod(0o755)
@@ -1001,29 +1001,29 @@ def test_legacy_updater_handoff_recovers_launchagent_ownership(
     monkeypatch.setattr(
         updater.launchagent,
         "configured_runtime_binary",
-        lambda: "/tmp/example/persome",
+        lambda: "/tmp/example/lavania",
     )
-    monkeypatch.setenv("PERSOME_UPDATE_INFER_LAUNCHAGENT_FROM_PLIST", "1")
+    monkeypatch.setenv("LAVANIA_UPDATE_INFER_LAUNCHAGENT_FROM_PLIST", "1")
 
     assert updater.launchagent_should_be_restored() is True
 
-    monkeypatch.delenv("PERSOME_UPDATE_INFER_LAUNCHAGENT_FROM_PLIST")
+    monkeypatch.delenv("LAVANIA_UPDATE_INFER_LAUNCHAGENT_FROM_PLIST")
     assert updater.launchagent_should_be_restored() is False
 
 
 def test_legacy_handoff_accepts_the_normal_executable_shim_plist(
     ac_root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    binary = tmp_path / "bin" / "persome"
+    binary = tmp_path / "bin" / "lavania"
     binary.parent.mkdir()
     binary.write_text("#!/bin/bash\n", encoding="utf-8")
     binary.chmod(0o755)
-    plist = tmp_path / "com.persome.runtime.plist"
+    plist = tmp_path / "com.lavania.daemon.plist"
     monkeypatch.setattr(updater.launchagent, "plist_path", lambda: plist)
     updater.launchagent.write_plist(str(binary))
     monkeypatch.setattr(updater, "launchagent_is_loaded", lambda: False)
     monkeypatch.setattr(updater.launchagent, "owner_intended", lambda: False)
-    monkeypatch.setenv("PERSOME_UPDATE_INFER_LAUNCHAGENT_FROM_PLIST", "1")
+    monkeypatch.setenv("LAVANIA_UPDATE_INFER_LAUNCHAGENT_FROM_PLIST", "1")
 
     assert updater.launchagent_should_be_restored() is True
 
@@ -1031,7 +1031,7 @@ def test_legacy_handoff_accepts_the_normal_executable_shim_plist(
 def test_legacy_foreground_handoff_does_not_attempt_impossible_process_group_move(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("PERSOME_UPDATE_INFER_LAUNCHAGENT_FROM_PLIST", "1")
+    monkeypatch.setenv("LAVANIA_UPDATE_INFER_LAUNCHAGENT_FROM_PLIST", "1")
     monkeypatch.setattr(
         updater.os,
         "setpgid",
@@ -1120,7 +1120,7 @@ def test_committed_candidate_console_script_survives_directory_exchange(
     updater.cleanup_committed_install(cleanup)
 
     result = subprocess.run(
-        [str(active / "bin" / "persome")],
+        [str(active / "bin" / "lavania")],
         check=False,
         capture_output=True,
         text=True,
@@ -1139,7 +1139,7 @@ def test_activation_rejects_candidate_with_absolute_inactive_shebang(
     (active / "old").write_text("old", encoding="utf-8")
     transaction_id = _begin_transaction()
     _write_candidate_marker(candidate, transaction_id)
-    executable = candidate / "bin" / "persome"
+    executable = candidate / "bin" / "lavania"
     executable.write_text(
         f"#!{candidate}/bin/python\nprint('wrong interpreter')\n",
         encoding="utf-8",
@@ -1201,7 +1201,7 @@ def test_commit_never_creates_a_missing_active_venv_window(ac_root: Path) -> Non
     assert (cleanup / "old").exists()
     assert not candidate.exists()
     updater.clear_update_state()
-    assert not (active / ".persome-update-transaction").exists()
+    assert not (active / ".lavania-update-transaction").exists()
 
 
 def test_committed_interruption_reproves_final_runtime_before_clearing_state(

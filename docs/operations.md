@@ -19,19 +19,19 @@ compile the Swift AX helpers.
 
 | Permission | Required | Purpose | Effect when disabled |
 |---|---|---|---|
-| Accessibility | yes for daemon-mode live collection | lets the source-versioned `mac-ax-helper` and optional `mac-ax-watcher` read focused AX structure and events | daemon remains healthy but produces no useful live AX captures |
+| Accessibility | yes for daemon-mode live collection | lets the source-versioned `lavania-ax-helper` and optional `lavania-ax-watcher` read focused AX structure and events | daemon remains healthy but produces no useful live AX captures |
 | Screen Recording | yes when screenshots or effective OCR are enabled | supplies focused-window pixels to local OCR and encrypted screenshot retention | AX collection continues; pixel features are unavailable |
 | Full Disk Access | no | not used | no effect |
 | Automation / Apple Events | no | not used by the Runtime | no effect |
 
 Accessibility belongs to the native executables that actually call AX, not to
 the terminal or Python daemon that launches them. Onboarding requests and probes
-`mac-ax-helper` first and, when `event_driven=true`, `mac-ax-watcher` separately.
+`lavania-ax-helper` first and, when `event_driven=true`, `lavania-ax-watcher` separately.
 Screen Recording is checked by the Runtime process that captures pixels. If the
-Runtime lifecycle or helper source changes, rerun `persome onboard` and let it
+Runtime lifecycle or helper source changes, rerun `lavania onboard` and let it
 name any new principal explicitly.
 
-Interactive `install.sh` runs `persome onboard`. Standard daemon mode presents
+Interactive `install.sh` runs `lavania onboard`. Standard daemon mode presents
 separate native dialogs for the helper and watcher Accessibility grants, then
 Screen Recording when the configured pixel policy requires it. It starts the
 final lifecycle owner, verifies its isolated OCR worker when enabled, and writes
@@ -47,9 +47,9 @@ OCR load can take up to two minutes; repeated runs publish progress and normally
 reuse the worker.
 
 `[capture].ocr_policy` makes intent durable: `auto` is a fresh/unconfigured
-state, while `enabled` and `disabled` are explicit choices. `persome onboard`
-without `--tier` preserves the current choice; `persome onboard --tier tiny` or
-`persome ocr setup` enables OCR, and `persome ocr disable` records the opt-out.
+state, while `enabled` and `disabled` are explicit choices. `lavania onboard`
+without `--tier` preserves the current choice; `lavania onboard --tier tiny` or
+`lavania ocr setup` enables OCR, and `lavania ocr disable` records the opt-out.
 The final notification is non-blocking.
 
 Each compiled AX helper lives at an immutable
@@ -60,7 +60,7 @@ and old helper path.
 
 ## Local paths
 
-`PERSOME_ROOT` overrides the default `~/.persome` root.
+`LAVANIA_ROOT` overrides the default `~/.lavania` root.
 
 | Path under the root | Contents |
 |---|---|
@@ -69,7 +69,7 @@ and old helper path.
 | `capture-buffer/` | AX text and optional encrypted screenshot payloads |
 | `memory/` | readable Markdown memory |
 | `index.db` | FTS, canonical evomem nodes, relations, sessions, and geometry |
-| `chat-history/`, `skills/` | legacy Chat-era data from older releases; purged by `persome clean all` (stale Chat-era `logs/chat.log*` files are removed at startup) |
+| `chat-history/`, `skills/` | legacy Chat-era data from older releases; purged by `lavania clean all` (stale Chat-era `logs/chat.log*` files are removed at startup) |
 | `exports/` | redacted model exports by default; mode `0600` |
 | `backup/` | SQLite safety snapshots containing personal model state |
 | `logs/` | daemon and launchd logs; may contain operational context |
@@ -86,35 +86,35 @@ and old helper path.
 | `venv/` | dedicated installer environment; code, not personal data |
 
 Treat the whole root as sensitive. Backups and exports are copies of personal
-data, not harmless metadata. Persome enforces `0700` on the root/data
+data, not harmless metadata. Lavania enforces `0700` on the root/data
 directories and `0600` on sensitive files, repairs legacy modes once after an
 upgrade, and gives its LaunchAgent umask `0077`.
 
 `HUMAN.md` is regenerated from the model without capture or an LLM call. A
 valid pre-existing Root is backfilled during daemon startup or onboarding; no
 Root produces an honest forming placeholder. Refreshes overwrite only the
-Persome-managed projection marker. An unknown file at that path is left in
+Lavania-managed projection marker. An unknown file at that path is left in
 place and reported rather than adopted or overwritten.
 
 ## Startup recovery
 
 When the Runtime is stopped, startup validates `index.db` before opening it.
-If only a derived search index is malformed, Persome rebuilds `captures_fts`
+If only a derived search index is malformed, Lavania rebuilds `captures_fts`
 from authoritative `captures` rows and `entries` from Markdown/evo_nodes. It
 also handles older SQLite builds that collapse both damaged FTS projections
 into a generic malformed-database error, while verifying every regular table
 before the narrow index reset. Core database damage is still quarantined as
-`index.db.corrupt.<timestamp>` for inspection. Persome then restores the newest
+`index.db.corrupt.<timestamp>` for inspection. Lavania then restores the newest
 structurally verified daily snapshot when one exists and reconciles the current
 Markdown memory projection without making LLM calls. Without a usable snapshot,
 it still rebuilds the retrieval projection and Point state from Markdown; the
 recovery marker lists database-only components that could not be reconstructed.
 In both cases the old `model-build.json` is invalidated, because Faces, Volumes,
-and Root must be verified by a fresh `persome model build` rather than reported
+and Root must be verified by a fresh `lavania model build` rather than reported
 as a completed build from stale metadata. Details and recovered row counts are
 written to `.integrity-recovery.json`.
 
-Before moving a damaged database, Persome atomically writes
+Before moving a damaged database, Lavania atomically writes
 `.integrity-recovery.pending.json` with the exact quarantine destination and
 phase. If the process exits after quarantine, snapshot copy, or projection
 replay, the next stopped-Runtime startup resumes that journal instead of
@@ -122,7 +122,7 @@ treating a missing `index.db` as a clean install. The journal is removed only
 after a completed recovery marker is durable. Snapshot recovery remains
 best-effort: the marker records its timestamp and warns that writes since that
 snapshot may be absent. Retained capture-buffer JSON can be reconciled with
-`persome rebuild-captures-index --merge` when the marker reports a pending
+`lavania rebuild-captures-index --merge` when the marker reports a pending
 replay. Stop the Runtime before running this offline reconciliation, then start
 it again afterward. Recovery mode preserves older snapshot-backed captures
 whose buffer JSON has already aged out; the command without `--merge` remains
@@ -133,7 +133,7 @@ to a timestamped forensic quarantine before normal integrity checks continue;
 they do not become permanent startup blockers.
 
 Config replacement has its own earlier intent journal,
-`.integrity-config-recovery.pending.json`. Persome writes it before moving a
+`.integrity-config-recovery.pending.json`. Lavania writes it before moving a
 corrupt `config.toml`, and keeps database replay authority unknown until the
 database is verified or restored. A structurally complete `evo_nodes` table in
 a snapshot is not by itself proof of evomem authority: it can be a lagging
@@ -146,39 +146,39 @@ rebuilt the retrieval projection; an evomem choice also reprojects canonical
 nodes to Markdown. This prevents a crash-created default from silently choosing
 either source.
 
-The running daemon owns active SQLite writes, so `persome status`, MCP clients,
-and a second `persome start` do not repair or quarantine an open database.
+The running daemon owns active SQLite writes, so `lavania status`, MCP clients,
+and a second `lavania start` do not repair or quarantine an open database.
 
 Runtime startup also fails closed on ambiguous process state. `.daemon.lock`
 serializes concurrent starters for the daemon's entire lifetime; `.pid` is
 resolved against current-user ownership, executable/command, process start
 time, and the generation in `.runtime-state.json` before any signal. Never
 manually signal or delete state based only on the numeric PID. Stop the owning
-Desktop app or LaunchAgent first when a live Persome process has an invalid
+Desktop app or LaunchAgent first when a live Lavania process has an invalid
 generation receipt.
 
 ## Lifecycle and first recall
 
 ```bash
-persome onboard
-persome llm status --check
-persome ocr status --check
-persome doctor
-persome status
-persome pause
-persome resume
-persome stop
+lavania onboard
+lavania llm status --check
+lavania ocr status --check
+lavania doctor
+lavania status
+lavania pause
+lavania resume
+lavania stop
 ```
 
-`persome onboard` leaves the proved Runtime running. A following `persome start`
+`lavania onboard` leaves the proved Runtime running. A following `lavania start`
 should report that it is already running; stopping and starting again is not
-part of normal installation or update. Use `persome start` only when status says
+part of normal installation or update. Use `lavania start` only when status says
 the Runtime is safely stopped.
 
 ## Update the Runtime
 
 ```bash
-persome update
+lavania update
 ```
 
 The updater fetches a fresh shallow copy of official `main` instead of editing a
@@ -188,7 +188,7 @@ After stopping either the background daemon or owner LaunchAgent, the updater
 atomically exchanges those directories in one same-filesystem kernel operation,
 restores the prior owner with the new executable, and runs mode-aware onboarding
 against that final generation. Configuration, secrets, capture history, memory,
-model state, logs, `ocr_policy`, and lifecycle intent under `PERSOME_ROOT` are
+model state, logs, `ocr_policy`, and lifecycle intent under `LAVANIA_ROOT` are
 not replaced.
 
 The exchanged old venv remains at `venv.replacement.update` until permission,
@@ -199,30 +199,30 @@ transaction marker plus fsynced `preparing`/`prepared`/`activated`/`committing`
 state makes crashes on either side of the exchange deterministic to recover.
 INT, TERM, and HUP share that recovery path; further signals cannot interrupt
 rollback. Concurrent updates are serialized by the owner-only root lock.
-Invoking `bash install.sh` from a checkout when Persome is already installed
-delegates to `persome update --source <checkout>` so manual reinstalls receive
+Invoking `bash install.sh` from a checkout when Lavania is already installed
+delegates to `lavania update --source <checkout>` so manual reinstalls receive
 the same stop, rollback, and post-install proof guarantees.
 
 The updated Runtime reconciles `HUMAN.md` from the current valid Root during
-startup/onboarding, so `persome update` backfills existing users without new
+startup/onboarding, so `lavania update` backfills existing users without new
 capture or model calls. Package-manager users receive the same reconciliation
-after `uv tool upgrade --python 3.12 personal-model` followed by `persome onboard`.
+after `uv tool upgrade --python 3.12 personal-model` followed by `lavania onboard`.
 
-`persome update --source /path/to/checkout` is the explicit developer/offline
-path. The supplied tree must have the complete Persome source layout; the
+`lavania update --source /path/to/checkout` is the explicit developer/offline
+path. The supplied tree must have the complete Lavania source layout; the
 updater never pulls or rewrites it.
 
 ## Capture diagnostics
 
-Use `persome onboard` for an end-to-end proof. Its capture request runs inside
+Use `lavania onboard` for an end-to-end proof. Its capture request runs inside
 the active daemon and binds permission, worker, privacy/mode receipt, generation,
 and lifecycle ownership.
 
-`persome capture-once` is a lower-level developer diagnostic. It constructs a
+`lavania capture-once` is a lower-level developer diagnostic. It constructs a
 new capture provider and scheduler in the calling CLI, so it does not prove the
 daemon's event watcher, lifetime lock, generation, owner, privacy receipt, or
 isolated OCR-worker readiness. It refuses to run while the Runtime is running or
-starting; stop Persome before using it to isolate helper output. A successful
+starting; stop Lavania before using it to isolate helper output. A successful
 path is not an onboarding or release acceptance result.
 
 The default active-session flush is five minutes. Timeline closure and model
@@ -230,29 +230,29 @@ processing add bounded local work, so the operational target for first useful
 recall is at most ten minutes after valid AX capture and provider availability.
 Without a hosted credential or keyless local endpoint, capture and BM25 recall
 still work; semantic modeling reports a degraded state. Run
-`persome llm setup` to change the active route, then restart the daemon.
+`lavania llm setup` to change the active route, then restart the daemon.
 
 Use these checks when memory does not appear:
 
 ```bash
-persome doctor
-persome status
-persome timeline tick
-persome model status
-tail -F ~/.persome/logs/*.log
+lavania doctor
+lavania status
+lavania timeline tick
+lavania model status
+tail -F ~/.lavania/logs/*.log
 ```
 
 ## Inspect
 
 ```bash
-persome status
-persome model status
-persome delta-report
-persome faces-report
-persome root-report
-persome contradictions
-persome as-of --help
-persome model open
+lavania status
+lavania model status
+lavania delta-report
+lavania faces-report
+lavania root-report
+lavania contradictions
+lavania as-of --help
+lavania model open
 ```
 
 The viewer and `GET /model/graph` are raw owner-local inspection surfaces.
@@ -263,9 +263,9 @@ authority.
 ## Correct and revoke
 
 ```bash
-persome correct --help
-persome contradictions-resolve --help
-persome entity-retype --help
+lavania correct --help
+lavania contradictions-resolve --help
+lavania entity-retype --help
 ```
 
 Trusted agents can call MCP `remember` and `correct_memory`. Correction keeps
@@ -275,11 +275,11 @@ correction, when history itself must be deleted.
 ## Export
 
 ```bash
-persome model export
-persome model export --out ~/Desktop/persome-model.json
+lavania model export
+lavania model export --out ~/Desktop/lavania-model.json
 ```
 
-Exports default to `<PERSOME_ROOT>/exports/`, are redacted, and use mode `0600`.
+Exports default to `<LAVANIA_ROOT>/exports/`, are redacted, and use mode `0600`.
 `--raw` deliberately disables redaction and should never be attached to a
 public issue or release.
 
@@ -288,17 +288,17 @@ public issue or release.
 Stop the daemon first so no writer can race the deletion.
 
 ```bash
-persome stop
+lavania stop
 
 # Delete every file under memory/, FTS entries, canonical evomem, relations,
 # Faces, Volumes, Root, HUMAN.md, exports, projections, backups, and recovery markers.
 # Captures/timeline remain.
-persome clean memory
+lavania clean memory
 
 # Delete all personal data, including captures, timeline/session state, model,
 # legacy Chat-era history and skills, exports, backups, logs, and SQLite files.
 # Keep config, env, and the installed venv.
-persome clean all
+lavania clean all
 ```
 
 Both `clean memory` and `clean all` remove the root-level `HUMAN.md` path as
@@ -321,12 +321,12 @@ segment terms produced before secure-delete became the default.
 Remove MCP client entries while the CLI still exists:
 
 ```bash
-persome uninstall claude-code
-persome uninstall codex
-persome uninstall cursor                 # project .cursor/mcp.json
-persome uninstall cursor --scope user    # ~/.cursor/mcp.json
-persome uninstall claude-desktop
-persome uninstall opencode
+lavania uninstall claude-code
+lavania uninstall codex
+lavania uninstall cursor                 # project .cursor/mcp.json
+lavania uninstall cursor --scope user    # ~/.cursor/mcp.json
+lavania uninstall claude-desktop
+lavania uninstall opencode
 ```
 
 Then remove the daemon, LaunchAgent, shim, and dedicated virtual environment:
@@ -342,11 +342,11 @@ bash uninstall.sh --delete-data --yes
 ```
 
 The script refuses `/` and the home directory as install roots, and only removes
-the CLI shim when it points to the expected Persome virtualenv.
+the CLI shim when it points to the expected Lavania virtualenv.
 
 ## Backup and restore
 
-Before moving data, stop Persome and copy the entire root so SQLite WAL sidecars,
+Before moving data, stop Lavania and copy the entire root so SQLite WAL sidecars,
 Markdown, encryption material, and exports stay together. Do not publish the
 copy. The `backup/` directory contains safety snapshots, but it is not a remote
 backup service.

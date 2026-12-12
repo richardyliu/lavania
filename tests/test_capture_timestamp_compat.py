@@ -7,20 +7,20 @@ import time
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
-from persome import cli
-from persome.capture import scheduler
-from persome.capture.timestamps import (
+from lavania import cli
+from lavania.capture import scheduler
+from lavania.capture.timestamps import (
     parse_capture_path_timestamp,
     parse_capture_stem,
     parse_capture_timestamp,
 )
-from persome.mcp.captures import read_recent_capture
-from persome.model import build as model_build
-from persome.session import store as session_store
-from persome.store import fts
-from persome.timeline import aggregator
-from persome.timeline import store as timeline_store
-from persome.writer.chat_extractor import extract_chat_messages
+from lavania.mcp.captures import read_recent_capture
+from lavania.model import build as model_build
+from lavania.session import store as session_store
+from lavania.store import fts
+from lavania.timeline import aggregator
+from lavania.timeline import store as timeline_store
+from lavania.writer.chat_extractor import extract_chat_messages
 
 
 def _capture(timestamp: str, marker: str) -> Path:

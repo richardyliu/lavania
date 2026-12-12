@@ -1,14 +1,14 @@
 # Import existing knowledge
 
-On first onboarding, Persome opens one authenticated localhost setup page and
+On first onboarding, Lavania opens one authenticated localhost setup page and
 shows a multi-select import step. A local folder is
-always available. Obsidian appears only when Persome finds a registered local
+always available. Obsidian appears only when Lavania finds a registered local
 vault, and Notion appears only when its desktop app is installed. Sources that
 are not present on the Mac are not shown. The user may select any combination
 or skip the step entirely; selected folders use the native macOS folder picker
 without leaving the setup flow.
 
-The import is read-only: Persome neither writes to the source nor installs an
+The import is read-only: Lavania neither writes to the source nor installs an
 Obsidian plugin. Hidden directories such as `.obsidian`, symlinks, non-text
 attachments, and files larger than 2 MiB are excluded. All selected sources are
 staged first, then one shared model build creates the first personal model.
@@ -16,7 +16,7 @@ Files are opened with the platform's no-follow flag, bounded to 2 MiB, and
 checked before and after reading; a note being edited during import is skipped
 and can be picked up safely on the next run. One import is bounded to 2,000
 documents, 128 MiB of eligible text, and 2,000 staged sessions; a larger source
-must be split into smaller folders. Persome also refuses both its own private
+must be split into smaller folders. Lavania also refuses both its own private
 data directory and any parent folder containing it, preventing a generated-model
 feedback loop.
 
@@ -48,13 +48,13 @@ The same source-agnostic entry point is available after onboarding:
 
 ```bash
 # Auto-detect the currently open registered Obsidian vault.
-persome import-data --source obsidian
+lavania import-data --source obsidian
 
 # Import any local Markdown or UTF-8 text folder.
-persome import-data --source folder --path ~/Documents/notes
+lavania import-data --source folder --path ~/Documents/notes
 
 # Import an unpacked Notion Markdown export.
-persome import-data --source notion --path ~/Downloads/notion-export
+lavania import-data --source notion --path ~/Downloads/notion-export
 ```
 
 Files are keyed by source path and SHA-256 content hash. Unchanged files are

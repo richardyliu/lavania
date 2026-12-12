@@ -10,9 +10,9 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import Any
 
-from persome.config import Config, ModelConfig, WriterConfig
-from persome.writer import llm as llm_mod
-from persome.writer.llm import _estimate_tokens, count_tokens_api
+from lavania.config import Config, ModelConfig, WriterConfig
+from lavania.writer import llm as llm_mod
+from lavania.writer.llm import _estimate_tokens, count_tokens_api
 
 
 def _make_cfg(model: str = "claude-sonnet-4-6", use_api: bool = True) -> Config:
@@ -47,7 +47,7 @@ def _patch_client(monkeypatch, count_tokens) -> list[dict]:
 
 def test_falls_back_to_none_on_error(monkeypatch):
     """When the SDK count_tokens call raises, count_tokens_api returns None (degrades)."""
-    monkeypatch.delenv("PERSOME_LLM_MOCK", raising=False)
+    monkeypatch.delenv("LAVANIA_LLM_MOCK", raising=False)
 
     def _boom(**kwargs: Any) -> Any:
         raise RuntimeError("network error")
@@ -64,7 +64,7 @@ def test_falls_back_to_none_on_error(monkeypatch):
 
 def test_successful_count_returns_input_tokens(monkeypatch):
     """A normal SDK return yields the integer input_tokens; model is sent bare."""
-    monkeypatch.delenv("PERSOME_LLM_MOCK", raising=False)
+    monkeypatch.delenv("LAVANIA_LLM_MOCK", raising=False)
     calls = _patch_client(monkeypatch, lambda **kw: SimpleNamespace(input_tokens=42))
     cfg = _make_cfg(model="anthropic/claude-sonnet-4-6")
 
@@ -83,7 +83,7 @@ def test_successful_count_returns_input_tokens(monkeypatch):
 
 def test_zero_tokens_returns_none(monkeypatch):
     """A zero count (e.g. gateway that doesn't implement the endpoint) → None."""
-    monkeypatch.delenv("PERSOME_LLM_MOCK", raising=False)
+    monkeypatch.delenv("LAVANIA_LLM_MOCK", raising=False)
     _patch_client(monkeypatch, lambda **kw: SimpleNamespace(input_tokens=0))
     cfg = _make_cfg()
     assert count_tokens_api(cfg, "classifier", _MSGS) is None
@@ -95,7 +95,7 @@ def test_zero_tokens_returns_none(monkeypatch):
 
 
 def test_mock_mode_returns_none(monkeypatch):
-    monkeypatch.setenv("PERSOME_LLM_MOCK", "1")
+    monkeypatch.setenv("LAVANIA_LLM_MOCK", "1")
     cfg = _make_cfg()
     assert count_tokens_api(cfg, "classifier", _MSGS) is None
 

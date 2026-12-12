@@ -6,12 +6,12 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from persome.evomem import identity as identity_mod
-from persome.mcp import server as mcp_server
-from persome.retrieval import associative as assoc_mod
-from persome.store import fts
-from persome.store import relation_edges as edges_store
-from persome.timeline import store as timeline_store
+from lavania.evomem import identity as identity_mod
+from lavania.mcp import server as mcp_server
+from lavania.retrieval import associative as assoc_mod
+from lavania.store import fts
+from lavania.store import relation_edges as edges_store
+from lavania.timeline import store as timeline_store
 
 
 @pytest.fixture()
@@ -257,7 +257,7 @@ def test_entity_graph_honest_miss_for_unknown_name(ac_root, _roster_zhangwei):
 
 
 def test_search_hits_carry_covering_faces(ac_root, _roster_zhangwei):
-    from persome.store import schema_faces as faces_store
+    from lavania.store import schema_faces as faces_store
 
     with fts.cursor() as conn:
         conn.executescript(fts.SCHEMA)
@@ -297,7 +297,7 @@ def test_related_faces_fail_open_without_schema_table(ac_root):
 
 
 def test_bodies_excluded_by_default_included_by_param(ac_root, _roster_zhangwei):
-    from persome.store import schema_faces as faces_store
+    from lavania.store import schema_faces as faces_store
 
     with fts.cursor() as conn:
         conn.executescript(fts.SCHEMA)
@@ -331,7 +331,7 @@ def test_bodies_excluded_by_default_included_by_param(ac_root, _roster_zhangwei)
 
 
 def test_level1_faces_carry_level_field(ac_root, _roster_zhangwei):
-    from persome.store import schema_faces as faces_store
+    from lavania.store import schema_faces as faces_store
 
     with fts.cursor() as conn:
         conn.executescript(fts.SCHEMA)

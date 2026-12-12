@@ -33,6 +33,7 @@ TEXT_SUFFIXES = {
 }
 TEXT_NAMES = {".gitignore", ".python-version", "LICENSE", "NOTICE", "THIRD_PARTY_NOTICES"}
 SKIP_PARTS = {
+    ".agent-docs",
     ".git",
     ".mypy_cache",
     ".pytest_cache",

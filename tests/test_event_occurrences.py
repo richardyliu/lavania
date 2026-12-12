@@ -6,8 +6,8 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
-from persome.store import event_occurrences as occurrences
-from persome.store import fts
+from lavania.store import event_occurrences as occurrences
+from lavania.store import fts
 
 
 def test_occurrence_identity_canonicalizes_window_offsets() -> None:

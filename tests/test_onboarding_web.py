@@ -9,9 +9,9 @@ from types import SimpleNamespace
 import pytest
 from fastapi import HTTPException
 
-from persome import source_import
-from persome.api import routes
-from persome.api.onboarding_view import render_onboarding_view
+from lavania import source_import
+from lavania.api import routes
+from lavania.api.onboarding_view import render_onboarding_view
 
 
 @pytest.fixture(autouse=True)
@@ -30,7 +30,7 @@ def _reset_task() -> None:
 
 def test_shell_keeps_every_step_in_one_local_page() -> None:
     body = render_onboarding_view("/model/" + "x" * 43 + "/")
-    assert "Set up Persome" in body
+    assert "Set up Lavania" in body
     assert 'id="steps"' in body
     assert 'id="screen"' in body
     assert 'href="assets/onboarding.css"' in body

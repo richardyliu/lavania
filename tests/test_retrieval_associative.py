@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from persome.evomem import identity
-from persome.retrieval import associative as assoc
-from persome.store import fts
+from lavania.evomem import identity
+from lavania.retrieval import associative as assoc
+from lavania.store import fts
 
 NOW = datetime.fromisoformat("2026-06-10T12:00:00+08:00")
 
@@ -65,7 +65,7 @@ def test_distill_q_composes_all_slots():
 def test_window_pool_recovers_when_text_heads_are_blind(ac_root):
     """A pure time query shares no token/concept with its answer — only the
     WHEN window pool can reach it (§3.3: the slot is a filter AND a list)."""
-    from persome.store import fts
+    from lavania.store import fts
 
     with fts.cursor() as conn:
         conn.executescript(fts.SCHEMA)
@@ -85,9 +85,9 @@ def test_window_pool_recovers_when_text_heads_are_blind(ac_root):
 
 
 def test_relation_head_reaches_unmentioned_neighbor(ac_root):
-    from persome.evomem.models import MemoryStatus
-    from persome.store import fts
-    from persome.store import relation_edges as edges_store
+    from lavania.evomem.models import MemoryStatus
+    from lavania.store import fts
+    from lavania.store import relation_edges as edges_store
 
     with fts.cursor() as conn:
         conn.executescript(fts.SCHEMA)
@@ -134,8 +134,8 @@ def test_early_exit_skips_dense_on_unique_hard_hit(ac_root):
     """§3.3 early exit: a UNIQUE hard-head hit returns before the expensive
     dense embedding ever runs — certainty buys latency. Two hard hits → no
     exit, the soft heads run as usual."""
-    from persome.store import fts
-    from persome.store import vectors as vectors_mod
+    from lavania.store import fts
+    from lavania.store import vectors as vectors_mod
 
     calls = {"n": 0}
 
@@ -183,7 +183,7 @@ def test_mmr_diversity_trades_redundancy_for_coverage(ac_root):
     """§3.4 the consumer breadth knob: diversity=0 keeps plain RRF order (two
     near-duplicates on top); diversity>0 picks the DIFFERENT entry second.
     Deterministic — it widens, never randomizes."""
-    from persome.store import fts
+    from lavania.store import fts
 
     with fts.cursor() as conn:
         conn.executescript(fts.SCHEMA)
@@ -256,7 +256,7 @@ class TestWeightedFusion:
 def test_contains_pool_round_robin_fair_seating(ac_root):
     """§7-9: a hub needle must not starve later needles — every needle gets a
     seat before any needle gets its second (per-needle recency preserved)."""
-    from persome.store import fts
+    from lavania.store import fts
 
     with fts.cursor() as conn:
         for i in range(6):
@@ -286,8 +286,8 @@ def test_contains_pool_round_robin_fair_seating(ac_root):
 def test_contains_pool_dense_rerank_orders_by_query_sim(ac_root):
     """§7-10: with the knob on, a pool candidate semantically close to the
     query outranks a newer-but-unrelated one; knob off restores recency."""
-    from persome.store import fts
-    from persome.store import vectors as vectors_mod
+    from lavania.store import fts
+    from lavania.store import vectors as vectors_mod
 
     with fts.cursor() as conn:
         fts.insert_entry(
@@ -341,7 +341,7 @@ def test_contains_pool_dense_rerank_orders_by_query_sim(ac_root):
 
 
 def test_rerank_fail_open_paths(ac_root):
-    from persome.store import fts
+    from lavania.store import fts
 
     with fts.cursor() as conn:
         # no vectors at all → input untouched (recency floor)

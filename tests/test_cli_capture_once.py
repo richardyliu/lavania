@@ -8,8 +8,8 @@ from types import SimpleNamespace
 import pytest
 from typer.testing import CliRunner
 
-from persome import cli
-from persome.capture import ax_capture, scheduler
+from lavania import cli
+from lavania.capture import ax_capture, scheduler
 
 
 @pytest.mark.parametrize(("pid", "lock_held"), [(4242, False), (None, True)])
@@ -43,7 +43,7 @@ def test_capture_once_refuses_running_or_starting_runtime_before_init(
     assert result.exit_code == 1
     output = " ".join(result.output.split())
     assert "Refusing to run capture-once" in output
-    assert "persome stop" in output
+    assert "lavania stop" in output
 
 
 def test_capture_once_holds_runtime_lock_through_direct_write(

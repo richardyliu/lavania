@@ -9,11 +9,11 @@ from pathlib import Path
 
 import pytest
 
-from persome import logger as logger_mod
-from persome import trace
+from lavania import logger as logger_mod
+from lavania import trace
 
 
-def _record(level: int, msg: str, *, name: str = "persome.test") -> logging.LogRecord:
+def _record(level: int, msg: str, *, name: str = "lavania.test") -> logging.LogRecord:
     return logging.LogRecord(
         name=name,
         level=level,
@@ -35,7 +35,7 @@ def test_json_formatter_emits_jq_parseable_line_with_field_set() -> None:
 
     assert set(obj) >= {"timestamp", "level", "logger", "message", "trace_id"}
     assert obj["level"] == "INFO"
-    assert obj["logger"] == "persome.test"
+    assert obj["logger"] == "lavania.test"
     assert obj["message"] == "hello world"
     assert obj["trace_id"] == ""
     # timestamp is ISO8601 — parses without raising.
@@ -94,23 +94,23 @@ def test_setup_writes_json_lines_to_file(ac_root) -> None:
     # Fresh module state so setup() actually runs.
     logger_mod._INITIALIZED = False
     logging.getLogger().handlers.clear()
-    for name in ("persome.daemon",):
+    for name in ("lavania.daemon",):
         logging.getLogger(name).handlers.clear()
 
     logger_mod.setup(console=False)
-    log = logger_mod.get("persome.daemon")
+    log = logger_mod.get("lavania.daemon")
     log.info("daemon up")
     for h in log.handlers:
         h.flush()
 
-    from persome import paths
+    from lavania import paths
 
     contents = (paths.logs_dir() / "daemon.log").read_text(encoding="utf-8").strip()
     assert contents, "expected at least one log line"
     last = contents.splitlines()[-1]
     obj = json.loads(last)  # jq-parseable
     assert obj["message"] == "daemon up"
-    assert obj["logger"] == "persome.daemon"
+    assert obj["logger"] == "lavania.daemon"
     assert obj["level"] == "INFO"
     assert "trace_id" in obj
 
@@ -119,15 +119,15 @@ def test_setup_debug_env_falls_back_to_human_format(ac_root, monkeypatch) -> Non
     monkeypatch.setenv("DEBUG", "1")
     logger_mod._INITIALIZED = False
     logging.getLogger().handlers.clear()
-    logging.getLogger("persome.daemon").handlers.clear()
+    logging.getLogger("lavania.daemon").handlers.clear()
 
     logger_mod.setup(console=False)
-    log = logger_mod.get("persome.daemon")
+    log = logger_mod.get("lavania.daemon")
     log.info("human readable")
     for h in log.handlers:
         h.flush()
 
-    from persome import paths
+    from lavania import paths
 
     last = (paths.logs_dir() / "daemon.log").read_text(encoding="utf-8").strip().splitlines()[-1]
     # Human format is NOT valid JSON and contains the bracketed level.
@@ -136,7 +136,7 @@ def test_setup_debug_env_falls_back_to_human_format(ac_root, monkeypatch) -> Non
 
 
 def test_rotated_logs_remain_owner_only(ac_root) -> None:
-    from persome import paths
+    from lavania import paths
 
     target = paths.logs_dir() / "rotation-test.log"
     handler = logger_mod._PrivateRotatingFileHandler(
@@ -156,7 +156,7 @@ def test_rotated_logs_remain_owner_only(ac_root) -> None:
 
 
 def test_log_handler_rejects_symlink_without_touching_victim(ac_root: Path) -> None:
-    from persome import paths
+    from lavania import paths
 
     victim = ac_root.parent / "victim.log"
     victim.write_text("ORIGINAL\n", encoding="utf-8")
@@ -174,7 +174,7 @@ def test_log_handler_rejects_symlink_without_touching_victim(ac_root: Path) -> N
 def test_setup_time_cleanup_removes_stale_chat_logs(ac_root: Path) -> None:
     """chat.log* from a Chat-era install has no sink anymore — setup() must
     sweep it while leaving live sinks' files alone."""
-    from persome import paths
+    from lavania import paths
 
     # Fresh module state so setup() actually runs (same pattern as above).
     logger_mod._INITIALIZED = False

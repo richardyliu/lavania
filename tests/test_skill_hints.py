@@ -6,12 +6,12 @@ import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from persome import config as config_mod
-from persome import paths
-from persome.session import store as session_store
-from persome.store import entries as entries_mod
-from persome.store import fts
-from persome.timeline import aggregator
+from lavania import config as config_mod
+from lavania import paths
+from lavania.session import store as session_store
+from lavania.store import entries as entries_mod
+from lavania.store import fts
+from lavania.timeline import aggregator
 
 _TZ = timezone(timedelta(hours=8))
 

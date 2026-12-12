@@ -1014,7 +1014,7 @@ function buildScene({
   // blank scene, leaving the local smoke signal reading "nothing rendered"
   // forever. A new scene deserves a fresh look.
   renderProbeSweeps = 0;
-  window.__persomeViewerState = {
+  window.__lavaniaViewerState = {
     schemaVersion: model.schema_version,
     generatedAt: modelGeneratedAt || null,
     commit: model.build?.core_commit || null,
@@ -1030,7 +1030,7 @@ function buildScene({
     layers: { ...layerVisible },
     layout: currentLayout.diagnostics,
   };
-  window.__persomeLayoutState = currentLayout.diagnostics;
+  window.__lavaniaLayoutState = currentLayout.diagnostics;
   viewerEl.dataset.schemaVersion = String(model.schema_version || "");
   viewerEl.dataset.renderedPoints = String(visiblePoints.length);
   viewerEl.dataset.renderedLines = String(renderedLines);
@@ -1247,7 +1247,7 @@ function selectSearchMatch(entry) {
   if (layer && !layerVisible[layer]) {
     layerVisible[layer] = true;
     applyLayerVisibility();
-    if (window.__persomeViewerState) window.__persomeViewerState.layers = { ...layerVisible };
+    if (window.__lavaniaViewerState) window.__lavaniaViewerState.layers = { ...layerVisible };
   }
   closeSearch(false);
   showDetails(entry.kind, item, openSearchButton);
@@ -1526,11 +1526,11 @@ function downloadShareImage(blob, fileName) {
 
 function paintConstellationHandoff(popup) {
   if (!popup) return;
-  popup.document.title = "Preparing your Persome constellation";
+  popup.document.title = "Preparing your Lavania constellation";
   popup.document.body.innerHTML = `
     <main style="min-height:100vh;display:grid;place-items:center;margin:0;background:${MODEL_PALETTE.canvas};color:${MODEL_PALETTE.text};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif">
       <section style="width:min(440px,calc(100vw - 48px));padding:38px;border:1px solid rgba(218,218,218,.14);border-radius:24px;background:${MODEL_PALETTE.surface};box-shadow:0 30px 100px rgba(0,0,0,.45)">
-        <p style="margin:0 0 18px;color:${MODEL_PALETTE.focus};font-size:11px;font-weight:750;letter-spacing:.16em">PERSOME · SHARE TO X</p>
+        <p style="margin:0 0 18px;color:${MODEL_PALETTE.focus};font-size:11px;font-weight:750;letter-spacing:.16em">LAVANIA · SHARE TO X</p>
         <h1 style="margin:0;font-size:34px;line-height:1.05;letter-spacing:-.045em">Your constellation is downloading.</h1>
         <p style="margin:18px 0 0;color:${MODEL_PALETTE.muted};font-size:15px;line-height:1.65">In X, add <strong style="color:${MODEL_PALETTE.text}">${CONSTELLATION_FILE_NAME}</strong> with the image button. Review the image before posting.</p>
       </section>
@@ -1592,7 +1592,7 @@ function objectFocusKeys(object) {
 function applyMaterialFocus(object, focusing, relevant) {
   const materials = Array.isArray(object.material) ? object.material : [object.material];
   materials.filter(Boolean).forEach((material) => {
-    material.userData.persomeFocusBase ||= {
+    material.userData.lavaniaFocusBase ||= {
       opacity: Number(material.opacity),
       transparent: Boolean(material.transparent),
       depthWrite: Boolean(material.depthWrite),
@@ -1600,7 +1600,7 @@ function applyMaterialFocus(object, focusing, relevant) {
         ? Number(material.emissiveIntensity)
         : null,
     };
-    const base = material.userData.persomeFocusBase;
+    const base = material.userData.lavaniaFocusBase;
     const muted = focusing && !relevant;
     const nextTransparent = muted ? true : base.transparent;
     if (material.transparent !== nextTransparent) material.needsUpdate = true;
@@ -1654,7 +1654,7 @@ function syncSelectionState() {
     });
   });
   syncLineExplorer();
-  window.__persomeInteractionState = {
+  window.__lavaniaInteractionState = {
     linePickables: pickables.filter((object) => object.isLine).length,
     screenLinePickables: screenLinePickables.length,
     minimumNodeHitRadiusPx: MIN_NODE_HIT_RADIUS_PX,
@@ -2034,7 +2034,7 @@ const EDIT_REFUSALS = {
     + " it in.",
   point_file_missing:
     "The memory file behind this fact is missing from disk, so it cannot be"
-    + " corrected. Run `persome doctor` — the index and your Markdown have"
+    + " corrected. Run `lavania doctor` — the index and your Markdown have"
     + " drifted apart.",
   point_not_editable_in_this_file:
     "This fact lives in an append-only log, which corrections cannot rewrite.",
@@ -2060,7 +2060,7 @@ function editRefusalMessage(detail, status) {
   const known = EDIT_REFUSALS[detail];
   if (known) return known;
   if (typeof detail === "string" && detail.startsWith("edit_failed")) {
-    return "The Runtime could not apply this correction. Check `persome status`.";
+    return "The Runtime could not apply this correction. Check `lavania status`.";
   }
   return `Could not save: ${detail || `HTTP ${status}`}`;
 }
@@ -2165,7 +2165,7 @@ async function submitEdit(kind, item, op, replacement, reason) {
       // "saved" here would be a lie the owner cannot see through.
       setEditStatus(
         "Saved to memory, but the model layer did not pick it up."
-        + " Run `persome doctor` — the model may need a rebuild.",
+        + " Run `lavania doctor` — the model may need a rebuild.",
         "warn",
       );
     } else {
@@ -2434,7 +2434,7 @@ function updateHealthBanner(health) {
     document.body.appendChild(banner);
   }
   const label = health.status === "unknown" ? "Runtime health unknown" : "Evidence layer degraded";
-  banner.textContent = `${label}: ${health.note || ""} — see \`persome status\``;
+  banner.textContent = `${label}: ${health.note || ""} — see \`lavania status\``;
   banner.hidden = false;
 }
 
@@ -2634,7 +2634,7 @@ function currentZoomPercent() {
 // Rebuilt in place rather than reallocated: syncZoomUI runs once per frame and
 // a fresh object literal per frame is pure garbage for the collector to chase
 // during exactly the gesture we are trying to keep smooth.
-window.__persomeZoomState = {
+window.__lavaniaZoomState = {
   percent: 100,
   distance: 0,
   fitDistance: 0,
@@ -2664,7 +2664,7 @@ function syncZoomUI() {
     zoomInButton.disabled = percent >= ZOOM_MAX_PERCENT;
     lastZoomPercent = percent;
   }
-  const state = window.__persomeZoomState;
+  const state = window.__lavaniaZoomState;
   state.percent = percent;
   state.distance = Number(distance.toFixed(3));
   state.fitDistance = Number(fitDistance.toFixed(3));
@@ -2869,7 +2869,7 @@ function cullLabels() {
       shown += 1;
     }
   });
-  window.__persomeLabelHealth = { total: labels.length, shown, max: maxLabels };
+  window.__lavaniaLabelHealth = { total: labels.length, shown, max: maxLabels };
 }
 
 // Each gl.readPixels blocks until the GPU catches up, so this 77-point sweep is
@@ -2885,7 +2885,7 @@ const renderProbePixel = new Uint8Array(4);
 let renderProbeSweeps = 0;
 
 function samplePixels() {
-  if (window.__persomeModelRender?.lit > 0) return;
+  if (window.__lavaniaModelRender?.lit > 0) return;
   if (renderProbeSweeps >= RENDER_PROBE_MAX_SWEEPS) return;
   renderProbeSweeps += 1;
   const gl = renderer.getContext();
@@ -2900,7 +2900,7 @@ function samplePixels() {
       if (renderProbePixel[0] + renderProbePixel[1] + renderProbePixel[2] > 96) lit += 1;
     }
   }
-  window.__persomeModelRender = { width, height, checked, lit, sweeps: renderProbeSweeps };
+  window.__lavaniaModelRender = { width, height, checked, lit, sweeps: renderProbeSweeps };
   canvasHost.dataset.litPixels = String(lit);
 }
 
@@ -2909,7 +2909,7 @@ document.querySelectorAll("[data-layer]").forEach((button) => {
     const layer = button.dataset.layer;
     layerVisible[layer] = !layerVisible[layer];
     applyLayerVisibility();
-    if (window.__persomeViewerState) window.__persomeViewerState.layers = { ...layerVisible };
+    if (window.__lavaniaViewerState) window.__lavaniaViewerState.layers = { ...layerVisible };
   });
 });
 
@@ -3340,7 +3340,7 @@ const frameSamples = new Float32Array(FRAME_SAMPLE_COUNT);
 const frameSamplesSorted = new Float32Array(FRAME_SAMPLE_COUNT);
 let frameSampleIndex = 0;
 let frameSampleFilled = 0;
-window.__persomeFrameStats = { p50: 0, p95: 0, worst: 0, samples: 0 };
+window.__lavaniaFrameStats = { p50: 0, p95: 0, worst: 0, samples: 0 };
 
 function recordFrameCost(milliseconds) {
   frameSamples[frameSampleIndex] = milliseconds;
@@ -3350,7 +3350,7 @@ function recordFrameCost(milliseconds) {
   frameSamplesSorted.set(frameSamples);
   const recent = frameSamplesSorted.subarray(0, frameSampleFilled);
   recent.sort();
-  const stats = window.__persomeFrameStats;
+  const stats = window.__lavaniaFrameStats;
   stats.p50 = Number(recent[Math.floor(frameSampleFilled * 0.5)].toFixed(2));
   stats.p95 = Number(recent[Math.floor(frameSampleFilled * 0.95)].toFixed(2));
   stats.worst = Number(recent[frameSampleFilled - 1].toFixed(2));

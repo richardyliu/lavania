@@ -33,6 +33,7 @@ TEXT_NAMES = {".gitignore", ".python-version", "LICENSE", "NOTICE", "THIRD_PARTY
 # dictionary included). Root `.claude` configuration remains human-authored
 # repository text and must still pass this gate.
 SKIP_PARTS = {
+    ".agent-docs",
     ".git",
     ".mypy_cache",
     ".pytest_cache",

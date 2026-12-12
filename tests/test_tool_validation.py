@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from persome.writer.tools_schema import TOOL_INPUT_MODELS, AppendInput, DrillCaptureInput
+from lavania.writer.tools_schema import TOOL_INPUT_MODELS, AppendInput, DrillCaptureInput
 
 # ──────────────────────────────────────────────────────────────────────────
 # Test 1: append rejects missing required 'path' field

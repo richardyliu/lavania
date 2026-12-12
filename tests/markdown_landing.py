@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import sqlite3
 
-from persome.evomem.models import ReconcileOp
-from persome.store import entries as entries_mod
+from lavania.evomem.models import ReconcileOp
+from lavania.store import entries as entries_mod
 
 
 def apply_update(

@@ -16,7 +16,7 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
-from persome.store import schema_faces as faces
+from lavania.store import schema_faces as faces
 
 
 @pytest.fixture()
@@ -342,10 +342,10 @@ class TestProductionHooks:
         import json as _json
         from types import SimpleNamespace
 
-        from persome import config as config_mod
-        from persome.store import entries as entries_mod
-        from persome.store import fts
-        from persome.writer import schema_miner_stage as stage
+        from lavania import config as config_mod
+        from lavania.store import entries as entries_mod
+        from lavania.store import fts
+        from lavania.writer import schema_miner_stage as stage
 
         payload = {
             "central_proposition": "\u7528\u6237\u5728\u5de5\u5177\u9009\u578b\u4e0a\u504f\u597d\u6781\u7b80\u65b9\u6848",
@@ -387,8 +387,8 @@ class TestProductionHooks:
         assert json.loads(row["members"]) == sorted(faces.member_key(f) for f in facts)
 
     def test_sweeper_records_body_and_vouches_parents_to_both(self, ac_root):
-        from persome.store import fts
-        from persome.writer import cross_domain_sweeper as sweeper
+        from lavania.store import fts
+        from lavania.writer import cross_domain_sweeper as sweeper
 
         a = sweeper._StableSchema(
             name="schema-project-a.md",
@@ -485,8 +485,8 @@ class TestAnchors:
         assert json.loads(row["anchors"]) == []
 
     def test_miner_anchor_derivation_from_source_entity(self, ac_root):
-        from persome import config as config_mod
-        from persome.writer import schema_miner_stage as stage
+        from lavania import config as config_mod
+        from lavania.writer import schema_miner_stage as stage
 
         cfg = config_mod.load(ac_root / "config.toml")
 
@@ -507,9 +507,9 @@ class TestAnchors:
 
     def test_miner_anchors_scan_fact_bodies(self, ac_root, monkeypatch):
 
-        from persome import config as config_mod
-        from persome.evomem import identity as identity_mod
-        from persome.writer import schema_miner_stage as stage
+        from lavania import config as config_mod
+        from lavania.evomem import identity as identity_mod
+        from lavania.writer import schema_miner_stage as stage
 
         cfg = config_mod.load(ac_root / "config.toml")
         roster = identity_mod.Roster.build([("\u5f20\u4f1f", []), ("Bob", [])])

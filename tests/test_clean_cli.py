@@ -10,11 +10,11 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from persome import cli, paths
-from persome.evomem.models import MemoryLayer, MemoryNode
-from persome.evomem.store import NodeStore
-from persome.store import capture_content_receipts, fts, schema_faces
-from persome.store import entries as entries_mod
+from lavania import cli, paths
+from lavania.evomem.models import MemoryLayer, MemoryNode
+from lavania.evomem.store import NodeStore
+from lavania.store import capture_content_receipts, fts, schema_faces
+from lavania.store import entries as entries_mod
 
 
 def _seed_capture() -> None:
@@ -228,7 +228,7 @@ def test_clean_all_keeps_only_install_configuration(ac_root, monkeypatch) -> Non
     _seed_capture()
     _seed_model()
     paths.config_file().write_text("[capture]\n")
-    paths.env_file().write_text("PERSOME_LLM_API_KEY=synthetic\n")
+    paths.env_file().write_text("LAVANIA_LLM_API_KEY=synthetic\n")
     paths.human_file().write_text("# HUMAN.md\n")
     (paths.root() / "venv").mkdir()
     # Legacy Chat-era data from an older install: a full wipe must still purge it.

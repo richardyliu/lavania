@@ -12,11 +12,11 @@ from __future__ import annotations
 
 import sqlite3
 
-from persome import config as config_mod
-from persome.store import entries as entries_mod
-from persome.store import fts
-from persome.writer import compact as compact_mod
-from persome.writer import llm as llm_mod
+from lavania import config as config_mod
+from lavania.store import entries as entries_mod
+from lavania.store import fts
+from lavania.writer import compact as compact_mod
+from lavania.writer import llm as llm_mod
 
 
 def _seed_flagged(conn: sqlite3.Connection, name: str) -> None:

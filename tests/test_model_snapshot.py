@@ -9,11 +9,11 @@ from pathlib import Path
 
 import pytest
 
-from persome import config as config_mod
-from persome import paths
-from persome.evomem.models import MemoryLayer, MemoryNode, MemoryStatus
-from persome.evomem.store import NodeStore
-from persome.model import (
+from lavania import config as config_mod
+from lavania import paths
+from lavania.evomem.models import MemoryLayer, MemoryNode, MemoryStatus
+from lavania.evomem.store import NodeStore
+from lavania.model import (
     ModelBuildBusy,
     ModelBuildCoordinator,
     ModelContractError,
@@ -28,8 +28,8 @@ from persome.model import (
     run_model_build,
     sync_live_human_markdown,
 )
-from persome.store import fts, schema_faces
-from persome.store import relation_edges as edges
+from lavania.store import fts, schema_faces
+from lavania.store import relation_edges as edges
 
 FIXTURE = Path(__file__).parent / "fixtures" / "runtime_model" / "model_seed.json"
 GOLDEN = Path(__file__).parent / "fixtures" / "runtime_model" / "model_snapshot_v1.golden.json"
@@ -308,9 +308,9 @@ def test_fresh_root_rebuild_is_structurally_identical(ac_root, monkeypatch, tmp_
     with fts.cursor() as conn:
         first = build_snapshot(conn, generated_at=timestamp, build_metadata=manifest)
 
-    rebuilt_root = tmp_path / "rebuilt-persome"
+    rebuilt_root = tmp_path / "rebuilt-lavania"
     rebuilt_root.mkdir()
-    monkeypatch.setenv("PERSOME_ROOT", str(rebuilt_root))
+    monkeypatch.setenv("LAVANIA_ROOT", str(rebuilt_root))
     _seed_model(monkeypatch)
     with fts.cursor() as conn:
         second = build_snapshot(conn, generated_at=timestamp, build_metadata=manifest)
@@ -341,7 +341,7 @@ def test_upgrade_backfills_human_from_existing_root_without_rebuild(
 
     assert f'build_id: "{manifest["build_id"]}"' in rendered
     assert f'root_id: "{seeded["root_id"]}"' in rendered
-    assert "Persome has not formed a verified Root yet" not in rendered
+    assert "Lavania has not formed a verified Root yet" not in rendered
     assert human_path.stat().st_mode & 0o777 == 0o600
 
 
@@ -375,7 +375,7 @@ def test_model_build_persists_complete_owner_only_manifest(ac_root, monkeypatch)
     assert f'build_id: "{result.manifest["build_id"]}"' in human
     assert f'root_id: "{seeded["root_id"]}"' in human
     assert "# HUMAN.md" in human
-    assert "Persome has not formed a verified Root yet" not in human
+    assert "Lavania has not formed a verified Root yet" not in human
 
 
 def test_empty_model_build_is_degraded_not_success(ac_root) -> None:
@@ -396,13 +396,13 @@ def test_empty_model_build_is_degraded_not_success(ac_root) -> None:
     assert human_path.stat().st_mode & 0o777 == 0o600
     assert 'build_status: "degraded"' in human
     assert "root_id: null" in human
-    assert "Persome has not formed a verified Root yet" in human
+    assert "Lavania has not formed a verified Root yet" in human
     assert "## Stable patterns" not in human
     assert "## Cross-domain patterns" not in human
 
 
 def test_model_build_preserves_unknown_human_and_reports_no_projection(ac_root) -> None:
-    unknown = "# My HUMAN.md\n\nPersome must not replace this file.\n"
+    unknown = "# My HUMAN.md\n\nLavania must not replace this file.\n"
     paths.human_file().write_text(unknown, encoding="utf-8")
     cfg = config_mod.load(ac_root / "config.toml")
     result = run_model_build(

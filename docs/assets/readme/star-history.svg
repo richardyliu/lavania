@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" viewBox="0 0 960 520">
-  <title id="title">Star History for Intuition-Lab/personal-model</title>
+  <title id="title">Star History for richardyliu/lavania</title>
   <desc id="desc">Cumulative GitHub stars increased from 7 on July 11, 2026 to 1,268 on July 31, 2026.</desc>
   <defs>
     <linearGradient id="area" x1="0" y1="0" x2="0" y2="1">
@@ -15,7 +15,7 @@
 
   <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
     <text x="72" y="58" fill="#1f2328" font-size="28" font-weight="700">Star History</text>
-    <text x="72" y="84" fill="#656d76" font-size="15">Intuition-Lab/personal-model</text>
+    <text x="72" y="84" fill="#656d76" font-size="15">richardyliu/lavania</text>
     <text x="888" y="58" fill="#1f2328" font-size="24" font-weight="700" text-anchor="end">1,268</text>
     <text x="888" y="82" fill="#656d76" font-size="14" text-anchor="end">GitHub stars</text>
 

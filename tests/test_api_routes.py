@@ -7,8 +7,8 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
-from persome import __version__, index_health
-from persome.api import build_api_app, routes
+from lavania import __version__, index_health
+from lavania.api import build_api_app, routes
 
 
 def test_health_returns_ok(monkeypatch) -> None:

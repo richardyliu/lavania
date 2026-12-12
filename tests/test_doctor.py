@@ -1,4 +1,4 @@
-"""`persome doctor` — the BYO-provider install self-check.
+"""`lavania doctor` — the BYO-provider install self-check.
 
 Every branch is exercised offline via monkeypatch: no network, no LLM, no real
 TCC probe. Contract pinned here:
@@ -18,10 +18,10 @@ from pathlib import Path
 
 import pytest
 
-from persome import doctor, paths
-from persome.capture import ocr_health, ocr_local, screen_recording
-from persome.config import CaptureConfig
-from persome.providers import LLM_API_KEY_ENV, LLM_BASE_URL_ENV, PROVIDERS
+from lavania import doctor, paths
+from lavania.capture import ocr_health, ocr_local, screen_recording
+from lavania.config import CaptureConfig
+from lavania.providers import LLM_API_KEY_ENV, LLM_BASE_URL_ENV, PROVIDERS
 
 
 @pytest.fixture
@@ -29,8 +29,8 @@ def clean_llm_env(monkeypatch: pytest.MonkeyPatch) -> None:
     variables = {
         LLM_API_KEY_ENV,
         LLM_BASE_URL_ENV,
-        "PERSOME_SCREENSHOT_KEY",
-        "PERSOME_LOCAL_API_TOKEN",
+        "LAVANIA_SCREENSHOT_KEY",
+        "LAVANIA_LOCAL_API_TOKEN",
     }
     for spec in PROVIDERS:
         variables.add(spec.discovery_api_key_env)
@@ -96,7 +96,7 @@ def test_api_key_missing_fails(ac_root: Path, clean_llm_env: None) -> None:
 
 
 def test_screenshot_key_set_ok(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("PERSOME_SCREENSHOT_KEY", "ab" * 32)
+    monkeypatch.setenv("LAVANIA_SCREENSHOT_KEY", "ab" * 32)
     c = doctor.check_screenshot_key()
     assert c.status == "ok"
     assert "ab" * 32 not in c.detail
@@ -110,7 +110,7 @@ def test_screenshot_key_missing_warns(clean_llm_env: None) -> None:
 
 def test_local_api_token_set_ok(monkeypatch: pytest.MonkeyPatch) -> None:
     token = "local-token-" + "a" * 40
-    monkeypatch.setenv("PERSOME_LOCAL_API_TOKEN", token)
+    monkeypatch.setenv("LAVANIA_LOCAL_API_TOKEN", token)
     c = doctor.check_local_api_token()
     assert c.status == "ok"
     assert token not in c.detail
@@ -179,10 +179,10 @@ def _make_exec(p: Path) -> Path:
 
 
 def test_helpers_env_override_ok(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    helper = _make_exec(tmp_path / "mac-ax-helper")
-    watcher = _make_exec(tmp_path / "mac-ax-watcher")
-    monkeypatch.setenv("PERSOME_AX_HELPER", str(helper))
-    monkeypatch.setenv("PERSOME_AX_WATCHER", str(watcher))
+    helper = _make_exec(tmp_path / "lavania-ax-helper")
+    watcher = _make_exec(tmp_path / "lavania-ax-watcher")
+    monkeypatch.setenv("LAVANIA_AX_HELPER", str(helper))
+    monkeypatch.setenv("LAVANIA_AX_WATCHER", str(watcher))
     checks = doctor.check_helpers()
     assert [c.status for c in checks] == ["ok", "ok"]
 
@@ -192,18 +192,18 @@ def test_helpers_env_override_not_executable_fails(
 ) -> None:
     bogus = tmp_path / "nope"
     bogus.write_text("")  # exists but not executable
-    monkeypatch.setenv("PERSOME_AX_HELPER", str(bogus))
-    monkeypatch.delenv("PERSOME_AX_WATCHER", raising=False)
+    monkeypatch.setenv("LAVANIA_AX_HELPER", str(bogus))
+    monkeypatch.delenv("LAVANIA_AX_WATCHER", raising=False)
     checks = doctor.check_helpers()
     by_name = {c.name: c for c in checks}
-    assert by_name["mac-ax-helper"].status == "fail"
+    assert by_name["lavania-ax-helper"].status == "fail"
 
 
 def test_helpers_missing_fail_with_install_hint(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv("PERSOME_AX_HELPER", raising=False)
-    monkeypatch.delenv("PERSOME_AX_WATCHER", raising=False)
+    monkeypatch.delenv("LAVANIA_AX_HELPER", raising=False)
+    monkeypatch.delenv("LAVANIA_AX_WATCHER", raising=False)
     monkeypatch.setattr(doctor, "_helper_candidates", lambda name: [tmp_path / name])
     monkeypatch.setattr(doctor, "_helper_sources", lambda name: [])
     checks = doctor.check_helpers()
@@ -214,9 +214,9 @@ def test_helpers_missing_fail_with_install_hint(
 def test_helpers_bundled_source_warns_without_compiling(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv("PERSOME_AX_HELPER", raising=False)
-    monkeypatch.delenv("PERSOME_AX_WATCHER", raising=False)
-    for name in ("mac-ax-helper", "mac-ax-watcher"):
+    monkeypatch.delenv("LAVANIA_AX_HELPER", raising=False)
+    monkeypatch.delenv("LAVANIA_AX_WATCHER", raising=False)
+    for name in ("lavania-ax-helper", "lavania-ax-watcher"):
         (tmp_path / f"{name}.swift").write_text("// synthetic")
     monkeypatch.setattr(doctor, "_helper_candidates", lambda name: [tmp_path / name])
     monkeypatch.setattr(doctor, "_helper_sources", lambda name: [tmp_path / f"{name}.swift"])
@@ -226,15 +226,17 @@ def test_helpers_bundled_source_warns_without_compiling(
 
     assert all(c.status == "warn" for c in checks)
     assert all("installer" in c.detail for c in checks)
-    assert not any((tmp_path / name).exists() for name in ("mac-ax-helper", "mac-ax-watcher"))
+    assert not any(
+        (tmp_path / name).exists() for name in ("lavania-ax-helper", "lavania-ax-watcher")
+    )
 
 
 def test_helpers_bundled_source_without_swiftc_fails(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv("PERSOME_AX_HELPER", raising=False)
-    monkeypatch.delenv("PERSOME_AX_WATCHER", raising=False)
-    for name in ("mac-ax-helper", "mac-ax-watcher"):
+    monkeypatch.delenv("LAVANIA_AX_HELPER", raising=False)
+    monkeypatch.delenv("LAVANIA_AX_WATCHER", raising=False)
+    for name in ("lavania-ax-helper", "lavania-ax-watcher"):
         (tmp_path / f"{name}.swift").write_text("// synthetic")
     monkeypatch.setattr(doctor, "_helper_candidates", lambda name: [tmp_path / name])
     monkeypatch.setattr(doctor, "_helper_sources", lambda name: [tmp_path / f"{name}.swift"])
@@ -249,9 +251,9 @@ def test_helpers_bundled_source_without_swiftc_fails(
 def test_doctor_ignores_historical_helper_cache_and_never_compiles(
     ac_root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from persome.capture import ax_capture
+    from lavania.capture import ax_capture
 
-    for name in ("mac-ax-helper", "mac-ax-watcher"):
+    for name in ("lavania-ax-helper", "lavania-ax-watcher"):
         _make_exec(ac_root / "native" / "historical-digest" / name)
         (tmp_path / f"{name}.swift").write_text("// current source", encoding="utf-8")
     monkeypatch.setattr(
@@ -282,7 +284,7 @@ def test_doctor_ignores_historical_helper_cache_and_never_compiles(
 
 def test_ax_trust_granted_ok(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(doctor.platform, "system", lambda: "Darwin")
-    import persome.capture.ax_capture as ax_capture
+    import lavania.capture.ax_capture as ax_capture
 
     monkeypatch.setattr(
         doctor,
@@ -295,7 +297,7 @@ def test_ax_trust_granted_ok(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_ax_trust_denied_fails(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(doctor.platform, "system", lambda: "Darwin")
-    import persome.capture.ax_capture as ax_capture
+    import lavania.capture.ax_capture as ax_capture
 
     monkeypatch.setattr(
         doctor,
@@ -310,7 +312,7 @@ def test_ax_trust_denied_fails(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_ax_trust_probe_error_warns_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(doctor.platform, "system", lambda: "Darwin")
-    import persome.capture.ax_capture as ax_capture
+    import lavania.capture.ax_capture as ax_capture
 
     def boom(path: Path) -> bool:
         raise RuntimeError("no TCC")
@@ -337,7 +339,7 @@ def test_ingest_mode_skips_daemon_tcc_and_helper_probes(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     capture = CaptureConfig(source="ingest")
-    import persome.capture.ax_capture as ax_capture
+    import lavania.capture.ax_capture as ax_capture
 
     monkeypatch.setattr(
         ax_capture,
@@ -426,7 +428,7 @@ def test_ocr_disabled_is_visible_warning(monkeypatch: pytest.MonkeyPatch) -> Non
     check = doctor.check_ocr(CaptureConfig(enable_ocr_fallback=False))
 
     assert check.status == "warn"
-    assert "persome ocr setup" in check.detail
+    assert "lavania ocr setup" in check.detail
 
 
 # ── data root ─────────────────────────────────────────────────────────────────
@@ -511,7 +513,7 @@ def test_port_taken_by_our_daemon_ok(ac_root: Path, monkeypatch: pytest.MonkeyPa
 def test_running_daemon_pid_rejects_unverified_pid_file(ac_root: Path) -> None:
     import os
 
-    # A live PID is not enough: it must resolve to this user's Persome daemon.
+    # A live PID is not enough: it must resolve to this user's Lavania daemon.
     paths.pid_file().write_text(str(os.getpid()))
     assert doctor._running_daemon_pid() is None
     paths.pid_file().write_text("not-a-pid")
@@ -530,7 +532,7 @@ def test_run_checks_merges_env_file_first(
     p = paths.env_file()
     p.write_text(
         f"{LLM_API_KEY_ENV}=sk-test-synthetic\n"
-        "PERSOME_LOCAL_API_TOKEN=local-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+        "LAVANIA_LOCAL_API_TOKEN=local-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
     )
     p.chmod(0o600)
     monkeypatch.setattr(httpx, "head", lambda url, **kw: object())
@@ -538,9 +540,9 @@ def test_run_checks_merges_env_file_first(
     by_name = {c.name: c for c in checks}
     assert by_name["env file"].status == "ok"
     assert by_name["LLM credential"].status == "ok"
-    assert by_name["PERSOME_LOCAL_API_TOKEN"].status == "ok"
+    assert by_name["LAVANIA_LOCAL_API_TOKEN"].status == "ok"
     assert by_name["SQLite secure FTS"].status == "ok"
-    assert by_name["PERSOME_SCREENSHOT_KEY"].status == "warn"
+    assert by_name["LAVANIA_SCREENSHOT_KEY"].status == "warn"
     assert "Screen Recording" in by_name
     assert by_name["local OCR"].status == "warn"
 
@@ -557,7 +559,7 @@ provider = "openai"
 protocol = "openai"
 model = "gpt-4.1-mini"
 base_url = "https://gateway.example/v1"
-api_key_env = "PERSOME_LLM_API_KEY"
+api_key_env = "LAVANIA_LLM_API_KEY"
 """
     )
     monkeypatch.setenv(LLM_API_KEY_ENV, "synthetic")
@@ -582,7 +584,7 @@ def test_cli_doctor_exit_code(
     green one exits 0 — warnings alone never flip the exit code."""
     from typer.testing import CliRunner
 
-    from persome.cli import app
+    from lavania.cli import app
 
     runner = CliRunner()
     # Broken: no env file, no key, no helpers → exit 1. (Network stubbed out —
@@ -590,8 +592,8 @@ def test_cli_doctor_exit_code(
     import httpx
 
     monkeypatch.setattr(httpx, "head", lambda url, **kw: object())
-    monkeypatch.delenv("PERSOME_AX_HELPER", raising=False)
-    monkeypatch.delenv("PERSOME_AX_WATCHER", raising=False)
+    monkeypatch.delenv("LAVANIA_AX_HELPER", raising=False)
+    monkeypatch.delenv("LAVANIA_AX_WATCHER", raising=False)
     monkeypatch.setattr(doctor, "_helper_candidates", lambda name: [])
     result = runner.invoke(app, ["doctor"])
     assert result.exit_code == 1

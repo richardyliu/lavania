@@ -9,10 +9,10 @@ audit history cannot overflow an MCP client. Redaction policy differs: export
 and MCP redact by default, while the owner-only loopback viewer uses raw local
 content.
 
-`<PERSOME_ROOT>/HUMAN.md` (`~/.persome/HUMAN.md` by default) is a separate,
+`<LAVANIA_ROOT>/HUMAN.md` (`~/.lavania/HUMAN.md` by default) is a separate,
 deterministic reading view of that snapshot, not another model or import
 format. It contains raw local Root, Volume, and Face text, is written
-owner-only with mode `0600`, and may change when Persome's renderer changes.
+owner-only with mode `0600`, and may change when Lavania's renderer changes.
 The versioned JSON snapshot and its build manifest remain authoritative for
 machines, reproducibility, receipts, and redacted export. A missing Root renders
 an explicit still-forming placeholder rather than a fabricated identity.
@@ -62,7 +62,7 @@ cross-call frozen database revision.
 local, redacted-by-default export instruction instead:
 
 ```bash
-persome model export --out ./model-snapshot.json
+lavania model export --out ./model-snapshot.json
 ```
 
 This projection does not change canonical `schema_version: 1`: CLI export and
@@ -73,7 +73,7 @@ The bounded envelope replaces the v0.3.x default MCP response starting with
 the next minor release, v0.4.0. Existing integrations that parsed canonical
 top-level arrays from `get_model_snapshot()` must migrate to
 `projection_schema_version`, request the needed section pages, or use
-`persome model export` for one complete canonical object. This breaking
+`lavania model export` for one complete canonical object. This breaking
 response change must not be published as a v0.3.x patch.
 
 The `build` object has one fixed key set in every state. While a build is in
@@ -217,9 +217,9 @@ one Root.
 ## Redaction and export
 
 ```bash
-persome model export
-persome model export --out ./model-snapshot.json
-persome model export --raw  # explicit sensitive-data opt-out
+lavania model export
+lavania model export --out ./model-snapshot.json
+lavania model export --raw  # explicit sensitive-data opt-out
 ```
 
 Default export applies the Runtime's deterministic secret/PII scrubber, removes

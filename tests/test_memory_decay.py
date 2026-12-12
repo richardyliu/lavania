@@ -12,12 +12,12 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from persome import config as config_mod
-from persome.evomem import identity as identity_mod
-from persome.store import entries as entries_mod
-from persome.store import files as files_mod
-from persome.store import fts
-from persome.writer import memory_decay as decay
+from lavania import config as config_mod
+from lavania.evomem import identity as identity_mod
+from lavania.store import entries as entries_mod
+from lavania.store import files as files_mod
+from lavania.store import fts
+from lavania.writer import memory_decay as decay
 
 OLD_TS = "2025-01-01-1000"  # far past the 90-day default window
 FACTS = [

@@ -5,7 +5,7 @@ Pure functions; no platform or subprocess dependency.
 
 from __future__ import annotations
 
-from persome.capture.ax_models import (
+from lavania.capture.ax_models import (
     AXCaptureResult,
     ax_app_to_markdown,
     ax_tree_to_markdown,

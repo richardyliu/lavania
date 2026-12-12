@@ -12,9 +12,9 @@ import logging
 import pytest
 from fastapi.testclient import TestClient
 
-from persome.api import build_api_app
-from persome.env_file import LOCAL_API_TOKEN_ENV
-from persome.security.auth import (
+from lavania.api import build_api_app
+from lavania.env_file import LOCAL_API_TOKEN_ENV
+from lavania.security.auth import (
     BROWSER_BOOTSTRAP_PATH,
     _reset_browser_auth_state_for_tests,
     auth_headers,
@@ -114,8 +114,8 @@ def test_an_id_cannot_forge_a_line_in_the_audit_log(ac_root, monkeypatch, caplog
 
 def test_the_writer_flattens_control_characters_before_logging(ac_root, caplog) -> None:
     """Defence in depth: the CLI reaches the writer without passing the route."""
-    from persome.model.edit import apply_model_edit
-    from persome.store import fts
+    from lavania.model.edit import apply_model_edit
+    from lavania.store import fts
 
     caplog.set_level(logging.INFO)
     with fts.cursor() as conn:

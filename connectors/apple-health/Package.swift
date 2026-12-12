@@ -2,18 +2,18 @@
 import PackageDescription
 
 let package = Package(
-    name: "PersomeAppleHealth",
+    name: "LavaniaAppleHealth",
     platforms: [.iOS(.v17), .macOS(.v14)],
     products: [
-        .library(name: "PersomeAppleHealth", targets: ["PersomeAppleHealth"]),
-        .executable(name: "persome-health-relay", targets: ["PersomeHealthRelay"]),
+        .library(name: "LavaniaAppleHealth", targets: ["LavaniaAppleHealth"]),
+        .executable(name: "lavania-health-relay", targets: ["LavaniaHealthRelay"]),
     ],
     targets: [
-        .target(name: "PersomeAppleHealth"),
+        .target(name: "LavaniaAppleHealth"),
         .executableTarget(
-            name: "PersomeHealthRelay",
-            dependencies: ["PersomeAppleHealth"]
+            name: "LavaniaHealthRelay",
+            dependencies: ["LavaniaAppleHealth"]
         ),
-        .testTarget(name: "PersomeAppleHealthTests", dependencies: ["PersomeAppleHealth"]),
+        .testTarget(name: "LavaniaAppleHealthTests", dependencies: ["LavaniaAppleHealth"]),
     ]
 )

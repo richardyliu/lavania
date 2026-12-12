@@ -7,7 +7,7 @@ suppression, and the fail-open floor.
 
 from __future__ import annotations
 
-from persome.capture import generic_render as gr
+from lavania.capture import generic_render as gr
 
 
 def _app(elements, name="App", bundle="com.x.app"):

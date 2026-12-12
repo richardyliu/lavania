@@ -1,20 +1,20 @@
 # MCP
 
-Persome exposes local capture context, durable personal memory, model structure,
+Lavania exposes local capture context, durable personal memory, model structure,
 and explicit correction through the Model Context Protocol. MCP runs either in
 the daemon over streamable HTTP or as a per-client stdio process.
 
 ## Start
 
 ```bash
-persome start
+lavania start
 # http://127.0.0.1:8742/mcp
 
 # or
-persome mcp
+lavania mcp
 ```
 
-The daemon endpoint requires `Authorization: Bearer <PERSOME_LOCAL_API_TOKEN>`.
+The daemon endpoint requires `Authorization: Bearer <LAVANIA_LOCAL_API_TOKEN>`.
 The token is provisioned in the owner-only Runtime env file. Stdio does not
 need or copy that bearer. Stdio also skips construction of the daemon-only
 REST/Chat application and never runs database recovery, keeping per-client cold
@@ -25,7 +25,7 @@ Stdio processes are shared-database clients: they can read and apply explicit
 row-level memory writes, but they do not create or migrate schema and they
 disable per-connection WAL auto-checkpoints. Onboarding normally initializes
 the database already; for a brand-new or externally upgraded data root, run
-`persome start` once before connecting stdio clients. While the daemon is live,
+`lavania start` once before connecting stdio clients. While the daemon is live,
 it pre-initializes every registered store schema, publishes an exact revision
 and schema fingerprint, keeps the schema-owner connection, and performs WAL
 maintenance. A stdio client rejects a missing, stale, future, or mismatched
@@ -37,8 +37,8 @@ Example stdio client configuration:
 ```json
 {
   "mcpServers": {
-    "persome": {
-      "command": "persome",
+    "lavania": {
+      "command": "lavania",
       "args": ["mcp"]
     }
   }
@@ -147,8 +147,8 @@ memory/model writes clear it, and it is never written to another file.
 Use the CLI for the complete schema-v1 object:
 
 ```bash
-persome model export --out ./model-snapshot.json
-persome model export --out ./model-snapshot.json --raw  # explicit local opt-out
+lavania model export --out ./model-snapshot.json
+lavania model export --out ./model-snapshot.json --raw  # explicit local opt-out
 ```
 
 `section="full"` returns a bounded export hint and never constructs an
@@ -166,7 +166,7 @@ versioned `section="overview"` envelope.
 Client integrations must detect `projection_schema_version`, treat omitted
 overview sections as omitted rather than empty, and request the required page
 explicitly. Integrations that need one complete canonical object must use
-`persome model export`; owner-local `/model/graph` and CLI export retain the
+`lavania model export`; owner-local `/model/graph` and CLI export retain the
 canonical schema-v1 shape.
 
 ## Transport
@@ -181,7 +181,7 @@ port = 8742
 
 - `streamable-http` is the daemon default at `/mcp`.
 - `sse` is a legacy transport.
-- `stdio` is started explicitly with `persome mcp`. It exits on stdin EOF, and
+- `stdio` is started explicitly with `lavania mcp`. It exits on stdin EOF, and
   a parent-death watchdog also exits it within seconds when the spawning
   client dies without closing the pipe (no orphaned server accumulation).
 
@@ -207,7 +207,7 @@ There are two credential-owner-preserving routes:
 
 1. `[agent_funding]` invokes an authenticated Codex, Claude Code, or Cursor
    Agent CLI for normal background stages. Enable it explicitly with
-   `persome llm agent setup` or an installer's `--fund-model` flag. A durable
+   `lavania llm agent setup` or an installer's `--fund-model` flag. A durable
    per-day invocation cap, per-call timeout, and concurrency limit bound spend.
 2. `process_pending_model_work` borrows the originating MCP session for one
    explicit bounded batch and requires Sampling with tools.
@@ -222,13 +222,13 @@ Only enable any route for a trusted client account.
 
 `process_pending_model_work(max_sessions=1)` is the provider-neutral path for
 using a model entitlement already available in Codex, Claude, or another MCP
-client. Persome negotiates the client's `sampling` and `sampling.tools`
+client. Lavania negotiates the client's `sampling` and `sampling.tools`
 capabilities. When supported, stage prompts run through
 `sampling/createMessage`; no subscription credential or OAuth token is read,
-copied, or persisted by Persome.
+copied, or persisted by Lavania.
 
 The operation must originate in a client tool call and is bounded to 1–10
-sessions. Persome does not initiate MCP Sampling from its background daemon.
+sessions. Lavania does not initiate MCP Sampling from its background daemon.
 Cancelling the originating tool call cancels any in-flight Sampling request;
 the per-call Sampling deadline does the same, and either path rejects further
 Sampling calls so no additional client allowance is spent.
@@ -239,4 +239,4 @@ Scheduled writers use `[agent_funding]` when it is enabled and otherwise retain
 the configured provider route.
 
 The same loopback ASGI app serves `/model` and the authenticated REST
-routes. Use `persome model open` for a one-time browser bootstrap.
+routes. Use `lavania model open` for a one-time browser bootstrap.

@@ -1,8 +1,8 @@
 from pathlib import Path
 
-from persome.store import entries as entries_mod
-from persome.store import fts
-from persome.writer import tools as wtools
+from lavania.store import entries as entries_mod
+from lavania.store import fts
+from lavania.writer import tools as wtools
 
 
 def test_dispatch_append_and_commit(ac_root: Path) -> None:

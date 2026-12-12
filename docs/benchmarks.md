@@ -10,7 +10,7 @@ prove that a model understands a real person or predicts future behavior.
 |---|---|---|
 | Can a fresh store form the complete model contract? | `tests/test_runtime_model_e2e.py` | Point, Line, Face, Volume, Root, receipts, redacted export, and viewer routes all present after two deterministic builds |
 | Can an agent retrieve and verify a fact? | `scripts/sample_demo.py` plus `scripts/verify_sample_mcp.py` | the real streamable HTTP transport lists the required tools, search returns a live entry, and `read_receipt` resolves the same ID/path/content |
-| Does the offline Runtime remain stable? | `PERSOME_LLM_MOCK=1 uv run pytest -m "not macos and not integration"` | all selected tests pass without network or provider credentials |
+| Does the offline Runtime remain stable? | `LAVANIA_LLM_MOCK=1 uv run pytest -m "not macos and not integration"` | all selected tests pass without network or provider credentials |
 | Does the package work outside the checkout? | build wheel, install in a fresh virtualenv, run CLI, inspect bundled resources | CLI starts; Swift sources, Three.js, and PP-OCRv6 weights exist in site-packages |
 | Is committed content publication-safe? | secret, PII, and repository-language scans | zero findings outside the explicit OCR character-data exception |
 
@@ -29,7 +29,7 @@ provider latency, permissions, and evidence quality can delay real data.
 
 Measured on 2026-07-11 on an Apple Silicon Mac running macOS 26.3.1. The host
 already had `uv` and its dependency cache; each run used a new
-`PERSOME_INSTALL_HOME`, new virtualenv, new CLI directory, no provider key, and
+`LAVANIA_INSTALL_HOME`, new virtualenv, new CLI directory, no provider key, and
 the installer-managed Python 3.12 path.
 
 | Observation | Runs | Result |
@@ -45,7 +45,7 @@ ten-minute operational target but is not represented as a measured benchmark.
 
 ## What is not measured here
 
-The following belong in a separate `persome-bench` repository with explicit
+The following belong in a separate `lavania-bench` repository with explicit
 datasets, consent, baselines, metrics, and licenses:
 
 - personal-memory precision and recall;
@@ -56,14 +56,14 @@ datasets, consent, baselines, metrics, and licenses:
 - comparison with screenpipe, Mem0, or provider memory;
 - real-person longitudinal utility.
 
-Until those artifacts exist, Persome makes no paper-level superiority claim.
+Until those artifacts exist, Lavania makes no paper-level superiority claim.
 The README comparison describes product boundaries, not benchmark wins.
 
 ## Reproduce the synthetic proof
 
 ```bash
-PERSOME_LLM_MOCK=1 uv run pytest tests/test_runtime_model_e2e.py -q
-PERSOME_LLM_MOCK=1 uv run python scripts/sample_demo.py --no-open
+LAVANIA_LLM_MOCK=1 uv run pytest tests/test_runtime_model_e2e.py -q
+LAVANIA_LLM_MOCK=1 uv run python scripts/sample_demo.py --no-open
 # In another terminal:
 uv run python scripts/verify_sample_mcp.py
 uv build

@@ -8,13 +8,13 @@ from pathlib import Path
 
 import pytest
 
-from persome import paths
-from persome.evomem import backfill
-from persome.evomem.models import MemoryLayer, MemoryNode, MemoryStatus
-from persome.evomem.store import NodeStore
-from persome.store import entries, fts, projector
-from persome.store import files as files_mod
-from persome.writer.schema_miner_stage import render_schema_body
+from lavania import paths
+from lavania.evomem import backfill
+from lavania.evomem.models import MemoryLayer, MemoryNode, MemoryStatus
+from lavania.evomem.store import NodeStore
+from lavania.store import entries, fts, projector
+from lavania.store import files as files_mod
+from lavania.writer.schema_miner_stage import render_schema_body
 
 
 def _node(node_id: str, content: str, *, ts: str, **kw) -> MemoryNode:

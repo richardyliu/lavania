@@ -8,7 +8,7 @@
 -- reference, guarded by tests/test_db_schema_drift.py.
 
 -- ============================================================
--- index.db — the single main store (~/.persome/index.db, WAL)
+-- index.db — the single main store (~/.lavania/index.db, WAL)
 -- ============================================================
 
 -- ---- store/fts.py connect() — core schema + modules ensured on every connect ----

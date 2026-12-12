@@ -6,8 +6,8 @@ import re
 
 from fastapi.testclient import TestClient
 
-from persome.api import build_api_app
-from persome.trace import get_trace_id
+from lavania.api import build_api_app
+from lavania.trace import get_trace_id
 
 
 def _make_client() -> TestClient:
@@ -40,7 +40,7 @@ def test_trace_id_visible_in_endpoint() -> None:
     is set during request handling, not just middleware bookkeeping."""
     from fastapi import FastAPI, Request
 
-    from persome.trace import generate_trace_id, set_trace_id
+    from lavania.trace import generate_trace_id, set_trace_id
 
     app = FastAPI()
 

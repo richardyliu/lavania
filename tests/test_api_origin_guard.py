@@ -12,8 +12,8 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
-from persome.api import build_api_app
-from persome.config import Config
+from lavania.api import build_api_app
+from lavania.config import Config
 
 
 def _local_client(cfg: Config | None = None) -> TestClient:

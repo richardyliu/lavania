@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from persome.evomem import owner_identity
-from persome.evomem.engine import EvoMemory
-from persome.evomem.models import MemoryLayer
-from persome.store import fts
-from persome.store import owner_aliases as alias_store
+from lavania.evomem import owner_identity
+from lavania.evomem.engine import EvoMemory
+from lavania.evomem.models import MemoryLayer
+from lavania.store import fts
+from lavania.store import owner_aliases as alias_store
 
 
 def _cfg():

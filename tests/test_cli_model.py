@@ -10,10 +10,10 @@ from types import SimpleNamespace
 import pytest
 from typer.testing import CliRunner
 
-from persome import cli, paths
-from persome import model as model_mod
-from persome.writer import correct as correct_mod
-from persome.writer import root_synthesis as root_synthesis_mod
+from lavania import cli, paths
+from lavania import model as model_mod
+from lavania.writer import correct as correct_mod
+from lavania.writer import root_synthesis as root_synthesis_mod
 
 
 @pytest.mark.parametrize(
@@ -32,19 +32,19 @@ def test_model_build_loads_runtime_env_before_llm_work(
 ) -> None:
     """A standalone model build sees the saved key without a daemon process."""
     env_path = paths.env_file()
-    env_path.write_text("PERSOME_LLM_API_KEY=key-from-owner-env\n", encoding="utf-8")
+    env_path.write_text("LAVANIA_LLM_API_KEY=key-from-owner-env\n", encoding="utf-8")
     if shell_value is None:
         # Track the initially absent variable so pytest restores it after the
         # loader mutates os.environ directly.
-        monkeypatch.setenv("PERSOME_LLM_API_KEY", "temporary")
-        monkeypatch.delenv("PERSOME_LLM_API_KEY")
+        monkeypatch.setenv("LAVANIA_LLM_API_KEY", "temporary")
+        monkeypatch.delenv("LAVANIA_LLM_API_KEY")
     else:
-        monkeypatch.setenv("PERSOME_LLM_API_KEY", shell_value)
+        monkeypatch.setenv("LAVANIA_LLM_API_KEY", shell_value)
 
     seen: list[str | None] = []
 
     def fake_build(_cfg, **_kwargs):  # type: ignore[no-untyped-def]
-        seen.append(os.environ.get("PERSOME_LLM_API_KEY"))
+        seen.append(os.environ.get("LAVANIA_LLM_API_KEY"))
         return SimpleNamespace(
             status="complete",
             stages={
@@ -132,13 +132,13 @@ def test_model_export_uses_one_transactionally_stable_snapshot(
 
 
 def test_root_synth_loads_runtime_env(ac_root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    paths.env_file().write_text("PERSOME_LLM_API_KEY=key-for-root\n", encoding="utf-8")
-    monkeypatch.setenv("PERSOME_LLM_API_KEY", "temporary")
-    monkeypatch.delenv("PERSOME_LLM_API_KEY")
+    paths.env_file().write_text("LAVANIA_LLM_API_KEY=key-for-root\n", encoding="utf-8")
+    monkeypatch.setenv("LAVANIA_LLM_API_KEY", "temporary")
+    monkeypatch.delenv("LAVANIA_LLM_API_KEY")
     seen: list[str | None] = []
 
     def fake_synthesis(_cfg, _conn):  # type: ignore[no-untyped-def]
-        seen.append(os.environ.get("PERSOME_LLM_API_KEY"))
+        seen.append(os.environ.get("LAVANIA_LLM_API_KEY"))
         return SimpleNamespace(reason="written", face_id="root-test")
 
     monkeypatch.setattr(root_synthesis_mod, "synthesize_root", fake_synthesis)
@@ -150,13 +150,13 @@ def test_root_synth_loads_runtime_env(ac_root: Path, monkeypatch: pytest.MonkeyP
 
 
 def test_correct_loads_runtime_env(ac_root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    paths.env_file().write_text("PERSOME_LLM_API_KEY=key-for-correction\n", encoding="utf-8")
-    monkeypatch.setenv("PERSOME_LLM_API_KEY", "temporary")
-    monkeypatch.delenv("PERSOME_LLM_API_KEY")
+    paths.env_file().write_text("LAVANIA_LLM_API_KEY=key-for-correction\n", encoding="utf-8")
+    monkeypatch.setenv("LAVANIA_LLM_API_KEY", "temporary")
+    monkeypatch.delenv("LAVANIA_LLM_API_KEY")
     seen: list[str | None] = []
 
     def fake_update(_cfg, _conn, _correction, **_kwargs):  # type: ignore[no-untyped-def]
-        seen.append(os.environ.get("PERSOME_LLM_API_KEY"))
+        seen.append(os.environ.get("LAVANIA_LLM_API_KEY"))
         return SimpleNamespace(kind="updated", ok=True, applied=[], reason="")
 
     monkeypatch.setattr(correct_mod, "update_memory", fake_update)

@@ -8,15 +8,15 @@ import time
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
-from persome.evomem import owner_identity
-from persome.evomem.engine import EvoMemory
-from persome.evomem.models import MemoryLayer, MemoryNode
-from persome.evomem.person_graph import PersonGraph
-from persome.evomem.store import NodeStore
-from persome.model.entity_source import EntitySource, MemoryPersonNameSource
-from persome.store import entries as entries_store
-from persome.store import fts
-from persome.store import owner_aliases as owner_alias_store
+from lavania.evomem import owner_identity
+from lavania.evomem.engine import EvoMemory
+from lavania.evomem.models import MemoryLayer, MemoryNode
+from lavania.evomem.person_graph import PersonGraph
+from lavania.evomem.store import NodeStore
+from lavania.model.entity_source import EntitySource, MemoryPersonNameSource
+from lavania.store import entries as entries_store
+from lavania.store import fts
+from lavania.store import owner_aliases as owner_alias_store
 
 
 def _seed_person_memory() -> str:

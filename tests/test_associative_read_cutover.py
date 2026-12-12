@@ -10,13 +10,13 @@ path actually reaching entity-only targets, and the MCP chains field).
 
 from __future__ import annotations
 
-from persome import config as config_mod
-from persome import paths
-from persome.evomem import identity as identity_mod
-from persome.retrieval import associative as assoc_mod
-from persome.store import entries as entries_mod
-from persome.store import fts
-from persome.store import relation_edges as edges_store
+from lavania import config as config_mod
+from lavania import paths
+from lavania.evomem import identity as identity_mod
+from lavania.retrieval import associative as assoc_mod
+from lavania.store import entries as entries_mod
+from lavania.store import fts
+from lavania.store import relation_edges as edges_store
 
 
 def _seed(conn):
@@ -119,7 +119,7 @@ class TestMcpSearchCutover:
     def test_search_returns_chains_field_and_supersede_mode_stays_hybrid(
         self, ac_root, monkeypatch
     ):
-        from persome.mcp import server as mcp_server
+        from lavania.mcp import server as mcp_server
 
         monkeypatch.setattr(identity_mod, "load_roster", lambda cfg, **kw: _roster())
         with fts.cursor() as conn:

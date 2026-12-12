@@ -6,9 +6,9 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
-from persome.session import store as session_store
-from persome.store import fts
-from persome.store import model_candidates as candidates
+from lavania.session import store as session_store
+from lavania.store import fts
+from lavania.store import model_candidates as candidates
 
 
 def _seed_session(conn, session_id: str, start: datetime) -> None:

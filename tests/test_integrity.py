@@ -10,15 +10,15 @@ from pathlib import Path
 
 import pytest
 
-from persome import config as config_mod
-from persome import index_health, integrity, paths
-from persome.evomem import backup
-from persome.evomem.models import MemoryLayer, MemoryNode
-from persome.evomem.store import NodeStore
-from persome.model import create_build_manifest, load_live_manifest, sync_live_human_markdown
-from persome.store import entries, fts, relation_edges, schema_faces
-from persome.store import files as files_mod
-from persome.store import projector as projector_mod
+from lavania import config as config_mod
+from lavania import index_health, integrity, paths
+from lavania.evomem import backup
+from lavania.evomem.models import MemoryLayer, MemoryNode
+from lavania.evomem.store import NodeStore
+from lavania.model import create_build_manifest, load_live_manifest, sync_live_human_markdown
+from lavania.store import entries, fts, relation_edges, schema_faces
+from lavania.store import files as files_mod
+from lavania.store import projector as projector_mod
 
 
 def _make_healthy_db() -> Path:
@@ -1355,7 +1355,7 @@ def test_corrupt_db_restores_verified_snapshot_before_projection_replay(ac_root:
             id="capture-from-snapshot",
             timestamp="2026-07-12T00:00:00+00:00",
             app_name="Test App",
-            bundle_id="com.persome.test",
+            bundle_id="com.lavania.test",
             window_title="Verified snapshot recovery",
             focused_role="AXTextArea",
             focused_value="snapshot",
@@ -1390,18 +1390,18 @@ def test_corrupt_db_restores_verified_snapshot_before_projection_replay(ac_root:
     assert database["not_recovered_without_snapshot"] == []
 
 
-def test_foreign_newer_snapshot_is_skipped_for_older_persome_snapshot(ac_root: Path) -> None:
+def test_foreign_newer_snapshot_is_skipped_for_older_lavania_snapshot(ac_root: Path) -> None:
     with fts.cursor() as conn:
         fts.insert_capture(
             conn,
             id="valuable-capture",
             timestamp="2026-07-11T00:00:00+00:00",
             app_name="Test App",
-            bundle_id="com.persome.test",
-            window_title="Persome snapshot",
+            bundle_id="com.lavania.test",
+            window_title="Lavania snapshot",
             focused_role="AXTextArea",
             focused_value="valuable",
-            visible_text="valuable capture in a genuine Persome snapshot",
+            visible_text="valuable capture in a genuine Lavania snapshot",
             url="https://example.test/genuine",
         )
     genuine = backup.create_snapshot(
@@ -1537,7 +1537,7 @@ def test_recovery_resumes_after_snapshot_copy_before_projection_replay(ac_root: 
             id="capture-before-crash",
             timestamp="2026-07-12T00:00:00+00:00",
             app_name="Test App",
-            bundle_id="com.persome.test",
+            bundle_id="com.lavania.test",
             window_title="Crash phase",
             focused_role="AXTextArea",
             focused_value="resume",
@@ -1562,7 +1562,7 @@ def test_recovery_resumes_after_snapshot_copy_before_projection_replay(ac_root: 
             id="post-recovery-capture",
             timestamp="2026-07-12T00:01:00+00:00",
             app_name="Test App",
-            bundle_id="com.persome.test",
+            bundle_id="com.lavania.test",
             window_title="After snapshot copy",
             focused_role="AXTextArea",
             focused_value="preserve",
@@ -1597,7 +1597,7 @@ def test_pending_recovery_preserves_owner_repaired_healthy_database(ac_root: Pat
             id="owner-repaired-capture",
             timestamp="2026-07-12T00:00:00+00:00",
             app_name="Test App",
-            bundle_id="com.persome.test",
+            bundle_id="com.lavania.test",
             window_title="Owner repaired database",
             focused_role="AXTextArea",
             focused_value="preserve",
@@ -1712,7 +1712,7 @@ def test_failed_recovery_retries_and_preserves_post_failure_writes(
             id="capture-after-failed-recovery",
             timestamp="2026-07-12T00:02:00+00:00",
             app_name="Test App",
-            bundle_id="com.persome.test",
+            bundle_id="com.lavania.test",
             window_title="Post failure write",
             focused_role="AXTextArea",
             focused_value="preserve",
@@ -1892,7 +1892,7 @@ def test_malformed_derived_captures_fts_is_rebuilt_without_quarantine(ac_root: P
             id="capture-derived-fts-test",
             timestamp="2026-07-12T00:00:00+00:00",
             app_name="Test App",
-            bundle_id="com.persome.test",
+            bundle_id="com.lavania.test",
             window_title="Derived index recovery",
             focused_role="AXTextArea",
             focused_value="needle",
@@ -1927,7 +1927,7 @@ def test_external_content_fts_drift_is_rebuilt_without_quarantine(ac_root: Path)
             id="capture-external-content-drift",
             timestamp="2026-07-12T00:00:00+00:00",
             app_name="Test App",
-            bundle_id="com.persome.test",
+            bundle_id="com.lavania.test",
             window_title="External content drift recovery",
             focused_role="AXTextArea",
             focused_value="needle",
@@ -2033,7 +2033,7 @@ def test_schema_reset_rebuilds_unloadable_derived_captures_fts(ac_root: Path) ->
             id="capture-schema-reset-test",
             timestamp="2026-07-12T00:00:00+00:00",
             app_name="Test App",
-            bundle_id="com.persome.test",
+            bundle_id="com.lavania.test",
             window_title="Schema reset recovery",
             focused_role="AXTextArea",
             focused_value="needle",
@@ -2059,7 +2059,7 @@ def test_connect_rebuilds_missing_derived_captures_fts(ac_root: Path) -> None:
             id="capture-missing-fts-test",
             timestamp="2026-07-12T00:00:00+00:00",
             app_name="Test App",
-            bundle_id="com.persome.test",
+            bundle_id="com.lavania.test",
             window_title="Missing index recovery",
             focused_role="AXTextArea",
             focused_value="needle",
@@ -2102,7 +2102,7 @@ def test_schema_reset_rebuilds_all_derived_fts_from_canonical_sources(ac_root: P
             id="capture-all-derived-fts-test",
             timestamp="2026-07-12T00:00:00+00:00",
             app_name="Test App",
-            bundle_id="com.persome.test",
+            bundle_id="com.lavania.test",
             window_title="All derived index recovery",
             focused_role="AXTextArea",
             focused_value="needle",
@@ -2165,7 +2165,7 @@ def test_derived_fts_repair_defers_environmental_failures(
             id="capture-repair-error-classification",
             timestamp="2026-07-12T00:00:00+00:00",
             app_name="Test App",
-            bundle_id="com.persome.test",
+            bundle_id="com.lavania.test",
             window_title="Repair classification",
             focused_role="AXTextArea",
             focused_value="needle",

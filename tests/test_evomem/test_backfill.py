@@ -7,12 +7,12 @@ from pathlib import Path
 
 import pytest
 
-from persome import paths
-from persome.evomem import backfill, integrity
-from persome.evomem.models import MemoryLayer, MemoryNode, MemoryStatus
-from persome.evomem.store import NodeStore
-from persome.store import entries, fts
-from persome.writer.schema_miner_stage import render_schema_body
+from lavania import paths
+from lavania.evomem import backfill, integrity
+from lavania.evomem.models import MemoryLayer, MemoryNode, MemoryStatus
+from lavania.evomem.store import NodeStore
+from lavania.store import entries, fts
+from lavania.writer.schema_miner_stage import render_schema_body
 
 
 @pytest.fixture
@@ -178,7 +178,7 @@ def test_backfill_takes_pre_change_snapshot(memory_fixture: dict[str, str]) -> N
 def test_backfill_aborts_when_snapshot_fails(
     memory_fixture: dict[str, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("persome.evomem.backup.create_snapshot", lambda **kw: None)
+    monkeypatch.setattr("lavania.evomem.backup.create_snapshot", lambda **kw: None)
     with pytest.raises(backfill.BackfillError):
         backfill.run_backfill()
     with fts.cursor() as conn:

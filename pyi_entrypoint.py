@@ -12,7 +12,7 @@ if not os.environ.get("SSL_CERT_FILE") and getattr(sys, "frozen", False):
     if os.path.isfile(_cacert):
         os.environ["SSL_CERT_FILE"] = _cacert
 
-from persome.cli import app
+from lavania.cli import app
 
 if __name__ == "__main__":
     app()

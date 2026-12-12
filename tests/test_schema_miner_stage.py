@@ -16,12 +16,12 @@ import json
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
-from persome import config as config_mod
-from persome.model import schema_reader
-from persome.store import entries as entries_mod
-from persome.store import files as files_mod
-from persome.store import fts
-from persome.writer import schema_miner_stage as stage
+from lavania import config as config_mod
+from lavania.model import schema_reader
+from lavania.store import entries as entries_mod
+from lavania.store import files as files_mod
+from lavania.store import fts
+from lavania.writer import schema_miner_stage as stage
 
 
 def _resp(payload: dict):
@@ -360,8 +360,8 @@ def test_tool_and_org_prefixes_are_mined(ac_root):
 
 
 def test_collect_fact_bundles_from_evomem_reads_evo_nodes(ac_root):
-    from persome.evomem.engine import EvoMemory
-    from persome.writer import delta_apply
+    from lavania.evomem.engine import EvoMemory
+    from lavania.writer import delta_apply
 
     cfg_da = SimpleNamespace(memory_delta=SimpleNamespace(apply_assertions=True))
     clean = {
@@ -397,8 +397,8 @@ def test_collect_fact_bundles_from_evomem_reads_evo_nodes(ac_root):
 
 
 def test_evomem_schema_miner_excludes_derived_person_graph_nodes(ac_root):
-    from persome.evomem.models import MemoryLayer, MemoryNode
-    from persome.evomem.store import NodeStore
+    from lavania.evomem.models import MemoryLayer, MemoryNode
+    from lavania.evomem.store import NodeStore
 
     store = NodeStore()
     for i in range(4):

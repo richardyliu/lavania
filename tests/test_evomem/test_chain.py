@@ -1,5 +1,5 @@
-from persome.evomem.chain import expand_evolution_chains
-from persome.evomem.models import MemoryLayer, MemoryNode
+from lavania.evomem.chain import expand_evolution_chains
+from lavania.evomem.models import MemoryLayer, MemoryNode
 
 
 def _mk(nid, content, supersedes=None, superseded_by=None, is_latest=True):

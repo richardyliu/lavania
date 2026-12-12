@@ -1,4 +1,4 @@
-"""Agent-Native Persome Phase 3 — durable memory write-back (`remember`).
+"""Agent-Native Lavania Phase 3 — durable memory write-back (`remember`).
 
 Verifies the write funnels through the canonical writer, force-injects the `source:agent-run`
 provenance tag (+ optional `run:<id>`), and that the entry is then searchable.
@@ -8,9 +8,9 @@ from __future__ import annotations
 
 import pytest
 
-from persome.mcp import memory_write
-from persome.store import files as files_mod
-from persome.store import fts
+from lavania.mcp import memory_write
+from lavania.store import files as files_mod
+from lavania.store import fts
 
 
 def test_remember_creates_file_and_tags_provenance(ac_root) -> None:

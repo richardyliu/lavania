@@ -5,8 +5,8 @@ export const HUMAN_CARD_HEIGHT = 1350;
 export const HUMAN_CARD_FILE_NAME = "my-human-card.png";
 export const CONSTELLATION_CARD_WIDTH = 1200;
 export const CONSTELLATION_CARD_HEIGHT = 675;
-export const CONSTELLATION_FILE_NAME = "my-persome-constellation.png";
-export const SHARE_URL = "https://github.com/Intuition-Lab/personal-model";
+export const CONSTELLATION_FILE_NAME = "my-lavania-constellation.png";
+export const SHARE_URL = "https://github.com/richardyliu/lavania";
 export const SHARE_TEXTS = Object.freeze([
   [
     "I let @PersonalModel_ observe how I use my Mac, and apparently this is what I look like 😳",
@@ -157,7 +157,7 @@ export function drawHumanCard(context, model = {}) {
   context.stroke();
   context.fillStyle = "#6d6861";
   context.font = "560 24px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-  context.fillText("Built locally with Persome · Build yours", 98, height - 102);
+  context.fillText("Built locally with Lavania · Build yours", 98, height - 102);
   context.restore();
 }
 
@@ -300,7 +300,7 @@ export function drawConstellationCard(context, source, model = {}) {
   context.shadowBlur = 0;
   context.fillStyle = colorWithAlpha(MODEL_PALETTE.text, 0.96);
   context.font = "700 22px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-  context.fillText("Persome", 105, 62);
+  context.fillText("Lavania", 105, 62);
   context.fillStyle = colorWithAlpha(MODEL_PALETTE.muted, 0.9);
   context.font = "700 10px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
   context.fillText("PERSONAL MODEL", 105, 80);
@@ -370,6 +370,6 @@ export function drawConstellationCard(context, source, model = {}) {
   context.font = "650 10px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
   context.fillText("GENERATED LOCALLY · SHARED BY YOU", 54, 628);
   context.textAlign = "right";
-  context.fillText("github.com/Intuition-Lab/personal-model", width - 52, 628);
+  context.fillText("github.com/richardyliu/lavania", width - 52, 628);
   context.restore();
 }

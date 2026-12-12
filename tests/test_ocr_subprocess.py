@@ -17,7 +17,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from persome.capture import ocr_local, ocr_subprocess
+from lavania.capture import ocr_local, ocr_subprocess
 
 
 @pytest.fixture(autouse=True)
@@ -32,7 +32,7 @@ def _fake_paddle_runtime(monkeypatch: pytest.MonkeyPatch) -> None:
 # Echoes a deterministic result derived from the request tier; loops until stdin EOF.
 _ECHO = """
 import sys
-from persome.capture import ocr_protocol as p
+from lavania.capture import ocr_protocol as p
 si, so = sys.stdin.buffer, sys.stdout.buffer
 while True:
     body = p.read_frame(si)
@@ -48,7 +48,7 @@ while True:
 # Reads one request, then dies with a genuine SIGSEGV (native fault, like paddle).
 _CRASH = """
 import os, signal, sys
-from persome.capture import ocr_protocol as p
+from lavania.capture import ocr_protocol as p
 p.read_frame(sys.stdin.buffer)
 os.kill(os.getpid(), signal.SIGSEGV)
 """
@@ -56,7 +56,7 @@ os.kill(os.getpid(), signal.SIGSEGV)
 # Reads one request, then hangs forever (exercises the recv deadline).
 _HANG = """
 import sys, time
-from persome.capture import ocr_protocol as p
+from lavania.capture import ocr_protocol as p
 p.read_frame(sys.stdin.buffer)
 time.sleep(3600)
 """
@@ -324,7 +324,7 @@ class TestWarm:
     def test_default_cold_start_covers_intel_compile_and_probe(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.delenv("PERSOME_OCR_WORKER_STARTUP_TIMEOUT", raising=False)
+        monkeypatch.delenv("LAVANIA_OCR_WORKER_STARTUP_TIMEOUT", raising=False)
         assert ocr_subprocess._startup_timeout_from_env() == 180.0
 
 
@@ -332,9 +332,9 @@ class TestRouting:
     """`ocr_local` routes to the isolated client by default; env hatches change that."""
 
     def test_default_routes_to_client(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv("PERSOME_OCR_IN_PROCESS", raising=False)
-        monkeypatch.delenv("PERSOME_OCR_WORKER", raising=False)
-        monkeypatch.delenv("PERSOME_DISABLE_OCR", raising=False)
+        monkeypatch.delenv("LAVANIA_OCR_IN_PROCESS", raising=False)
+        monkeypatch.delenv("LAVANIA_OCR_WORKER", raising=False)
+        monkeypatch.delenv("LAVANIA_DISABLE_OCR", raising=False)
         calls: list[tuple[bytes, str]] = []
 
         class _FakeClient:
@@ -347,7 +347,7 @@ class TestRouting:
         assert calls == [(_JPEG, "tiny")]
 
     def test_disabled_short_circuits_before_client(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("PERSOME_DISABLE_OCR", "1")
+        monkeypatch.setenv("LAVANIA_DISABLE_OCR", "1")
 
         def _boom():
             raise AssertionError("client must not be built when OCR is disabled")
@@ -356,8 +356,8 @@ class TestRouting:
         assert ocr_local.recognize_detailed(_JPEG, "tiny") is None
 
     def test_in_process_hatch_bypasses_client(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv("PERSOME_DISABLE_OCR", raising=False)
-        monkeypatch.setenv("PERSOME_OCR_IN_PROCESS", "1")
+        monkeypatch.delenv("LAVANIA_DISABLE_OCR", raising=False)
+        monkeypatch.setenv("LAVANIA_OCR_IN_PROCESS", "1")
 
         def _boom():
             raise AssertionError("client must not be used on the in-process hatch")
@@ -370,8 +370,8 @@ class TestRouting:
 
     def test_worker_env_forces_in_process(self, monkeypatch: pytest.MonkeyPatch) -> None:
         # Inside the worker, a routed call must resolve in-proc (no recursive spawn).
-        monkeypatch.delenv("PERSOME_OCR_IN_PROCESS", raising=False)
-        monkeypatch.setenv("PERSOME_OCR_WORKER", "1")
+        monkeypatch.delenv("LAVANIA_OCR_IN_PROCESS", raising=False)
+        monkeypatch.setenv("LAVANIA_OCR_WORKER", "1")
         assert ocr_local._use_isolation() is False
 
 
@@ -392,7 +392,7 @@ def test_worker_state_listener_receives_runtime_transitions() -> None:
 
 @pytest.mark.integration
 def test_end_to_end_isolated_recognition() -> None:
-    """Real chain: default spawn (`python -m persome.cli _ocr-worker`) → paddle IN the worker.
+    """Real chain: default spawn (`python -m lavania.cli _ocr-worker`) → paddle IN the worker.
 
     Exercises the CLI subcommand + worker serve loop + protocol + real PP-OCRv6 inference,
     proving the daemon never touches paddle yet still gets OCR text back. Deselected from

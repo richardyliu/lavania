@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in Persome runtime is broken or behaves unexpectedly.
+description: Something in Lavania runtime is broken or behaves unexpectedly.
 labels: ["bug"]
 body:
   - type: markdown
@@ -8,8 +8,8 @@ body:
         Thanks for taking the time to report a bug. Please fill in what you can —
         the environment fields matter a lot for a local-first macOS daemon.
 
-        **Privacy note:** Persome captures your screen context. Before pasting logs
-        or `persome doctor` output, double-check them for personal data (names,
+        **Privacy note:** Lavania captures your screen context. Before pasting logs
+        or `lavania doctor` output, double-check them for personal data (names,
         emails, message contents) and redact anything you don't want public.
   - type: textarea
     id: what-happened
@@ -17,7 +17,7 @@ body:
       label: What happened?
       description: What did you do, what did you expect, and what actually happened?
       placeholder: |
-        1. Ran `persome start`
+        1. Ran `lavania start`
         2. Asked my agent to call the MCP `recall` tool
         3. Expected results, got a 500 from http://127.0.0.1:8742/mcp
     validations:
@@ -42,14 +42,14 @@ body:
     id: python-version
     attributes:
       label: Python version
-      description: Output of `python3 --version` in the environment running Persome.
+      description: Output of `python3 --version` in the environment running Lavania.
       placeholder: "e.g. Python 3.12.13"
     validations:
       required: true
   - type: textarea
     id: doctor-output
     attributes:
-      label: "`persome doctor` output"
+      label: "`lavania doctor` output"
       description: Paste the full output. Redact anything personal before submitting.
       render: text
     validations:
@@ -66,6 +66,6 @@ body:
     id: extra
     attributes:
       label: Anything else?
-      description: How you installed Persome, which agent/MCP client you use, custom config, etc.
+      description: How you installed Lavania, which agent/MCP client you use, custom config, etc.
     validations:
       required: false

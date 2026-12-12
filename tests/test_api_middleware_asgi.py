@@ -20,7 +20,7 @@ from fastapi.testclient import TestClient
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import StreamingResponse
 
-from persome.api import (
+from lavania.api import (
     _AccessLogMiddleware,
     _OriginGuardMiddleware,
     _TraceIdMiddleware,
@@ -72,7 +72,7 @@ def test_sse_streams_through_all_three_middleware() -> None:
 
 
 def test_access_log_middleware_warns_on_4xx_and_skips_2xx() -> None:
-    """The surviving access trail: 4xx/5xx log a WARNING on ``persome.api.access``;
+    """The surviving access trail: 4xx/5xx log a WARNING on ``lavania.api.access``;
     2xx/3xx responses are skipped entirely (eg. /health polling noise)."""
     records: list[logging.LogRecord] = []
 
@@ -83,7 +83,7 @@ def test_access_log_middleware_warns_on_4xx_and_skips_2xx() -> None:
     # Attach directly to the named logger: daemon logging init sets
     # propagate=False on sink-backed loggers, so root-level capture is not
     # reliable across test ordering.
-    access_logger = logging.getLogger("persome.api.access")
+    access_logger = logging.getLogger("lavania.api.access")
     handler = _Capture()
     access_logger.addHandler(handler)
     previous_level = access_logger.level

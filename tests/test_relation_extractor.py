@@ -17,13 +17,13 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
-from persome.evomem import relation_extractor as rx
-from persome.evomem.engine import EvoMemory
-from persome.evomem.person_graph import PersonEvent, PersonGraph
-from persome.evomem.reconciler import Reconciler
-from persome.store import entries as entries_store
-from persome.store import fts
-from persome.store import relation_edges as edges
+from lavania.evomem import relation_extractor as rx
+from lavania.evomem.engine import EvoMemory
+from lavania.evomem.person_graph import PersonEvent, PersonGraph
+from lavania.evomem.reconciler import Reconciler
+from lavania.store import entries as entries_store
+from lavania.store import fts
+from lavania.store import relation_edges as edges
 
 
 def _no_llm(messages):
@@ -67,13 +67,13 @@ def _all_edges():
 
 
 def _empty_llm(*_a, **_k):
-    from persome.writer.llm import _build_response
+    from lavania.writer.llm import _build_response
 
     return _build_response("")
 
 
 def _scripted_llm(payload):
-    from persome.writer.llm import _build_response
+    from lavania.writer.llm import _build_response
 
     text = json.dumps(payload, ensure_ascii=False)
 
@@ -513,7 +513,7 @@ def test_durable_event_entry_becomes_sourced_activity_edge(ac_root):
         entry_id = entries_store.append_entry(
             conn,
             name="event-2026-07-10.md",
-            content="Reviewed the Persome runtime architecture.",
+            content="Reviewed the Lavania runtime architecture.",
             tags=["work"],
         )
         assert (
@@ -816,8 +816,8 @@ def test_activity_edges_carry_source_event_time(ac_root):
 def _seed_typed_entity(name, prefix="org-"):
     from datetime import UTC, datetime
 
-    from persome.evomem.models import MemoryLayer, MemoryNode
-    from persome.evomem.store import NodeStore
+    from lavania.evomem.models import MemoryLayer, MemoryNode
+    from lavania.evomem.store import NodeStore
 
     NodeStore().save(
         MemoryNode(
@@ -889,8 +889,8 @@ def test_project_file_evidences_self_participates_in(ac_root):
     )
     from datetime import UTC, datetime
 
-    from persome.evomem.models import MemoryLayer, MemoryNode
-    from persome.evomem.store import NodeStore
+    from lavania.evomem.models import MemoryLayer, MemoryNode
+    from lavania.evomem.store import NodeStore
 
     store = NodeStore()
     for i, day in enumerate((5, 3, 9)):

@@ -8,13 +8,13 @@ from pathlib import Path
 
 import pytest
 
-from persome import evidence as evidence_mod
-from persome.evidence import parse_reference, resolve_evidence
-from persome.evomem.models import MemoryLayer, MemoryNode
-from persome.evomem.store import NodeStore
-from persome.store import entries as entries_mod
-from persome.store import fts
-from persome.store.schema_faces import ensure_schema as ensure_face_schema
+from lavania import evidence as evidence_mod
+from lavania.evidence import parse_reference, resolve_evidence
+from lavania.evomem.models import MemoryLayer, MemoryNode
+from lavania.evomem.store import NodeStore
+from lavania.store import entries as entries_mod
+from lavania.store import fts
+from lavania.store.schema_faces import ensure_schema as ensure_face_schema
 
 
 def test_parse_receipt_keeps_colons_inside_identifier() -> None:
@@ -30,13 +30,13 @@ def test_memory_receipt_separates_nearby_context_from_direct_sources(ac_root) ->
     with fts.cursor() as conn:
         entries_mod.create_file(
             conn,
-            name="project-persome.md",
-            description="Persome project",
+            name="project-lavania.md",
+            description="Lavania project",
             tags=["project"],
         )
         entry_id = entries_mod.append_entry(
             conn,
-            name="project-persome.md",
+            name="project-lavania.md",
             content="The evidence viewer preserves provenance.",
             tags=["decision"],
             confidence="high",
@@ -57,7 +57,7 @@ def test_memory_receipt_separates_nearby_context_from_direct_sources(ac_root) ->
             url="",
         )
 
-        result = resolve_evidence(conn, f"⟨{entry_id}:project-persome.md⟩")
+        result = resolve_evidence(conn, f"⟨{entry_id}:project-lavania.md⟩")
 
     assert result["kind"] == "memory"
     assert result["status"] == "active"
@@ -113,7 +113,7 @@ def test_point_receipt_exposes_explicit_lineage(ac_root) -> None:
             node_id="point-source",
             content="The user reviewed source evidence.",
             layer=MemoryLayer.L2_FACT,
-            file_name="project-persome.md",
+            file_name="project-lavania.md",
             memory_at=datetime(2026, 7, 1, 9, 0, tzinfo=UTC),
         )
     )
@@ -138,7 +138,7 @@ def test_point_receipt_exposes_explicit_lineage(ac_root) -> None:
             "relation": "direct_lineage",
             "kind": "point",
             "id": "point-source",
-            "reference": "⟨point-source:project-persome.md⟩",
+            "reference": "⟨point-source:project-lavania.md⟩",
             "label": "The user reviewed source evidence.",
             "timestamp": None,
             "status": None,
@@ -291,7 +291,7 @@ def test_aggregate_geometry_reuses_snapshot_point_labels(ac_root, monkeypatch) -
 
 
 def test_geometry_resolution_does_not_expand_the_activity_feed(ac_root, monkeypatch) -> None:
-    from persome.model.activity_source import ActivitySource
+    from lavania.model.activity_source import ActivitySource
 
     with fts.cursor() as conn:
         ensure_face_schema(conn)
@@ -318,7 +318,7 @@ def test_geometry_resolution_does_not_expand_the_activity_feed(ac_root, monkeypa
 
 
 def test_unknown_reference_does_not_build_the_full_model(ac_root, monkeypatch) -> None:
-    from persome.model import snapshot as snapshot_mod
+    from lavania.model import snapshot as snapshot_mod
 
     monkeypatch.setattr(
         snapshot_mod,
@@ -343,7 +343,7 @@ def test_unknown_reference_does_not_build_the_full_model(ac_root, monkeypatch) -
 def test_unknown_evolution_reference_does_not_build_the_full_model(
     ac_root, monkeypatch, reference: str
 ) -> None:
-    from persome.model import snapshot as snapshot_mod
+    from lavania.model import snapshot as snapshot_mod
 
     store = NodeStore()
     store.save(
@@ -351,7 +351,7 @@ def test_unknown_evolution_reference_does_not_build_the_full_model(
             node_id="point-current",
             content="Current point without the claimed parent.",
             layer=MemoryLayer.L2_FACT,
-            file_name="project-persome.md",
+            file_name="project-lavania.md",
         )
     )
     monkeypatch.setattr(
@@ -373,7 +373,7 @@ def test_valid_evolution_reference_resolves_the_snapshot_line(ac_root) -> None:
             node_id="point-old:with-context",
             content="The earlier recorded point.",
             layer=MemoryLayer.L2_FACT,
-            file_name="project-persome.md",
+            file_name="project-lavania.md",
         )
     )
     store.save_and_supersede(
@@ -381,7 +381,7 @@ def test_valid_evolution_reference_resolves_the_snapshot_line(ac_root) -> None:
             node_id="point-current",
             content="The current recorded point.",
             layer=MemoryLayer.L2_FACT,
-            file_name="project-persome.md",
+            file_name="project-lavania.md",
         ),
         old_id="point-old:with-context",
     )
@@ -391,11 +391,11 @@ def test_valid_evolution_reference_resolves_the_snapshot_line(ac_root) -> None:
 
     assert result["kind"] == "line"
     assert result["id"] == "evolution:point-old:with-context:point-current"
-    assert result["sources"][0]["reference"] == "⟨point-current:project-persome.md⟩"
+    assert result["sources"][0]["reference"] == "⟨point-current:project-lavania.md⟩"
 
 
 def test_activity_resolution_uses_exact_lookup(ac_root, monkeypatch) -> None:
-    from persome.model.activity_source import ActivitySource
+    from lavania.model.activity_source import ActivitySource
 
     with fts.cursor() as conn:
         entries_mod.create_file(
@@ -431,7 +431,7 @@ def test_capture_resolution_labels_expired_raw_payload_as_metadata_only(ac_root)
             timestamp="2026-07-01T09:00:00+00:00",
             app_name="Safari",
             bundle_id="com.apple.Safari",
-            window_title="Persome docs",
+            window_title="Lavania docs",
             focused_role="AXWebArea",
             focused_value="",
             visible_text="Receipts are stable evidence handles.",
@@ -446,7 +446,7 @@ def test_capture_resolution_labels_expired_raw_payload_as_metadata_only(ac_root)
 
 
 def test_capture_resolution_never_checks_outside_capture_buffer(ac_root, monkeypatch) -> None:
-    hostile_id = "/tmp/persome-evidence-probe"
+    hostile_id = "/tmp/lavania-evidence-probe"
     with fts.cursor() as conn:
         fts.insert_capture(
             conn,
@@ -509,7 +509,7 @@ def test_missing_receipt_is_preserved_without_fabricating_evidence(ac_root) -> N
 
 
 def test_mcp_registers_the_unified_evidence_resolver(ac_root) -> None:
-    from persome.mcp import server as mcp_server
+    from lavania.mcp import server as mcp_server
 
     store = NodeStore()
     store.save(
@@ -517,13 +517,13 @@ def test_mcp_registers_the_unified_evidence_resolver(ac_root) -> None:
             node_id="point-mcp",
             content="Agents can inspect this point's evidence.",
             layer=MemoryLayer.L2_FACT,
-            file_name="project-persome.md",
+            file_name="project-lavania.md",
         )
     )
     server = mcp_server.build_server(auth_enabled=False)
     resolve = server._tool_manager._tools["resolve_evidence"].fn
 
-    result = json.loads(resolve("⟨point-mcp:project-persome.md⟩"))
+    result = json.loads(resolve("⟨point-mcp:project-lavania.md⟩"))
 
     assert result["kind"] == "point"
     assert result["id"] == "point-mcp"

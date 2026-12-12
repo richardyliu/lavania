@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from persome import paths
-from persome.evomem import backfill, restore
-from persome.store import entries as entries_mod
-from persome.store import fts
+from lavania import paths
+from lavania.evomem import backfill, restore
+from lavania.store import entries as entries_mod
+from lavania.store import fts
 
 
 def _set_authority(root, value: str) -> None:

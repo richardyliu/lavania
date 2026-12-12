@@ -1,4 +1,18 @@
-This project incorporates code from the following third-party projects.
+This project incorporates code and model weights from the following third-party
+projects and upstream foundations.
+
+================================================================
+Persome Runtime (persome-core) — https://github.com/Intuition-Lab/personal-model
+================================================================
+
+Copyright 2026 Persome
+
+Lavania Runtime (lavania-core) is derived from Intuition-Lab/personal-model
+at baseline version/tag v0.3.2 (upstream commit SHA
+b7a28ffadaed3d83d9522efc8c171d6d642fd91b).
+
+Licensed under the Apache License, Version 2.0. A copy of the license is
+included in the root LICENSE file distributed with Lavania Runtime.
 
 ================================================================
 OpenChronicle — https://github.com/Einsia/OpenChronicle
@@ -59,4 +73,37 @@ PaddleOCR PP-OCRv6 model weights — https://github.com/PaddlePaddle/PaddleOCR
 Copyright (c) 2016 PaddlePaddle Authors. All Rights Reserved.
 
 Licensed under the Apache License, Version 2.0. A copy of the license is
-included in the root LICENSE file distributed with Persome Runtime.
+included in the root LICENSE file distributed with Lavania Runtime.
+
+================================================================
+Liquid AI LFM2 / LFM2.5 Model Weights — https://www.liquid.ai
+================================================================
+
+Copyright (c) Liquid AI, Inc. All Rights Reserved.
+
+Licensed under the LFM Open License v1.0 (https://www.liquid.ai/lfm-license).
+
+Key License Terms & Commercial Boundary Summary:
+1. Scope: Applies to Liquid Foundation Models (LFM2 / LFM2.5 checkpoints and
+   derivatives) when bundled, downloaded, or executed via the Lavania Edge
+   Sidecar.
+2. Free Commercial Tier (< $10M USD Annual Revenue): Commercial use,
+   reproduction, modification, fine-tuning, and distribution are permitted free
+   of charge for entities (including parent companies and affiliates under
+   common control) with total annual revenue below $10,000,000 USD.
+3. Commercial Enterprise License (>= $10M USD Annual Revenue): Entities whose
+   aggregate annual revenue (including parent and affiliates under common
+   control) reaches or exceeds $10,000,000 USD must obtain a separate commercial
+   enterprise license from Liquid AI before commercial use or distribution, or
+   substitute Apache-2.0 / MIT model checkpoints via Lavania's pluggable
+   EdgeModelProvider interface.
+4. No Copyleft on Derivatives: Fine-tunes, LoRA adapters, and outputs remain
+   owned by their creator without copyleft propagation.
+5. Attribution & Notice Requirement: Any distribution of LFM model weights or
+   derivatives must retain this Liquid AI copyright notice, include the LFM
+   Open License v1.0 text/reference, and display attribution in the application
+   About/Licenses surface where LFM weights are distributed or auto-downloaded.
+6. Disclaimer of Warranty & Limitation of Liability: The LFM model weights are
+   provided "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+   INCLUDING BUT NOT LIMITED TO MERCHANTABILITY, FITNESS FOR A PARTICULAR
+   PURPOSE, AND NON-INFRINGEMENT.

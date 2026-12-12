@@ -11,7 +11,7 @@ import importlib.util
 
 import pytest
 
-from persome.capture import ocr_local, vision_ocr
+from lavania.capture import ocr_local, vision_ocr
 
 
 @pytest.fixture(autouse=True)
@@ -78,7 +78,7 @@ def test_ocr_entrypoints_degrade_cleanly_without_runtime(monkeypatch: pytest.Mon
 
     monkeypatch.setattr(ocr_local, "_recognize_detailed_inproc", _boom)
     monkeypatch.setattr(ocr_local, "_get_engine", _boom)
-    import persome.capture.ocr_subprocess as ocr_subprocess
+    import lavania.capture.ocr_subprocess as ocr_subprocess
 
     monkeypatch.setattr(ocr_subprocess, "get_client", _boom)
 

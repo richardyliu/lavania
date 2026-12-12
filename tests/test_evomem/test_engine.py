@@ -1,9 +1,9 @@
 import json
 from types import SimpleNamespace
 
-from persome.evomem.engine import EvoMemory
-from persome.evomem.models import MemoryLayer
-from persome.evomem.reconciler import Reconciler
+from lavania.evomem.engine import EvoMemory
+from lavania.evomem.models import MemoryLayer
+from lavania.evomem.reconciler import Reconciler
 
 
 def _resp(payload):
@@ -77,8 +77,8 @@ def test_coffee_then_tea_recall_returns_one_evolved_result(ac_root):
 
 def test_apply_op_abstract_retires_all_sources(ac_root):
 
-    from persome.evomem.models import MemoryNode, ReconcileAction, ReconcileOp
-    from persome.evomem.store import NodeStore
+    from lavania.evomem.models import MemoryNode, ReconcileAction, ReconcileOp
+    from lavania.evomem.store import NodeStore
 
     store = NodeStore(user_id="u1")
     store.save(MemoryNode(node_id="a", content="\u559d\u7f8e\u5f0f", layer=MemoryLayer.L2_FACT))
@@ -106,8 +106,8 @@ def test_apply_op_abstract_retires_all_sources(ac_root):
 
 def test_apply_op_update_atomic_single_active_head(ac_root):
 
-    from persome.evomem.models import MemoryNode, ReconcileAction, ReconcileOp
-    from persome.evomem.store import NodeStore
+    from lavania.evomem.models import MemoryNode, ReconcileAction, ReconcileOp
+    from lavania.evomem.store import NodeStore
 
     store = NodeStore(user_id="u1")
     store.save(MemoryNode(node_id="a", content="\u559d\u5496\u5561", layer=MemoryLayer.L2_FACT))

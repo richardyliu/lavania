@@ -6,17 +6,17 @@ import json
 import sqlite3
 from types import SimpleNamespace
 
-from persome.evomem.models import (
+from lavania.evomem.models import (
     MemoryLayer,
     MemoryNode,
     ReconcileAction,
     ReconcileOp,
     ReconcileResult,
 )
-from persome.evomem.reconciler import Reconciler
-from persome.store import entries as entries_mod
-from persome.store import files as files_mod
-from persome.store import fts
+from lavania.evomem.reconciler import Reconciler
+from lavania.store import entries as entries_mod
+from lavania.store import files as files_mod
+from lavania.store import fts
 from tests.markdown_landing import apply_abstract
 
 # ── markdown landing / store: the ABSTRACT landing path ──

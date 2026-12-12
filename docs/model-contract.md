@@ -1,6 +1,6 @@
 # Model snapshot contract
 
-`persome.model` is the public, read-only projection of the model stored by the Runtime.
+`lavania.model` is the public, read-only projection of the model stored by the Runtime.
 It does not define a second model or run capture/build jobs. It turns the current SQLite state into
 one versioned JSON object that the local viewer and CLI export can consume without importing internal
 DAOs. The MCP adapter reads that same live generation through a separately versioned, bounded
@@ -9,31 +9,31 @@ overview/page envelope; it does not serialize the complete object into one tool 
 The operator surface is:
 
 ```bash
-persome model build
-persome model status
-persome model export --out model-snapshot.json
+lavania model build
+lavania model status
+lavania model export --out model-snapshot.json
 ```
 
 ## Human-readable projection
 
-After a build, Persome deterministically projects the raw current snapshot to
-`<PERSOME_ROOT>/HUMAN.md` (`~/.persome/HUMAN.md` by default). The file is an
+After a build, Lavania deterministically projects the raw current snapshot to
+`<LAVANIA_ROOT>/HUMAN.md` (`~/.lavania/HUMAN.md` by default). The file is an
 owner-local `0600` reading surface, not a second model contract: the versioned
 JSON snapshot, build manifest, and evidence APIs remain the machine authority.
 No additional capture or LLM call is needed to render it.
 
-Daemon startup and `persome onboard` reconcile the file from an existing valid
+Daemon startup and `lavania onboard` reconcile the file from an existing valid
 Root, so upgrades backfill it without rebuilding the user's history. With no
-verified Root, Persome writes a truthful forming placeholder and replaces that
+verified Root, Lavania writes a truthful forming placeholder and replaces that
 placeholder after later model builds. Automatic refresh replaces only files
-with Persome's projection marker. If an unrecognized, self-authored
-`HUMAN.md` already occupies the path, Persome preserves it and reports the
+with Lavania's projection marker. If an unrecognized, self-authored
+`HUMAN.md` already occupies the path, Lavania preserves it and reports the
 conflict instead of overwriting it. Direct edits to a managed projection are
 not a correction interface and may be replaced. Correct the model through
-`persome correct` (natural language, LLM-mediated), the viewer (click a claim to
-rewrite it), or `persome model edit` (both deterministic and object-addressed).
+`lavania correct` (natural language, LLM-mediated), the viewer (click a claim to
+rewrite it), or `lavania model edit` (both deterministic and object-addressed).
 
-`model build` uses an exclusive `<PERSOME_ROOT>/model-build.lock`. It waits up to 30 seconds by
+`model build` uses an exclusive `<LAVANIA_ROOT>/model-build.lock`. It waits up to 30 seconds by
 default; `--wait-seconds` changes the bound and `--no-wait` returns `busy` immediately. The kernel
 releases the lock on process exit. A run first atomically records `status: building`, invalidating
 any older completed manifest before a mutating stage starts. Successful or degraded runs replace it
@@ -91,7 +91,7 @@ payload limit. The error includes a `resume_cursor` when later page items remain
 The consistency guarantee covers one call, not a sequence of pages while the
 Runtime continues writing.
 
-Full schema-v1 data remains available through `persome model export` and the
+Full schema-v1 data remains available through `lavania model export` and the
 owner-local `/model/graph`. Asking MCP for `section="full"` returns that CLI
 instruction without constructing or sending an unbounded result. This keeps
 historical shadow Points and their evolution/receipt chain in the canonical
@@ -120,7 +120,7 @@ public node IDs. Evolution-chain and same-source evidence inherit a Face cluster
 unpromoted evidence remains in deterministic source clusters instead of a flat global ring.
 
 The layout is append-stable for normal chronological growth: existing nodes keep their local
-coordinates while later evidence expands the surrounding cloud. `window.__persomeLayoutState`
+coordinates while later evidence expands the surrounding cloud. `window.__lavaniaLayoutState`
 exposes aggregate layout health for local visual smoke tests without exposing node content or IDs.
 The constellation renders only the Point chain head valid at the selected cutoff. Superseded and
 other snapshot-retained inactive Points stay in local search, History, and evidence surfaces, but
@@ -165,7 +165,7 @@ recognizably personal without changing the snapshot. The `Local only` treatment 
 a publishing control. The viewer never uploads the model or exposes its owner-only URL. An explicit
 `Share` action renders a fixed-size PNG locally from the unlabeled WebGL constellation, adds the Root
 identity statement, up to three highest-level Volume or Face signatures, aggregate layer counts, and
-Persome branding, downloads it, and opens an X composer with one of three standard copy variants,
+Lavania branding, downloads it, and opens an X composer with one of three standard copy variants,
 each carrying the Personal Model tag and official account mention. Individual
 Point labels, receipts, source names, timestamps, and viewer credentials are excluded from the share
 artifact; the owner attaches the downloaded image and confirms the post in X.
@@ -195,7 +195,7 @@ line picker with the same detail action. Raw line and endpoint IDs remain inside
 details. Explicit Lines and their count/toggle remain separate from derived hierarchy guides. The
 guides follow endpoint-layer visibility and are named in the legend as inferred placement, not
 evidence; they remain visual-only.
-`window.__persomeInteractionState` exposes aggregate interaction counts and hit-target bounds for
+`window.__lavaniaInteractionState` exposes aggregate interaction counts and hit-target bounds for
 local smoke tests.
 
 Layer controls expose current snapshot counts, and the explanatory legend is collapsible without
@@ -216,7 +216,7 @@ gesture means the same amount of zoom whether the browser reports pixels, lines,
 comfortable trackpad pinch is worth roughly a doubling on every display. A pinch is read from
 `ctrlKey` wheel events and, on browsers that report one instead, from gesture events; a touchscreen
 pinch and a middle-button drag keep the orbit controller's own dolly, which already tracks the
-fingers directly. `window.__persomeZoomState` exposes only aggregate distance and percentage values
+fingers directly. `window.__lavaniaZoomState` exposes only aggregate distance and percentage values
 for local visual smoke tests.
 
 Choosing a search result, or pressing `F` for the current selection, smoothly flies the camera to
@@ -226,13 +226,13 @@ is immediate. `Frame` restores the fitted overview independently of the selectio
 Dragging works across the model canvas, including on a label, while search, the collapsible legend,
 and the detail surfaces retain their own pointer and scroll behavior. A second finger cancels the
 click so a pinch never selects a node.
-`window.__persomeFrameStats` exposes rolling p50, p95, and worst frame costs in milliseconds over
+`window.__lavaniaFrameStats` exposes rolling p50, p95, and worst frame costs in milliseconds over
 the last 240 frames, so a smoothness regression is measurable locally rather than only visible.
 
 ## Owner corrections
 
 The memory owner can rewrite a modeled object's wording or reject it outright, from the viewer,
-`POST /model/edit`, or `persome model edit`. In the viewer the claim itself is the editing surface:
+`POST /model/edit`, or `lavania model edit`. In the viewer the claim itself is the editing surface:
 clicking the text opens it for rewriting in place, blur or Cmd+Enter commits, and Escape discards.
 There is no separate edit mode, and provenance folds beneath the claim rather than competing with it
 for the reader's attention. All three share one deterministic,

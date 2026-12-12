@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from persome.writer.llm import (
+from lavania.writer.llm import (
     _microcompact_tool_results,
     _truncate_result,
     make_tool_response,

@@ -10,10 +10,10 @@ from typing import Any
 
 import pytest
 
-from persome.config import Config, ModelConfig
-from persome.llm_setup import probe_profile
-from persome.providers import make_profile
-from persome.writer.llm import call_llm, extract_text
+from lavania.config import Config, ModelConfig
+from lavania.llm_setup import probe_profile
+from lavania.providers import make_profile
+from lavania.writer.llm import call_llm, extract_text
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -93,7 +93,7 @@ class _Handler(BaseHTTPRequestHandler):
                     {
                         "id": "call_probe",
                         "type": "function",
-                        "function": {"name": "persome_setup_check", "arguments": "{}"},
+                        "function": {"name": "lavania_setup_check", "arguments": "{}"},
                     }
                 ],
             }
@@ -139,8 +139,8 @@ def _server(*, token_limit_error: str | None = None) -> Iterator[tuple[str, list
 
 @pytest.mark.parametrize("provider", ["custom-openai", "deepseek"])
 def test_compatible_writer_keeps_legacy_token_limit_parameter(monkeypatch, provider) -> None:
-    monkeypatch.delenv("PERSOME_LLM_MOCK", raising=False)
-    monkeypatch.setenv("PERSOME_LLM_API_KEY", "wire-secret")
+    monkeypatch.delenv("LAVANIA_LLM_MOCK", raising=False)
+    monkeypatch.setenv("LAVANIA_LLM_API_KEY", "wire-secret")
     with _server() as (base_url, requests):
         cfg = Config(
             models={
@@ -149,7 +149,7 @@ def test_compatible_writer_keeps_legacy_token_limit_parameter(monkeypatch, provi
                     protocol="openai",
                     model="test-model",
                     base_url=base_url,
-                    api_key_env="PERSOME_LLM_API_KEY",
+                    api_key_env="LAVANIA_LLM_API_KEY",
                 )
             }
         )
@@ -168,8 +168,8 @@ def test_compatible_writer_keeps_legacy_token_limit_parameter(monkeypatch, provi
 
 
 def test_openai_writer_uses_completion_token_limit_parameter(monkeypatch) -> None:
-    monkeypatch.delenv("PERSOME_LLM_MOCK", raising=False)
-    monkeypatch.setenv("PERSOME_LLM_API_KEY", "wire-secret")
+    monkeypatch.delenv("LAVANIA_LLM_MOCK", raising=False)
+    monkeypatch.setenv("LAVANIA_LLM_API_KEY", "wire-secret")
     with _server() as (base_url, requests):
         cfg = Config(
             models={
@@ -178,7 +178,7 @@ def test_openai_writer_uses_completion_token_limit_parameter(monkeypatch) -> Non
                     protocol="openai",
                     model="gpt-5.4",
                     base_url=base_url,
-                    api_key_env="PERSOME_LLM_API_KEY",
+                    api_key_env="LAVANIA_LLM_API_KEY",
                 )
             }
         )
@@ -195,13 +195,13 @@ def test_openai_writer_uses_completion_token_limit_parameter(monkeypatch) -> Non
 
 
 def test_onboarding_probe_uses_real_openai_sdk(monkeypatch) -> None:
-    monkeypatch.setenv("PERSOME_LLM_API_KEY", "wire-secret")
+    monkeypatch.setenv("LAVANIA_LLM_API_KEY", "wire-secret")
     with _server() as (base_url, requests):
         profile = make_profile(
             "custom-openai",
             model="test-model",
             base_url=base_url,
-            api_key_env="PERSOME_LLM_API_KEY",
+            api_key_env="LAVANIA_LLM_API_KEY",
             api_key="wire-secret",
             protocol="openai",
         )
@@ -211,17 +211,17 @@ def test_onboarding_probe_uses_real_openai_sdk(monkeypatch) -> None:
     assert result.completion_ok is True
     assert result.tool_call_ok is True
     assert len(requests) == 2
-    assert requests[1]["body"]["tool_choice"]["function"]["name"] == "persome_setup_check"
+    assert requests[1]["body"]["tool_choice"]["function"]["name"] == "lavania_setup_check"
 
 
 def test_azure_onboarding_probe_uses_completion_token_limit_parameter(monkeypatch) -> None:
-    monkeypatch.setenv("PERSOME_LLM_API_KEY", "wire-secret")
+    monkeypatch.setenv("LAVANIA_LLM_API_KEY", "wire-secret")
     with _server() as (base_url, requests):
         profile = make_profile(
             "azure-openai",
             model="gpt-5.4",
             base_url=base_url,
-            api_key_env="PERSOME_LLM_API_KEY",
+            api_key_env="LAVANIA_LLM_API_KEY",
             api_key="wire-secret",
             protocol="openai",
         )
@@ -236,13 +236,13 @@ def test_azure_onboarding_probe_uses_completion_token_limit_parameter(monkeypatc
 
 @pytest.mark.parametrize("provider", ["azure-openai", "openai"])
 def test_official_profile_falls_back_for_legacy_endpoint(monkeypatch, provider) -> None:
-    monkeypatch.setenv("PERSOME_LLM_API_KEY", "wire-secret")
+    monkeypatch.setenv("LAVANIA_LLM_API_KEY", "wire-secret")
     with _server(token_limit_error="reject_completion") as (base_url, requests):
         profile = make_profile(
             provider,
             model="arbitrary-deployment-name",
             base_url=base_url,
-            api_key_env="PERSOME_LLM_API_KEY",
+            api_key_env="LAVANIA_LLM_API_KEY",
             api_key="wire-secret",
             protocol="openai",
         )
@@ -259,13 +259,13 @@ def test_official_profile_falls_back_for_legacy_endpoint(monkeypatch, provider) 
 
 
 def test_compatible_profile_falls_forward_for_current_endpoint(monkeypatch) -> None:
-    monkeypatch.setenv("PERSOME_LLM_API_KEY", "wire-secret")
+    monkeypatch.setenv("LAVANIA_LLM_API_KEY", "wire-secret")
     with _server(token_limit_error="reject_legacy") as (base_url, requests):
         profile = make_profile(
             "custom-openai",
             model="gpt-5.4",
             base_url=base_url,
-            api_key_env="PERSOME_LLM_API_KEY",
+            api_key_env="LAVANIA_LLM_API_KEY",
             api_key="wire-secret",
             protocol="openai",
         )
@@ -285,13 +285,13 @@ def test_compatible_profile_falls_forward_for_current_endpoint(monkeypatch) -> N
     "token_limit_error", ["unrelated", "conflicting_unrecognized", "verbose_unrecognized"]
 )
 def test_token_limit_fallback_does_not_retry_ambiguous_400(monkeypatch, token_limit_error) -> None:
-    monkeypatch.setenv("PERSOME_LLM_API_KEY", "wire-secret")
+    monkeypatch.setenv("LAVANIA_LLM_API_KEY", "wire-secret")
     with _server(token_limit_error=token_limit_error) as (base_url, requests):
         profile = make_profile(
             "azure-openai",
             model="missing-deployment",
             base_url=base_url,
-            api_key_env="PERSOME_LLM_API_KEY",
+            api_key_env="LAVANIA_LLM_API_KEY",
             api_key="wire-secret",
             protocol="openai",
         )

@@ -4,16 +4,16 @@ import re
 
 import pytest
 
-from persome.evomem.engine import EvoMemory, _validated_file_name
-from persome.evomem.models import (
+from lavania.evomem.engine import EvoMemory, _validated_file_name
+from lavania.evomem.models import (
     MemoryLayer,
     MemoryNode,
     MemoryStatus,
     ReconcileAction,
     ReconcileOp,
 )
-from persome.evomem.reconciler import Reconciler
-from persome.evomem.store import NodeStore
+from lavania.evomem.reconciler import Reconciler
+from lavania.evomem.store import NodeStore
 
 _MAKE_ID_RE = re.compile(r"^\d{8}-\d{4}-[0-9a-f]{6}$")
 

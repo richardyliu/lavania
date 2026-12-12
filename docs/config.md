@@ -1,33 +1,33 @@
 # Configuration
 
-Runtime behavior lives in `<PERSOME_ROOT>/config.toml` (`~/.persome/config.toml`
+Runtime behavior lives in `<LAVANIA_ROOT>/config.toml` (`~/.lavania/config.toml`
 by default). Provider secrets live beside it in `env`, never in TOML. A default
 file is created on first initialization.
 
 ```bash
-persome config   # print the path and current file
-persome doctor   # offline prerequisites; no LLM call
-persome llm status --check  # live completion and tool-call check
+lavania config   # print the path and current file
+lavania doctor   # offline prerequisites; no LLM call
+lavania llm status --check  # live completion and tool-call check
 ```
 
 The daemon loads configuration once. Restart it after editing.
 
 ## Providers and stage models
 
-One profile powers the semantic stages. Persome supports native Anthropic
+One profile powers the semantic stages. Lavania supports native Anthropic
 Messages and OpenAI-compatible Chat Completions. Use the guided path instead of
 editing secrets by hand:
 
 ```bash
-persome llm providers       # provider names and locally detected keys
-persome llm setup           # choose provider, enter key, probe, then save
-persome llm status --check  # inspect the effective route and retest it
+lavania llm providers       # provider names and locally detected keys
+lavania llm setup           # choose provider, enter key, probe, then save
+lavania llm status --check  # inspect the effective route and retest it
 ```
 
 `setup` checks the current profile first, auto-selects when exactly one known
 credential is found, prompts when several are available, and accepts keyless
 local providers. For a normal hosted provider, the only inputs are the provider
-and its API key; Persome owns the endpoint and default model. It then makes a
+and its API key; Lavania owns the endpoint and default model. It then makes a
 small completion call and a forced tool call before saving. A failed
 connectivity/authentication probe writes nothing. A model that completes but
 cannot call tools requires an explicit degraded-mode confirmation.
@@ -36,8 +36,8 @@ Azure deployments and `custom-openai` / `custom-anthropic` are explicitly
 advanced because their endpoint and model or deployment name are user-specific.
 Automation can also override a preset with `--base-url` and `--model`, or import
 a key from an existing variable with `--api-key-env`. Imported keys are still
-stored under Persome's provider-neutral `PERSOME_LLM_API_KEY` name. Run
-`persome llm providers --details` to inspect routing defaults; they are not part
+stored under Lavania's provider-neutral `LAVANIA_LLM_API_KEY` name. Run
+`lavania llm providers --details` to inspect routing defaults; they are not part
 of regular onboarding.
 
 The resulting non-secret configuration has this shape:
@@ -48,7 +48,7 @@ provider = "openrouter"
 protocol = "openai"
 model = "anthropic/claude-sonnet-4"
 base_url = "https://openrouter.ai/api/v1"
-api_key_env = "PERSOME_LLM_API_KEY"
+api_key_env = "LAVANIA_LLM_API_KEY"
 # max_tokens = 4096
 
 [models.timeline]
@@ -61,22 +61,22 @@ api_key_env = "PERSOME_LLM_API_KEY"
 [models.schema_miner]
 ```
 
-The active provider key is stored in `<PERSOME_ROOT>/env` under one stable,
+The active provider key is stored in `<LAVANIA_ROOT>/env` under one stable,
 provider-neutral name:
 
 ```dotenv
-PERSOME_LLM_API_KEY=...
+LAVANIA_LLM_API_KEY=...
 
 # Optional dense retrieval:
 OPENAI_API_KEY=...
 # OPENAI_BASE_URL=https://example.test/v1
 ```
 
-The daemon and initialized CLI commands, including `persome model build`, load
+The daemon and initialized CLI commands, including `lavania model build`, load
 this file before resolving provider credentials. An explicitly exported shell
 variable takes precedence for that one command; the durable `env` file is not
-rewritten by such an override. The owner-local `PERSOME_LOCAL_API_TOKEN` is the
-one exception: `persome start` persists a valid exported value as the canonical
+rewritten by such an override. The owner-local `LAVANIA_LOCAL_API_TOKEN` is the
+one exception: `lavania start` persists a valid exported value as the canonical
 bearer so the daemon and later CLI processes cannot end up with different
 credentials.
 
@@ -85,7 +85,7 @@ Common model stages are `timeline`, `reducer`, `classifier`, `memory_delta`,
 `cross_domain_sweeper`, `root_synthesis`, `contradiction_check`, and
 `memory_decay`. Tool-loop stages require function/tool calling; JSON stages
 require reliable structured output. Without a hosted credential or keyless
-local endpoint, Persome still captures and serves BM25. A connected client that
+local endpoint, Lavania still captures and serves BM25. A connected client that
 advertises MCP Sampling with tools can explicitly call
 `process_pending_model_work` to process a bounded backlog with the client's own
 model allowance. For unattended stages, opt into the coding-agent CLI bridge:
@@ -101,13 +101,13 @@ timeout_seconds = 180.0
 max_parallel_calls = 1
 ```
 
-Use `persome llm agent setup --client ...` instead of editing this section.
+Use `lavania llm agent setup --client ...` instead of editing this section.
 Setup accepts only a client-owned subscription/OAuth login, saves no token, and
 can spend one budgeted verification call with `--check`. Each attempted model
 invocation reserves one daily unit before launching the client, so crashes,
 timeouts, and invalid responses cannot bypass the cap. When the cap is reached,
-semantic work fails closed until the next local calendar day; Persome does not
-silently fall back to a paid API profile. `persome llm agent disable` restores
+semantic work fails closed until the next local calendar day; Lavania does not
+silently fall back to a paid API profile. `lavania llm agent disable` restores
 the previous provider route.
 
 Hosted presets currently include Anthropic, OpenAI, DeepSeek, OpenRouter,
@@ -119,18 +119,18 @@ capability guarantee for every model. Use `custom-openai` or
 
 OpenAI and Azure OpenAI requests prefer the current `max_completion_tokens`
 output limit, while other compatible providers prefer `max_tokens`. If the
-selected endpoint explicitly rejects its preferred parameter, Persome retries
+selected endpoint explicitly rejects its preferred parameter, Lavania retries
 once when it returns a recognized parameter-rejection error, then remembers the
 accepted choice for the process lifetime.
 
-During onboarding, Persome can discover common provider-specific variables such
+During onboarding, Lavania can discover common provider-specific variables such
 as keys exported by provider CLIs or existing shell profiles. They are import
-sources only; the saved Runtime profile always references `PERSOME_LLM_API_KEY`.
+sources only; the saved Runtime profile always references `LAVANIA_LLM_API_KEY`.
 
 For migration, existing provider-specific `api_key_env` values and the former
 pre-provider route remain readable as compatibility fallbacks. Running
-`persome llm setup` tests the current route, copies the selected key to
-`PERSOME_LLM_API_KEY`, and writes an explicit provider profile.
+`lavania llm setup` tests the current route, copies the selected key to
+`LAVANIA_LLM_API_KEY`, and writes an explicit provider profile.
 
 ## Capture
 
@@ -166,12 +166,12 @@ cmux_source_enabled = true
 - `source` is validated and must be `"daemon"` or `"ingest"`.
   `source="daemon"` owns macOS AX capture. `source="ingest"` accepts records
   from the trusted bearer-authenticated `/captures/ingest` producer and starts
-  no OS watcher. The producer must obtain `PERSOME_LOCAL_API_TOKEN` through an
+  no OS watcher. The producer must obtain `LAVANIA_LOCAL_API_TOKEN` through an
   owner-approved local secret channel and must never put it in a URL.
-- Accessibility is required for the source-versioned `mac-ax-helper` and, when
-  `event_driven=true`, `mac-ax-watcher` in daemon mode. A terminal or Python
+- Accessibility is required for the source-versioned `lavania-ax-helper` and, when
+  `event_driven=true`, `lavania-ax-watcher` in daemon mode. A terminal or Python
   daemon grant does not replace either native principal. `install.sh` runs
-  `persome onboard` in interactive sessions: it asks for each Accessibility
+  `lavania onboard` in interactive sessions: it asks for each Accessibility
   principal and,
   when screenshots or effective OCR need pixels, Screen Recording separately.
   It persists the selected OCR policy, starts the final daemon owner, waits for
@@ -182,9 +182,9 @@ cmux_source_enabled = true
   of requiring daemon Accessibility.
 - `ocr_policy` is also validated. `auto` means a fresh or older configuration
   has not recorded intent; `enabled` and `disabled` are durable user choices.
-  Ordinary `persome onboard` and updates preserve that choice and `ocr_tier`.
-  `persome onboard --tier tiny` or `persome ocr setup` explicitly enables OCR;
-  `persome ocr disable` records the opt-out. Do not toggle only
+  Ordinary `lavania onboard` and updates preserve that choice and `ocr_tier`.
+  `lavania onboard --tier tiny` or `lavania ocr setup` explicitly enables OCR;
+  `lavania ocr disable` records the opt-out. Do not toggle only
   `enable_ocr_fallback` when representing user intent.
 - OCR inference runs in a local worker subprocess so a native crash does not
   kill the daemon. Apple Silicon selects bundled PP-OCRv6; Intel selects the
@@ -193,8 +193,8 @@ cmux_source_enabled = true
   config default is `enable_ocr_fallback=false`, `ocr_policy="auto"` for
   unsupported/direct-library environments; a supported fresh macOS install
   records the enabled state shown above after explicit onboarding.
-- `PERSOME_DISABLE_OCR=1` is the deployment kill switch.
-- `PERSOME_OCR_IN_PROCESS=1` is a Paddle-only debugging escape hatch that gives
+- `LAVANIA_DISABLE_OCR=1` is the deployment kill switch.
+- `LAVANIA_OCR_IN_PROCESS=1` is a Paddle-only debugging escape hatch that gives
   up its worker isolation and should not be used for normal operation.
 - Age-based retention only removes captures already absorbed by a closed
   timeline block. `buffer_max_mb` remains a hard cap and may evict the oldest
@@ -316,7 +316,7 @@ backlog_warn_threshold = 50
 The daemon's periodic self-check over the main SQLite B-tree and both FTS5
 indexes, plus the capture heartbeat that separates intentional silence
 (`paused`, `idle`) from a broken pipeline (`broken`). Reports publish to the
-owner-only `.index-health.json` sidecar and surface through `persome status`,
+owner-only `.index-health.json` sidecar and surface through `lavania status`,
 `GET /health` / `GET /status`, the `/model` viewer banner, and the
 `search_captures` degradation note. See
 [`runtime-internals.md`](runtime-internals.md) and
@@ -355,7 +355,7 @@ root_token_budget = 1500
 ```
 
 After new Point/Line evidence, the Runtime calls the same
-`ModelBuildCoordinator` as `persome model build` at the bounded
+`ModelBuildCoordinator` as `lavania model build` at the bounded
 `refresh_minutes` cadence. The 00:15 tick remains an unconditional daily pass.
 Both run pending state formation, enrichment, Face mining, Volume synthesis,
 Root synthesis, vectors, and layout. Forming schemas are excluded from active
@@ -482,9 +482,9 @@ related_events_enabled = true
 ```
 
 The daemon HTTP transport hosts MCP, REST routes, and `/model` on the same
-loopback port. `stdio` is started explicitly with `persome mcp`; do not use it
+loopback port. `stdio` is started explicitly with `lavania mcp`; do not use it
 as an in-daemon transport. HTTP requires the dedicated
-`PERSOME_LOCAL_API_TOKEN` provisioned in `<PERSOME_ROOT>/env`; automatic client
+`LAVANIA_LOCAL_API_TOKEN` provisioned in `<LAVANIA_ROOT>/env`; automatic client
 installers prefer stdio so the token is not duplicated.
 
 A stale `[chat]` table left behind by a release that still shipped the removed
@@ -508,7 +508,7 @@ extended_retention_enabled = true
 actionable_retention_days = 7
 ```
 
-`install.sh` provisions `PERSOME_SCREENSHOT_KEY` automatically. When screenshot
+`install.sh` provisions `LAVANIA_SCREENSHOT_KEY` automatically. When screenshot
 encryption is enabled but that key is unavailable, the capture remains usable
 for AX/text modeling but its screenshot is not persisted.
 

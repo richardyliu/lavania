@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Persome API",
+    "title": "Lavania API",
     "description": "Local-first screen-context memory and personal-model REST API.",
     "version": "0.3.2"
   },
@@ -934,7 +934,7 @@
           "kind"
         ],
         "title": "MobileEventIngestBody",
-        "description": "One owner-initiated observation from a paired Persome companion."
+        "description": "One owner-initiated observation from a paired Lavania companion."
       },
       "ValidationError": {
         "properties": {
@@ -981,7 +981,7 @@
       "LocalBearer": {
         "type": "http",
         "scheme": "bearer",
-        "description": "Owner-local token from <PERSOME_ROOT>/env"
+        "description": "Owner-local token from <LAVANIA_ROOT>/env"
       }
     }
   },

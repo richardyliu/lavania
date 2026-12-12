@@ -12,7 +12,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from persome.config import (
+from lavania.config import (
     CaptureConfig,
     Config,
     MCPConfig,
@@ -20,7 +20,7 @@ from persome.config import (
     SchemaConfig,
     SearchConfig,
 )
-from persome.daemon import (
+from lavania.daemon import (
     _SHUTDOWN_TIMEOUT_SECONDS,
     TaskDefinition,
     _build_task_registry,
@@ -162,7 +162,7 @@ class TestCreateTasksFromRegistry:
                 create=lambda c, sm: returns_immediately(),
             )
         ]
-        with patch("persome.daemon._on_task_done") as mock_cb:
+        with patch("lavania.daemon._on_task_done") as mock_cb:
             tasks = _create_tasks_from_registry(registry, Config(), MagicMock())
             await asyncio.gather(*tasks, return_exceptions=True)
             await asyncio.sleep(0)  # let callbacks drain
@@ -174,7 +174,7 @@ class TestCreateTasksFromRegistry:
 async def test_wal_checkpoint_tick_owns_daily_truncate_and_passive_modes(
     ac_root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from persome.session import tick as tick_mod
+    from lavania.session import tick as tick_mod
 
     modes: list[str] = []
 
@@ -205,7 +205,7 @@ class TestOnTaskDone:
 
         task = asyncio.create_task(boom(), name="boomer")
         await asyncio.gather(task, return_exceptions=True)
-        with patch("persome.daemon.logger") as log:
+        with patch("lavania.daemon.logger") as log:
             _on_task_done(task)
         log.error.assert_called_once()
         # exc_info carries the original exception for the traceback
@@ -217,7 +217,7 @@ class TestOnTaskDone:
 
         task = asyncio.create_task(returns(), name="quitter")
         await asyncio.gather(task)
-        with patch("persome.daemon.logger") as log:
+        with patch("lavania.daemon.logger") as log:
             _on_task_done(task)
         log.warning.assert_called_once()
         log.error.assert_not_called()
@@ -226,7 +226,7 @@ class TestOnTaskDone:
         task = asyncio.create_task(_never(), name="cancelled")
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
-        with patch("persome.daemon.logger") as log:
+        with patch("lavania.daemon.logger") as log:
             _on_task_done(task)
         log.error.assert_not_called()
         log.warning.assert_not_called()
@@ -254,7 +254,7 @@ class TestShutdownTasks:
 
         task = asyncio.create_task(wedged(), name="wedged")
         await asyncio.sleep(0)  # let it reach the await
-        with patch("persome.daemon.logger") as log:
+        with patch("lavania.daemon.logger") as log:
             await _shutdown_tasks([task], timeout=0.05)
         log.warning.assert_called_once()
         # Clean up the still-running straggler.
@@ -269,7 +269,7 @@ class TestMcpLoop:
         async def run_async(cfg: Config) -> None:
             return
 
-        with patch("persome.mcp.server.run_async", side_effect=run_async) as run:
+        with patch("lavania.mcp.server.run_async", side_effect=run_async) as run:
             await _mcp_loop(Config())
         run.assert_awaited_once()
 
@@ -283,8 +283,8 @@ class TestMcpLoop:
             return
 
         with (
-            patch("persome.mcp.server.run_async", side_effect=run_async),
-            patch("persome.daemon.asyncio.sleep") as sleep,
+            patch("lavania.mcp.server.run_async", side_effect=run_async),
+            patch("lavania.daemon.asyncio.sleep") as sleep,
         ):
             await _mcp_loop(Config())
         # Slept once for the backoff before the successful second bind.
@@ -296,9 +296,9 @@ class TestMcpLoop:
             raise OSError(errno.EACCES, "permission denied")
 
         with (
-            patch("persome.mcp.server.run_async", side_effect=run_async),
-            patch("persome.daemon.asyncio.sleep") as sleep,
-            patch("persome.daemon.logger") as log,
+            patch("lavania.mcp.server.run_async", side_effect=run_async),
+            patch("lavania.daemon.asyncio.sleep") as sleep,
+            patch("lavania.daemon.logger") as log,
         ):
             await _mcp_loop(Config())
         # Hard failure: log + return, no backoff sleep.
@@ -315,8 +315,8 @@ class TestMcpLoop:
             return
 
         with (
-            patch("persome.mcp.server.run_async", side_effect=run_async),
-            patch("persome.daemon.asyncio.sleep") as sleep,
+            patch("lavania.mcp.server.run_async", side_effect=run_async),
+            patch("lavania.daemon.asyncio.sleep") as sleep,
         ):
             await _mcp_loop(Config())
         sleep.assert_awaited_once()
@@ -341,8 +341,8 @@ class TestMcpLoop:
             return
 
         with (
-            patch("persome.mcp.server.run_async", side_effect=run_async),
-            patch("persome.daemon.asyncio.sleep") as sleep,
+            patch("lavania.mcp.server.run_async", side_effect=run_async),
+            patch("lavania.daemon.asyncio.sleep") as sleep,
         ):
             await _mcp_loop(Config())
         sleep.assert_awaited_once()
@@ -356,9 +356,9 @@ class TestMcpLoop:
                 raise SystemExit(3) from None
 
         with (
-            patch("persome.mcp.server.run_async", side_effect=run_async),
-            patch("persome.daemon.asyncio.sleep") as sleep,
-            patch("persome.daemon.logger") as log,
+            patch("lavania.mcp.server.run_async", side_effect=run_async),
+            patch("lavania.daemon.asyncio.sleep") as sleep,
+            patch("lavania.daemon.logger") as log,
         ):
             await _mcp_loop(Config())
         # Hard failure: log + return with the daemon still alive, no backoff.
@@ -371,7 +371,7 @@ class TestMcpLoop:
             raise SystemExit(code)
 
         with (
-            patch("persome.mcp.server.run_async", side_effect=run_async),
+            patch("lavania.mcp.server.run_async", side_effect=run_async),
             pytest.raises(SystemExit) as raised,
         ):
             await _mcp_loop(Config())
@@ -382,7 +382,7 @@ class TestMcpLoop:
             raise asyncio.CancelledError
 
         with (
-            patch("persome.mcp.server.run_async", side_effect=run_async),
+            patch("lavania.mcp.server.run_async", side_effect=run_async),
             pytest.raises(asyncio.CancelledError),
         ):
             await _mcp_loop(Config())
@@ -403,7 +403,7 @@ class TestRunLifecycle:
     async def test_writes_pid_and_cleans_up_on_signal(
         self, ac_root: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from persome import paths
+        from lavania import paths
 
         # Replace every registry task with a coroutine that never finishes, so
         # the daemon stays up until the stop event is set.
@@ -411,7 +411,7 @@ class TestRunLifecycle:
             replace(td, create=lambda c, sm: _never()) for td in _build_task_registry()
         ]
         monkeypatch.setattr(
-            "persome.daemon._build_task_registry", lambda _receipt=None: stub_registry
+            "lavania.daemon._build_task_registry", lambda _receipt=None: stub_registry
         )
 
         async def driver() -> None:
@@ -437,7 +437,7 @@ class TestRunLifecycle:
     async def test_holds_database_owner_connection_for_runtime_lifetime(
         self, ac_root: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from persome import daemon as daemon_mod
+        from lavania import daemon as daemon_mod
 
         owner = MagicMock()
         open_owner = MagicMock(return_value=owner)
@@ -449,8 +449,8 @@ class TestRunLifecycle:
             entered = True
             owner.close.assert_not_called()
 
-        monkeypatch.setattr("persome.store.fts.open_runtime_owner", open_owner)
-        monkeypatch.setattr("persome.store.fts.close_runtime_owner", close_owner)
+        monkeypatch.setattr("lavania.store.fts.open_runtime_owner", open_owner)
+        monkeypatch.setattr("lavania.store.fts.close_runtime_owner", close_owner)
         monkeypatch.setattr(daemon_mod, "_run_owned", fake_run_owned)
 
         await daemon_mod._run(self._no_task_cfg(), capture_only=True)
@@ -462,7 +462,7 @@ class TestRunLifecycle:
     async def test_schema_initialization_failure_closes_owner_before_serving(
         self, ac_root: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from persome import daemon as daemon_mod
+        from lavania import daemon as daemon_mod
 
         open_owner = MagicMock(side_effect=RuntimeError("migration snapshot failed"))
         close_owner = MagicMock()
@@ -472,8 +472,8 @@ class TestRunLifecycle:
             nonlocal served
             served = True
 
-        monkeypatch.setattr("persome.store.fts.open_runtime_owner", open_owner)
-        monkeypatch.setattr("persome.store.fts.close_runtime_owner", close_owner)
+        monkeypatch.setattr("lavania.store.fts.open_runtime_owner", open_owner)
+        monkeypatch.setattr("lavania.store.fts.close_runtime_owner", close_owner)
         monkeypatch.setattr(daemon_mod, "_run_owned", fake_run_owned)
 
         with pytest.raises(RuntimeError, match="migration snapshot failed"):
@@ -485,8 +485,8 @@ class TestRunLifecycle:
     async def test_clean_shutdown_removes_pid_file(
         self, ac_root: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from persome import paths
-        from persome.model import human as human_mod
+        from lavania import paths
+        from lavania.model import human as human_mod
 
         # All tasks return immediately; FIRST_COMPLETED then unblocks _run and
         # it proceeds through the normal (non-cancelled) shutdown path.
@@ -497,7 +497,7 @@ class TestRunLifecycle:
             replace(td, create=lambda c, sm: returns()) for td in _build_task_registry()
         ]
         monkeypatch.setattr(
-            "persome.daemon._build_task_registry", lambda _receipt=None: stub_registry
+            "lavania.daemon._build_task_registry", lambda _receipt=None: stub_registry
         )
         sync_human = MagicMock(return_value=paths.human_file())
         monkeypatch.setattr(human_mod, "sync_live_human_markdown", sync_human)
@@ -512,7 +512,7 @@ class TestRunLifecycle:
     async def test_human_projection_failure_does_not_crash_startup(
         self, ac_root: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from persome.model import human as human_mod
+        from lavania.model import human as human_mod
 
         async def returns() -> None:
             return
@@ -521,12 +521,12 @@ class TestRunLifecycle:
             replace(td, create=lambda c, sm: returns()) for td in _build_task_registry()
         ]
         monkeypatch.setattr(
-            "persome.daemon._build_task_registry", lambda _receipt=None: stub_registry
+            "lavania.daemon._build_task_registry", lambda _receipt=None: stub_registry
         )
         sync_human = MagicMock(side_effect=RuntimeError("synthetic HUMAN.md failure"))
         monkeypatch.setattr(human_mod, "sync_live_human_markdown", sync_human)
 
-        with patch("persome.daemon.logger") as logger:
+        with patch("lavania.daemon.logger") as logger:
             await _run(self._no_task_cfg(), capture_only=True)
 
         sync_human.assert_called_once_with()
@@ -535,8 +535,8 @@ class TestRunLifecycle:
     async def test_candidate_runtime_creates_no_human_artifacts_before_update_commit(
         self, ac_root: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from persome import paths
-        from persome.model import human as human_mod
+        from lavania import paths
+        from lavania.model import human as human_mod
 
         async def returns() -> None:
             return
@@ -545,7 +545,7 @@ class TestRunLifecycle:
             replace(td, create=lambda c, sm: returns()) for td in _build_task_registry()
         ]
         monkeypatch.setattr(
-            "persome.daemon._build_task_registry", lambda _receipt=None: stub_registry
+            "lavania.daemon._build_task_registry", lambda _receipt=None: stub_registry
         )
         paths.update_state_file().write_text("pending\n", encoding="utf-8")
         sync_human = MagicMock(return_value=paths.human_file())
@@ -560,13 +560,13 @@ class TestRunLifecycle:
     async def test_human_projection_waits_for_update_commit(
         self, ac_root: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from persome import paths
-        from persome.model import human as human_mod
+        from lavania import paths
+        from lavania.model import human as human_mod
 
         paths.update_state_file().write_text("pending\n", encoding="utf-8")
         sync_human = MagicMock(return_value=paths.human_file())
         monkeypatch.setattr(human_mod, "sync_live_human_markdown", sync_human)
-        monkeypatch.setattr("persome.daemon._HUMAN_UPDATE_POLL_SECONDS", 0.001)
+        monkeypatch.setattr("lavania.daemon._HUMAN_UPDATE_POLL_SECONDS", 0.001)
 
         task = asyncio.create_task(_sync_human_after_update_commit())
         await asyncio.sleep(0.01)
@@ -579,13 +579,13 @@ class TestRunLifecycle:
     async def test_rollback_cancels_deferred_human_projection(
         self, ac_root: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from persome import paths
-        from persome.model import human as human_mod
+        from lavania import paths
+        from lavania.model import human as human_mod
 
         paths.update_state_file().write_text("pending\n", encoding="utf-8")
         sync_human = MagicMock(return_value=paths.human_file())
         monkeypatch.setattr(human_mod, "sync_live_human_markdown", sync_human)
-        monkeypatch.setattr("persome.daemon._HUMAN_UPDATE_POLL_SECONDS", 0.001)
+        monkeypatch.setattr("lavania.daemon._HUMAN_UPDATE_POLL_SECONDS", 0.001)
 
         task = asyncio.create_task(_sync_human_after_update_commit())
         await asyncio.sleep(0.01)
@@ -607,7 +607,7 @@ class TestRunLifecycle:
             replace(td, create=lambda c, sm: returns()) for td in _build_task_registry()
         ]
         monkeypatch.setattr(
-            "persome.daemon._build_task_registry", lambda _receipt=None: stub_registry
+            "lavania.daemon._build_task_registry", lambda _receipt=None: stub_registry
         )
 
         # SessionManager.force_end blowing up during shutdown must be swallowed
@@ -615,9 +615,9 @@ class TestRunLifecycle:
         # still cleaned up and _run returns normally.
         boom_manager = MagicMock()
         boom_manager.force_end.side_effect = RuntimeError("reducer thread gone")
-        monkeypatch.setattr("persome.session.tick.build_manager", lambda cfg: boom_manager)
+        monkeypatch.setattr("lavania.session.tick.build_manager", lambda cfg: boom_manager)
 
-        from persome import paths
+        from lavania import paths
 
         await _run(self._no_task_cfg(), capture_only=True)
 
@@ -634,10 +634,10 @@ class TestRunLifecycle:
             replace(td, create=lambda c, sm: returns()) for td in _build_task_registry()
         ]
         monkeypatch.setattr(
-            "persome.daemon._build_task_registry", lambda _receipt=None: stub_registry
+            "lavania.daemon._build_task_registry", lambda _receipt=None: stub_registry
         )
         monkeypatch.setattr(
-            "persome.capture.screen_recording.request_screen_recording",
+            "lavania.capture.screen_recording.request_screen_recording",
             lambda: pytest.fail("ordinary Runtime startup must never prompt for TCC access"),
         )
         cfg = self._no_task_cfg()
@@ -645,7 +645,7 @@ class TestRunLifecycle:
         await _run(cfg, capture_only=True)
 
     async def test_ingest_without_http_transport_refuses_to_start(self, ac_root: Path) -> None:
-        from persome import paths
+        from lavania import paths
 
         cfg = self._no_task_cfg()
         cfg.capture.source = "ingest"
@@ -664,13 +664,13 @@ def test_shutdown_timeout_constant_is_sane() -> None:
 def test_hard_exit_persists_session_before_process_exit(
     ac_root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from persome import paths
+    from lavania import paths
 
     manager = MagicMock()
     paths.pid_file().write_text("123")
     paths.runtime_state_file().write_text("{}")
     exit_mock = MagicMock()
-    monkeypatch.setattr("persome.daemon.os._exit", exit_mock)
+    monkeypatch.setattr("lavania.daemon.os._exit", exit_mock)
 
     _hard_exit(manager)
 

@@ -10,7 +10,7 @@ from PIL import Image
 
 class TestGetFocusedWindowBounds:
     def test_ok(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from persome.capture import window_screenshot as ws
+        from lavania.capture import window_screenshot as ws
 
         calls = []
 
@@ -36,7 +36,7 @@ class TestGetFocusedWindowBounds:
         assert calls[0][1]["timeout"] == 5
 
     def test_empty_output(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from persome.capture import window_screenshot as ws
+        from lavania.capture import window_screenshot as ws
 
         def fake_run(cmd, **kwargs):
             class Proc:
@@ -49,7 +49,7 @@ class TestGetFocusedWindowBounds:
         assert ws.get_focused_window_bounds() is None
 
     def test_bad_returncode(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from persome.capture import window_screenshot as ws
+        from lavania.capture import window_screenshot as ws
 
         def fake_run(cmd, **kwargs):
             class Proc:
@@ -62,7 +62,7 @@ class TestGetFocusedWindowBounds:
         assert ws.get_focused_window_bounds() is None
 
     def test_wrong_part_count(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from persome.capture import window_screenshot as ws
+        from lavania.capture import window_screenshot as ws
 
         def fake_run(cmd, **kwargs):
             class Proc:
@@ -75,7 +75,7 @@ class TestGetFocusedWindowBounds:
         assert ws.get_focused_window_bounds() is None
 
     def test_non_numeric_parts(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from persome.capture import window_screenshot as ws
+        from lavania.capture import window_screenshot as ws
 
         def fake_run(cmd, **kwargs):
             class Proc:
@@ -88,7 +88,7 @@ class TestGetFocusedWindowBounds:
         assert ws.get_focused_window_bounds() is None
 
     def test_subprocess_error(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from persome.capture import window_screenshot as ws
+        from lavania.capture import window_screenshot as ws
 
         def fake_run(cmd, **kwargs):
             raise FileNotFoundError()
@@ -99,19 +99,19 @@ class TestGetFocusedWindowBounds:
 
 class TestGrabFocusedWindow:
     def test_no_mss(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from persome.capture import window_screenshot as ws
+        from lavania.capture import window_screenshot as ws
 
         monkeypatch.setattr(ws, "mss", None)
         assert ws.grab_focused_window() is None
 
     def test_no_bounds(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from persome.capture import window_screenshot as ws
+        from lavania.capture import window_screenshot as ws
 
         monkeypatch.setattr(ws, "get_focused_window_bounds", lambda: None)
         assert ws.grab_focused_window() is None
 
     def test_grab_ok(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from persome.capture import window_screenshot as ws
+        from lavania.capture import window_screenshot as ws
 
         fake_img = Image.new("RGB", (10, 10), color="red")
         grab_calls = []
@@ -147,7 +147,7 @@ class TestGrabFocusedWindow:
         assert grab_calls == [{"left": 5, "top": 10, "width": 100, "height": 200}]
 
     def test_grab_exception(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from persome.capture import window_screenshot as ws
+        from lavania.capture import window_screenshot as ws
 
         def boom(*a, **k):
             raise RuntimeError("mss error")
@@ -163,7 +163,7 @@ class TestGrabFocusedWindow:
 
 class TestPilToJpegBytes:
     def test_roundtrip(self) -> None:
-        from persome.capture import window_screenshot as ws
+        from lavania.capture import window_screenshot as ws
 
         img = Image.new("RGB", (10, 10), color="blue")
         data = ws.pil_to_jpeg_bytes(img, quality=85)
@@ -174,7 +174,7 @@ class TestPilToJpegBytes:
         assert reloaded.format == "JPEG"
 
     def test_default_quality(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from persome.capture import window_screenshot as ws
+        from lavania.capture import window_screenshot as ws
 
         save_calls = []
 

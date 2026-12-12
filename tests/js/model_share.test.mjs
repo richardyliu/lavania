@@ -28,7 +28,7 @@ test("keeps the HUMAN.md Card portrait-sized and portable", () => {
 test("keeps the X share artifact constellation-sized and distinct", () => {
   assert.equal(CONSTELLATION_CARD_WIDTH, 1200);
   assert.equal(CONSTELLATION_CARD_HEIGHT, 675);
-  assert.equal(CONSTELLATION_FILE_NAME, "my-persome-constellation.png");
+  assert.equal(CONSTELLATION_FILE_NAME, "my-lavania-constellation.png");
   assert.notEqual(CONSTELLATION_FILE_NAME, HUMAN_CARD_FILE_NAME);
 });
 

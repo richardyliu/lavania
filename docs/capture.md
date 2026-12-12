@@ -1,13 +1,13 @@
 # Capture
 
-Capture is the only layer that touches the outside world. It produces one JSON file per observation into `~/.persome/capture-buffer/`; nothing above it ever talks to macOS directly.
+Capture is the only layer that touches the outside world. It produces one JSON file per observation into `~/.lavania/capture-buffer/`; nothing above it ever talks to macOS directly.
 
 In `source="daemon"` mode, live capture requires Accessibility for the native
-`mac-ax-helper` and, when event-driven capture is enabled, the separate
-`mac-ax-watcher` executable. The terminal and Python daemon do not read AX on
+`lavania-ax-helper` and, when event-driven capture is enabled, the separate
+`lavania-ax-watcher` executable. The terminal and Python daemon do not read AX on
 their behalf. Screen Recording is additionally required when screenshot storage
 or effective OCR needs pixels. In a standard interactive macOS install,
-`persome onboard` explains and requests each required principal separately,
+`lavania onboard` explains and requests each required principal separately,
 verifies architecture-native OCR, starts the final daemon owner, checks local health, and
 proves one fresh capture inside that daemon before returning success. The
 authenticated `/permissions` endpoint runs the actual helper/watcher trust
@@ -34,13 +34,13 @@ identities are never collapsed by screen-content deduplication.
 
 The following two sources apply to daemon capture mode.
 
-**`mac-ax-watcher`** (primary, event-driven). A vendored Swift binary that subscribes to AX notifications across all running apps: window focus, value changes (typing), title changes, app activation. It emits one JSON object per event on stdout. The Python side reads that stream line-by-line in `capture/watcher.py` → `capture/event_dispatcher.py`.
+**`lavania-ax-watcher`** (primary, event-driven). A vendored Swift binary that subscribes to AX notifications across all running apps: window focus, value changes (typing), title changes, app activation. It emits one JSON object per event on stdout. The Python side reads that stream line-by-line in `capture/watcher.py` → `capture/event_dispatcher.py`.
 
 **Heartbeat timer** (fallback). Every `heartbeat_minutes` (default 10), the scheduler fires a capture even if no event arrived — so long idle periods leave a trail. Set `heartbeat_minutes = 0` to disable entirely (watcher-only); values `>0` are clamped to a 60-second floor.
 
 Both funnel into `capture_once` in `capture/scheduler.py`, which runs:
 
-1. `ax_capture.capture_frontmost(focused_window_only=True)` — one-shot invocation of `mac-ax-helper` for the current window, pruned to `ax_depth` layers.
+1. `ax_capture.capture_frontmost(focused_window_only=True)` — one-shot invocation of `lavania-ax-helper` for the current window, pruned to `ax_depth` layers.
 2. `s1_parser.enrich()` — extracts `focused_element`, `visible_text`, and `url` from the AX tree (see [S1 fields](#s1-fields) below).
 3. `cmux_source.maybe_inject()` — when the frontmost bundle is cmux, appends the real terminal text read over cmux's local socket RPC (see [cmux signal source](#cmux-signal-source) below); a successful injection skips step 4's OCR fallback for this window.
 4. OCR fallback — when the AX render produced no usable content and `enable_ocr_fallback` is on, submit a focused-window screenshot to an isolated local worker.
@@ -54,14 +54,14 @@ The same capture scheduler also invokes `SessionManager.on_event` (wired as a `p
 
 ## Local OCR fallback
 
-The installer runs `persome onboard`, whose OCR step checks the architecture-native
+The installer runs `lavania onboard`, whose OCR step checks the architecture-native
 Runtime and required assets, requests Screen Recording after an explicit explanation,
 persists enabled intent, then starts the daemon and waits for the daemon-owned
 isolated worker to initialize. `[capture].ocr_policy` distinguishes `auto`
 (fresh/unconfigured), `enabled`, and `disabled` (explicit opt-out). Ordinary
 onboarding and every update preserve an explicit policy and selected tier;
-`persome onboard --tier ...` and `persome ocr setup` explicitly enable OCR,
-while `persome ocr disable` records disabled intent. The standalone setup repair
+`lavania onboard --tier ...` and `lavania ocr setup` explicitly enable OCR,
+while `lavania ocr disable` records disabled intent. The standalone setup repair
 command keeps its own explicit worker check. The
 focused screenshot is used locally and is never placed in an LLM prompt. The
 OCR path is:
@@ -78,12 +78,12 @@ focused screenshot bytes
 The subprocess is the native-crash boundary: Apple Silicon runs bundled
 PP-OCRv6 there; Intel invokes an on-device Apple Vision helper with the same
 text, box, and confidence contract. A native fault fails the OCR call without
-killing the daemon. `PERSOME_DISABLE_OCR=1` prevents either backend from
-running. `PERSOME_OCR_IN_PROCESS=1` exists only for debugging the Paddle path
+killing the daemon. `LAVANIA_DISABLE_OCR=1` prevents either backend from
+running. `LAVANIA_OCR_IN_PROCESS=1` exists only for debugging the Paddle path
 and removes its worker isolation.
 
 The AX helper, watcher, and Intel Vision OCR helper are compiled into immutable
-`<PERSOME_ROOT>/native/<source-digest>/` directories keyed by a format version,
+`<LAVANIA_ROOT>/native/<source-digest>/` directories keyed by a format version,
 architecture, and Swift source bytes. A same-version reinstall returns the exact
 existing executables. For the AX helper and watcher, this preserves their macOS
 TCC identity; changed AX source uses a new digest path and therefore requires a
@@ -91,11 +91,11 @@ deliberate new Accessibility grant. The Vision helper does not request AX access
 Rollback resolves the old wheel source and old binaries again.
 
 ```bash
-persome onboard            # permissions + OCR + daemon + health + fresh capture
-persome ocr setup          # enable, request permission, verify worker
-persome ocr status         # quick config/runtime/model/TCC state
-persome ocr status --check # also start and verify the worker engine
-persome ocr disable        # explicit opt-out; restart to apply
+lavania onboard            # permissions + OCR + daemon + health + fresh capture
+lavania ocr setup          # enable, request permission, verify worker
+lavania ocr status         # quick config/runtime/model/TCC state
+lavania ocr status --check # also start and verify the worker engine
+lavania ocr disable        # explicit opt-out; restart to apply
 ```
 
 ## Debounce / dedup / gap
@@ -117,7 +117,7 @@ On top of the time-based knobs, the live capture runner compares each built capt
 
 Watcher events enter a bounded queue before AX and `window_meta` are sampled. Before commit, the worker therefore rebinds the trigger's app, bundle, and title to the surface it actually observed. If the stable surface or an explicit non-empty window title changed while the event waited, the trigger becomes `QueuedSurfaceRefresh`, retains only its sanitized source event type, and drops stale click details; the session hook receives that same reconciled trigger. This preserves current content without attributing an action or app switch to the wrong window under backlog.
 
-The latest successfully written fingerprint remains a duplicate with no time limit while its backing raw capture exists, including across daemon restart. An older non-head fingerprint is suppressed only within `same_window_dedup_seconds` (five seconds by default), catching burst noise such as A → B → A without erasing a later genuine revisit; the live horizon uses a monotonic clock. The bounded receipt history is advanced only after capture persistence succeeds. Raw-retention deletion or hard-cap eviction removes the matching receipt in the same SQLite transaction as its capture projection and reloads the live runner's head, so an identical current frame can be observed again after its old evidence ages out. A no-runner direct write does not invent a new head: it durably marks and clears prior receipts, and a runner reload consumes any crash-stranded marker fail-open. `persome capture-once` holds the Runtime lifetime lock and refuses to race a running daemon. A duplicate is **not** written and the session manager's `pre_capture_hook` is **not** fired. Mobile observations still use their explicit `(device.id, event_id)` as the authoritative exactly-once identity; a forced mobile write merely becomes the runner's new content head.
+The latest successfully written fingerprint remains a duplicate with no time limit while its backing raw capture exists, including across daemon restart. An older non-head fingerprint is suppressed only within `same_window_dedup_seconds` (five seconds by default), catching burst noise such as A → B → A without erasing a later genuine revisit; the live horizon uses a monotonic clock. The bounded receipt history is advanced only after capture persistence succeeds. Raw-retention deletion or hard-cap eviction removes the matching receipt in the same SQLite transaction as its capture projection and reloads the live runner's head, so an identical current frame can be observed again after its old evidence ages out. A no-runner direct write does not invent a new head: it durably marks and clears prior receipts, and a runner reload consumes any crash-stranded marker fail-open. `lavania capture-once` holds the Runtime lifetime lock and refuses to race a running daemon. A duplicate is **not** written and the session manager's `pre_capture_hook` is **not** fired. Mobile observations still use their explicit `(device.id, event_id)` as the authoritative exactly-once identity; a forced mobile write merely becomes the runner's new content head.
 
 This catches the case the time knobs can't: a screen that doesn't change (lock screen overnight, a paused video, an idle IDE) keeps generating AX events with the same content indefinitely. Without content-dedup those would both fill the buffer and keep the current session from ever idling out. Timestamps, triggers, and screenshots are excluded from the fingerprint so only meaningful changes count.
 
@@ -144,9 +144,9 @@ If you're running on limited hardware and only care about native apps, lowering 
 Diagnostic:
 
 ```bash
-./resources/mac-ax-helper --app-name Claude --depth 30 --raw | wc -c
+./resources/lavania-ax-helper --app-name Claude --depth 30 --raw | wc -c
 # vs.
-./resources/mac-ax-helper --app-name Claude --depth 100 --raw | wc -c
+./resources/lavania-ax-helper --app-name Claude --depth 100 --raw | wc -c
 ```
 
 A 10×+ ratio means there's content past depth 30 you'd miss.
@@ -222,7 +222,7 @@ native captures retain the diagnostic AX structure.
 
 Persisted screenshots are **not** passed to timeline, reducer, memory-delta, or
 schema prompts. They support optional local provenance drill-down and debugging.
-When `encrypt_screenshots=true`, `PERSOME_SCREENSHOT_KEY` seals them with
+When `encrypt_screenshots=true`, `LAVANIA_SCREENSHOT_KEY` seals them with
 AES-256-GCM. `install.sh` generates this machine-local key automatically and
 preserves it across reinstalls. If the key is absent or malformed, persistence
 fails closed by omitting pixels while retaining AX text and metadata. Set
@@ -258,7 +258,7 @@ to ~20% of its original size while preserving AX/OCR evidence for local search.
 To wipe manually:
 
 ```bash
-persome clean captures
+lavania clean captures
 ```
 
 This removes buffered JSON, the `captures`/`captures_fts` projection, and the
@@ -266,13 +266,13 @@ durable content-dedup receipts. The same tables are securely scrubbed from
 retained snapshots and integrity-quarantine database copies so a later recovery
 cannot restore the deleted capture state. Timeline and personal-model state are
 separate deletion scopes. Both exact and `--merge` forms of
-`persome rebuild-captures-index` also clear the receipt history. Neither raw
+`lavania rebuild-captures-index` also clear the receipt history. Neither raw
 buffer replay nor an older snapshot can reconstruct original commit order, so
 the next observation passes fail-open instead of trusting a stale head.
 
 ## Search index — `captures_fts`
 
-Every successful capture write is also indexed into an FTS5 virtual table (`captures_fts`, backed by a `captures` content table — see `src/persome/store/fts.py`). This is what powers the MCP `search_captures` and `current_context` tools, which let LLM clients reach the raw screen content directly without having to scan JSON files on disk.
+Every successful capture write is also indexed into an FTS5 virtual table (`captures_fts`, backed by a `captures` content table — see `src/lavania/store/fts.py`). This is what powers the MCP `search_captures` and `current_context` tools, which let LLM clients reach the raw screen content directly without having to scan JSON files on disk.
 
 **Lifecycle.**
 
@@ -282,8 +282,8 @@ Every successful capture write is also indexed into an FTS5 virtual table (`capt
 | `cleanup_buffer` time-based delete | FTS and matching content-receipt deletion are attempted in one transaction before each JSON deletion; filesystem erasure remains authoritative if SQLite is temporarily unavailable, and final reconciliation removes stale searchable/receipt rows after recovery. The live receipt cache fails open until reconciliation is trustworthy. |
 | `cleanup_buffer` size-based eviction | Same, including hard-cap eviction of unabsorbed files when necessary and continued eviction after one unlink failure. |
 | Screenshot strip | **Untouched.** Strip only removes the base64 image; the indexed text (`visible_text`, `focused_value`, `window_title`, `app_name`, `url`) is unchanged. |
-| `persome clean captures` | Securely delete capture files, indexed rows, and content-dedup receipts from the live store, retained snapshots, and integrity-quarantine copies. |
-| `persome rebuild-captures-index` | Offline maintenance: run `persome stop` first. The command then holds the exclusive database gate while it atomically clears stale rows and indexes every surviving `~/.persome/capture-buffer/*.json` in one rollback-safe transaction. Use `--merge` after snapshot recovery to preserve older rows whose JSON aged out, then run `persome start`. |
+| `lavania clean captures` | Securely delete capture files, indexed rows, and content-dedup receipts from the live store, retained snapshots, and integrity-quarantine copies. |
+| `lavania rebuild-captures-index` | Offline maintenance: run `lavania stop` first. The command then holds the exclusive database gate while it atomically clears stale rows and indexes every surviving `~/.lavania/capture-buffer/*.json` in one rollback-safe transaction. Use `--merge` after snapshot recovery to preserve older rows whose JSON aged out, then run `lavania start`. |
 
 **Indexed columns.** Only the searchable text is in FTS: `app_name`, `window_title`, `focused_value`, `visible_text`, `url`. Filterable metadata (timestamp, bundle_id, focused_role) lives on the `captures` table for `WHERE`-clause filtering. Screenshots are deliberately not duplicated — the JSON file on disk stays the authoritative copy of the raw image bytes.
 
@@ -292,14 +292,14 @@ Every successful capture write is also indexed into an FTS5 virtual table (`capt
 If `captures_fts` falls out of sync (e.g. capture worker crashed mid-write, or the daemon was killed during cleanup), the index is recoverable in one shot. Rebuild first clears stale rows, then indexes every surviving JSON file:
 
 ```bash
-persome rebuild-captures-index
+lavania rebuild-captures-index
 ```
 
 ## Index health and the capture heartbeat
 
 A runtime that is silent by design must let its owner tell *intentional*
 silence from a *broken* pipeline. The capture path feeds an in-process
-heartbeat (`src/persome/index_health.py`): every buffer write, every
+heartbeat (`src/lavania/index_health.py`): every buffer write, every
 write-through FTS insert outcome, and every bounded-queue drop is recorded.
 The daemon's `index-health` task (default every `index_health.tick_seconds`
 = 300s; runs in `--capture-only` too) then:
@@ -312,10 +312,10 @@ The daemon's `index-health` task (default every `index_health.tick_seconds`
 - classifies the pipeline as `active` / `paused` / `idle` / `broken`
   (`broken` = `index_health.failure_streak_threshold` consecutive FTS insert
   failures);
-- publishes the report to the private `~/.persome/.index-health.json`
+- publishes the report to the private `~/.lavania/.index-health.json`
   sidecar.
 
-The report surfaces on `persome status` (Index Health / Capture Pipeline /
+The report surfaces on `lavania status` (Index Health / Capture Pipeline /
 Index Backlog rows), on `GET /status` (`index_health`), coarsely on the
 unauthenticated `GET /health` (`index`, `capture_pipeline` states only), and
 as a warning banner in the `/model` viewer. When the evidence chain is
@@ -323,20 +323,20 @@ unavailable, downstream readers degrade explicitly: `search_captures`
 returns an in-band `index_health` note while degraded, and raises an
 actionable error instead of a raw SQLite traceback when the index is
 corrupt. The self-check only observes — repair stays with startup integrity
-recovery and `persome rebuild-captures-index`.
+recovery and `lavania rebuild-captures-index`.
 
 ## Pause
 
 ```bash
-persome pause
+lavania pause
 ```
 
-Drops a `~/.persome/.paused` sentinel. The watcher keeps streaming but `capture_once` short-circuits on sentinel presence. `resume` removes the sentinel.
+Drops a `~/.lavania/.paused` sentinel. The watcher keeps streaming but `capture_once` short-circuits on sentinel presence. `resume` removes the sentinel.
 
 ## Smoke test
 
 ```bash
-persome capture-once
+lavania capture-once
 ```
 
 This is a low-level developer diagnostic. It creates a provider and scheduler in
@@ -345,5 +345,5 @@ helper returns useful AX content. It does **not** run through the active daemon'
 capture runner, prove the event watcher, bind a Runtime generation or lifecycle
 owner, validate a privacy/mode receipt, or wait for the daemon-owned OCR worker.
 It refuses to run while the Runtime PID or lifetime lock says the daemon is
-running or starting; use `persome stop` before isolating a helper problem. Use
-`persome onboard` for onboarding, update, and release proof.
+running or starting; use `lavania stop` before isolating a helper problem. Use
+`lavania onboard` for onboarding, update, and release proof.

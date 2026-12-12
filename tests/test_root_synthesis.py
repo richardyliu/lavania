@@ -6,11 +6,11 @@ import json
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
-from persome.evomem.identity import Roster
-from persome.evomem.models import MemoryStatus
-from persome.store import fts
-from persome.store import schema_faces as faces
-from persome.writer import root_synthesis as rs
+from lavania.evomem.identity import Roster
+from lavania.evomem.models import MemoryStatus
+from lavania.store import fts
+from lavania.store import schema_faces as faces
+from lavania.writer import root_synthesis as rs
 
 
 def _cfg(budget: int = 1500):

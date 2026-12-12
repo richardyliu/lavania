@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from persome.writer.cost import calculate_usd
-from persome.writer.llm import extract_usage
+from lavania.writer.cost import calculate_usd
+from lavania.writer.llm import extract_usage
 
 # ──────────────────────────────────────────────────────────────────────────
 # Test 1: known model cost calculation

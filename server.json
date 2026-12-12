@@ -1,17 +1,17 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.Intuition-Lab/personal-model",
-  "title": "Persome",
+  "name": "io.lavania/lavania",
+  "title": "Lavania",
   "description": "Local-first personal memory and model server for trusted MCP agents on macOS.",
   "repository": {
-    "url": "https://github.com/Intuition-Lab/personal-model",
+    "url": "https://github.com/richardyliu/lavania",
     "source": "github"
   },
   "version": "0.3.2",
   "packages": [
     {
       "registryType": "pypi",
-      "identifier": "personal-model",
+      "identifier": "lavania",
       "version": "0.3.2",
       "transport": {
         "type": "stdio"

@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from persome.evomem import backfill, integrity, shadow
-from persome.evomem import store as evo_store
-from persome.store import entries, fts
+from lavania.evomem import backfill, integrity, shadow
+from lavania.evomem import store as evo_store
+from lavania.store import entries, fts
 
 
 def _dump_evo(conn) -> list[tuple]:
@@ -239,7 +239,7 @@ def test_disabled_flag_means_no_shadow_and_no_misses(ac_root: Path) -> None:
 
 
 def test_default_flag_is_on() -> None:
-    from persome.config import EvomemConfig
+    from lavania.config import EvomemConfig
 
     assert EvomemConfig().shadow_write_enabled is True
 

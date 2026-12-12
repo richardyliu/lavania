@@ -30,16 +30,16 @@ def test_readme_heroes_keep_branding_and_install_path_clear() -> None:
     assert "docs/assets/readme/personal-model.png" in hero
     assert (root / "docs/assets/readme/personal-model.png").is_file()
     assert "Concept illustration" in hero
-    assert "docs/assets/persome-model-hero.png" not in hero
+    assert "docs/assets/lavania-model-hero.png" not in hero
     assert "### 1. Five-minute synthetic demo" not in readme
     assert "(#1-five-minute-synthetic-demo)" not in hero
-    assert "docs/assets/persome-model-hero.png" not in readme
+    assert "docs/assets/lavania-model-hero.png" not in readme
     assert "(#1-install-with-your-data)" in hero
     assert "(#works-with-claude-code-codex-cursor-agent-and-mcp-clients)" in hero
 
 
 def test_showcase_seed_builds_dense_sourced_geometry(ac_root) -> None:
-    original_log_level = logging.getLogger("persome.evomem").level
+    original_log_level = logging.getLogger("lavania.evomem").level
     result = seed_sample(ac_root, showcase=True)
     snapshot = result["snapshot"]
 
@@ -65,7 +65,7 @@ def test_showcase_seed_builds_dense_sourced_geometry(ac_root) -> None:
         receipt["source_kind"] == "point" and receipt["source_id"] == top_result["id"]
         for receipt in snapshot["receipts"]
     )
-    assert logging.getLogger("persome.evomem").level == original_log_level
+    assert logging.getLogger("lavania.evomem").level == original_log_level
 
 
 def test_seed_restores_existing_root_when_setup_fails(ac_root) -> None:
@@ -76,4 +76,4 @@ def test_seed_restores_existing_root_when_setup_fails(ac_root) -> None:
     with pytest.raises(FileExistsError):
         seed_sample(invalid_root)
 
-    assert os.environ["PERSOME_ROOT"] == sentinel
+    assert os.environ["LAVANIA_ROOT"] == sentinel

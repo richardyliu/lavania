@@ -1,15 +1,15 @@
 # Personal Model: local-first AI memory for coding agents
 
 <p align="center">
-  <a href="https://github.com/Intuition-Lab/personal-model/releases/tag/v0.3.2">
+  <a href="https://github.com/richardyliu/lavania/releases/tag/v0.3.2">
     <img src="docs/assets/readme/demo-preview.gif" alt="Looping 10-second preview of the Personal Model viewer orbiting an evidence-linked model" width="100%">
   </a>
 </p>
 <p align="center">
-  <sub>Auto-playing preview · <a href="https://github.com/Intuition-Lab/personal-model/releases/tag/v0.3.2">Full-quality demo and v0.3.2 release notes</a></sub>
+  <sub>Auto-playing preview · <a href="https://github.com/richardyliu/lavania/releases/tag/v0.3.2">Full-quality demo and v0.3.2 release notes</a></sub>
 </p>
 
-<!-- mcp-name: io.github.Intuition-Lab/personal-model -->
+<!-- mcp-name: io.lavania/lavania -->
 
 ![Build your HUMAN.md — local-first AI memory for Claude Code, Codex, and MCP](docs/assets/readme/human-md-hero.png)
 
@@ -19,9 +19,9 @@ Personal Model is an open-source, local-first long-term memory Runtime. It learn
 
 **Runs locally on your Mac. Private by default. Yours to inspect, correct, export, and delete.**
 
-[![CI](https://github.com/Intuition-Lab/personal-model/actions/workflows/ci.yml/badge.svg)](https://github.com/Intuition-Lab/personal-model/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/Intuition-Lab/personal-model)](https://github.com/Intuition-Lab/personal-model/releases) [![GitHub stars](https://img.shields.io/github/stars/Intuition-Lab/personal-model?style=flat&logo=github&label=Stars)](https://github.com/Intuition-Lab/personal-model) [![License: Apache-2.0](https://img.shields.io/badge/code-Apache--2.0-blue)](LICENSE) [![macOS 13+](https://img.shields.io/badge/macOS-13%2B-black)](#1-install-with-your-data) [![MCP](https://img.shields.io/badge/interface-MCP-0b7285)](MCP.md) [![Official MCP Registry](https://img.shields.io/badge/Official_MCP_Registry-Personal_Model-6f42c1)](https://registry.modelcontextprotocol.io/?q=personal-model)
+[![CI](https://github.com/richardyliu/lavania/actions/workflows/ci.yml/badge.svg)](https://github.com/richardyliu/lavania/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/richardyliu/lavania)](https://github.com/richardyliu/lavania/releases) [![GitHub stars](https://img.shields.io/github/stars/richardyliu/lavania?style=flat&logo=github&label=Stars)](https://github.com/richardyliu/lavania) [![License: Apache-2.0](https://img.shields.io/badge/code-Apache--2.0-blue)](LICENSE) [![macOS 13+](https://img.shields.io/badge/macOS-13%2B-black)](#1-install-with-your-data) [![MCP](https://img.shields.io/badge/interface-MCP-0b7285)](MCP.md) [![Official MCP Registry](https://img.shields.io/badge/Official_MCP_Registry-Personal_Model-6f42c1)](https://registry.modelcontextprotocol.io/?q=personal-model)
 
-[Install Personal Model](#1-install-with-your-data) · [Connect your AI tool](#works-with-claude-code-codex-cursor-agent-and-mcp-clients) · [Star Personal Model on GitHub](https://github.com/Intuition-Lab/personal-model)
+[Install Personal Model](#1-install-with-your-data) · [Connect your AI tool](#works-with-claude-code-codex-cursor-agent-and-mcp-clients) · [Star Personal Model on GitHub](https://github.com/richardyliu/lavania)
 
 ![Illustration of a mature Personal Model with evidence-linked Points, Lines, Faces, Volumes, and a Root](docs/assets/readme/personal-model.png)
 
@@ -61,12 +61,12 @@ where your attention is moving.
 
 | Client | Connection | Setup |
 | --- | --- | --- |
-| [Claude Code](docs/mcp-clients.md#claude-code) | Native Personal Model installer | `persome install claude-code` |
-| [Codex CLI and IDE extension](docs/mcp-clients.md#codex-cli-and-ide-extension) | Native Personal Model installer | `persome install codex` |
-| [Cursor Agent CLI](docs/mcp-clients.md#cursor-agent-cli) | Native Personal Model installer | `persome install cursor-agent` |
-| [Claude Desktop](docs/mcp-clients.md#claude-desktop) | Managed stdio config | `persome install claude-desktop` |
-| [opencode](docs/mcp-clients.md#opencode) | Managed local stdio config | `persome install opencode` |
-| [Other compatible clients](docs/mcp-clients.md#generic-clients) | Generated MCP JSON | `persome install mcp-json --filename persome-mcp.json` |
+| [Claude Code](docs/mcp-clients.md#claude-code) | Native Personal Model installer | `lavania install claude-code` |
+| [Codex CLI and IDE extension](docs/mcp-clients.md#codex-cli-and-ide-extension) | Native Personal Model installer | `lavania install codex` |
+| [Cursor Agent CLI](docs/mcp-clients.md#cursor-agent-cli) | Native Personal Model installer | `lavania install cursor-agent` |
+| [Claude Desktop](docs/mcp-clients.md#claude-desktop) | Managed stdio config | `lavania install claude-desktop` |
+| [opencode](docs/mcp-clients.md#opencode) | Managed local stdio config | `lavania install opencode` |
+| [Other compatible clients](docs/mcp-clients.md#generic-clients) | Generated MCP JSON | `lavania install mcp-json --filename lavania-mcp.json` |
 
 The [MCP client guide](docs/mcp-clients.md) covers prerequisites, verification,
 the permission boundary, transport details, HTTP fallback, and troubleshooting.
@@ -131,16 +131,16 @@ Requirements: macOS 13 or newer and Xcode Command Line Tools. For the shortest p
 
 ```text
 uv tool install personal-model
-persome onboard
-persome model open --after 30
+lavania onboard
+lavania model open --after 30
 ```
 
-The distribution is named `personal-model`; the installed CLI is `persome`.
+The distribution is named `personal-model`; the installed CLI is `lavania`.
 
 For the most explicit source-based first run:
 
 ```text
-git clone https://github.com/Intuition-Lab/personal-model.git
+git clone https://github.com/richardyliu/lavania.git
 cd personal-model
 bash install.sh
 ```
@@ -150,22 +150,22 @@ local setup experience immediately.
 
 **What onboarding proves**
 
-- `persome onboard` explains each macOS request before it appears.
-- Accessibility is granted to the versioned `mac-ax-helper` and, only when event-driven capture is enabled, `mac-ax-watcher`.
+- `lavania onboard` explains each macOS request before it appears.
+- Accessibility is granted to the versioned `lavania-ax-helper` and, only when event-driven capture is enabled, `lavania-ax-watcher`.
 - Screen Recording is requested only when the effective screenshot or local-OCR policy requires pixels. Personal Model never requires Full Disk Access.
 - On Apple Silicon, local OCR uses bundled PP-OCRv6; on Intel, it uses the macOS
   Apple Vision framework. Onboarding verifies the isolated worker on both architectures.
 - Unified localhost onboarding offers a read-only, multi-source import and builds the first model
   from existing Markdown history. Local folders are always available; Obsidian
   and Notion appear only when detected on the Mac. The same sources remain
-  available through `persome import-data`; see [the import guide](docs/importing.md).
+  available through `lavania import-data`; see [the import guide](docs/importing.md).
 - It proves the final lifecycle owner and Runtime generation, then reports a fresh-capture receipt in standard daemon mode or an explicit readiness/privacy receipt for supported alternate modes such as trusted ingest.
 
 An LLM is optional for collection and BM25 recall, but required for semantic modeling. You can configure a hosted/local provider for unattended processing:
 
 ```text
-persome llm setup
-persome llm status --check
+lavania llm setup
+lavania llm status --check
 ```
 
 Alternatively, explicitly lend an existing coding-agent subscription to the
@@ -173,9 +173,9 @@ background Runtime. The client CLI keeps and refreshes its own login; Personal M
 stores only its executable path, routing policy, and a durable daily call cap:
 
 ```text
-persome llm agent setup --client codex --daily-call-limit 50 --check
+lavania llm agent setup --client codex --daily-call-limit 50 --check
 # also supported: claude-code, cursor-agent
-persome llm status
+lavania llm status
 ```
 
 A trusted MCP client that supports Sampling with tools can still call
@@ -188,11 +188,11 @@ the CLI bridge is the opt-in path that also powers unattended stages.
 Register whichever owner-local clients you use:
 
 ```text
-persome install claude-code
-persome install codex
-persome install cursor-agent
-persome install claude-desktop
-persome install opencode
+lavania install claude-code
+lavania install codex
+lavania install cursor-agent
+lavania install claude-desktop
+lavania install opencode
 ```
 
 The commands above install only the MCP server. To also give background
@@ -200,26 +200,26 @@ semantic stages explicit consent to use a supported coding-agent subscription,
 add `--fund-model`; the default cap is 50 model invocations per local day:
 
 ```text
-persome install codex --fund-model --daily-call-limit 50
+lavania install codex --fund-model --daily-call-limit 50
 # also supported: claude-code, cursor-agent
 ```
 
-`persome llm agent disable` revokes that consent without logging the client out
+`lavania llm agent disable` revokes that consent without logging the client out
 or deleting a fallback provider profile.
 
 These stdio registrations launch the MCP process on demand, so the daemon does
 not need to be running after onboarding has initialized the local database, and
 no HTTP bearer is copied into client configuration. Schema creation and
 migration remain daemon-owned; a brand-new or externally upgraded data root
-must run `persome start` once before stdio clients use it. Stdio writes remain
+must run `lavania start` once before stdio clients use it. Stdio writes remain
 available while the daemon is stopped, but WAL maintenance waits for the daemon;
 start it periodically if you use write tools in that mode so the WAL stays bounded.
 
 For another Cursor-compatible setup, you can still generate a stdio object and
-merge `mcpServers.persome` manually:
+merge `mcpServers.lavania` manually:
 
 ```text
-persome install mcp-json --filename persome-mcp.json
+lavania install mcp-json --filename lavania-mcp.json
 ```
 
 > MCP access is a personal-data capability; register only clients you trust.
@@ -227,12 +227,12 @@ persome install mcp-json --filename persome-mcp.json
 ### 3. Verify and ask grounded questions
 
 ```text
-persome status
-persome model status
-persome model open
+lavania status
+lavania model status
+lavania model open
 
 # Only if you configured a semantic provider:
-persome llm status --check
+lavania llm status --check
 ```
 
 A sparse or degraded model can be valid early; Personal Model reports missing geometry instead of fabricating Faces, Volumes, or a Root.
@@ -253,8 +253,8 @@ For a `uv tool` installation, upgrade with the package manager and re-run Runtim
 
 ```text
 uv tool upgrade --python 3.12 personal-model
-persome onboard
-persome model open --after 30
+lavania onboard
+lavania model open --after 30
 ```
 
 After any upgrade, restart editors that host a Personal Model stdio MCP process before
@@ -264,10 +264,10 @@ the new cross-process SQLite maintenance gate until the editor reconnects it.
 For an installation created by `install.sh`, run the transactional updater from any directory:
 
 ```text
-persome update
+lavania update
 ```
 
-`persome update` preserves configuration, credentials, personal data, capture policy, and lifecycle intent, and performs its own mode-aware onboarding before committing the update. Do not use it to update a package-manager-managed installation.
+`lavania update` preserves configuration, credentials, personal data, capture policy, and lifecycle intent, and performs its own mode-aware onboarding before committing the update. Do not use it to update a package-manager-managed installation.
 
 ---
 
@@ -312,7 +312,7 @@ Read the complete [security and privacy model](SECURITY_PRIVACY.md),
 
 If your client is not listed above, start with the
 [generic MCP setup](docs/mcp-clients.md#generic-clients). If it works, open an
-[issue](https://github.com/Intuition-Lab/personal-model/issues) with the client
+[issue](https://github.com/richardyliu/lavania/issues) with the client
 name, version, transport, verification steps, and any permission caveats. A
 client moves into the verified table only after the path is reproducible.
 
@@ -321,7 +321,7 @@ requirements.
 
 ---
 
-<p align="center"><a href="https://github.com/Intuition-Lab/personal-model"><b>Star Personal Model on GitHub</b></a> · <a href="https://registry.modelcontextprotocol.io/?q=personal-model">Official MCP Registry</a> · <a href="https://github.com/Intuition-Lab/personal-model/blob/main/docs/mcp-clients.md">MCP client setup</a> · <a href="https://github.com/Intuition-Lab/personal-model/blob/main/SECURITY_PRIVACY.md">Security &amp; privacy</a></p>
+<p align="center"><a href="https://github.com/richardyliu/lavania"><b>Star Personal Model on GitHub</b></a> · <a href="https://registry.modelcontextprotocol.io/?q=personal-model">Official MCP Registry</a> · <a href="https://github.com/richardyliu/lavania/blob/main/docs/mcp-clients.md">MCP client setup</a> · <a href="https://github.com/richardyliu/lavania/blob/main/SECURITY_PRIVACY.md">Security &amp; privacy</a></p>
 
 <details>
 <summary>Contributors</summary>
@@ -379,9 +379,9 @@ requirements.
 ## Star History
 
 <p align="center">
-  <a href="https://www.star-history.com/#Intuition-Lab/personal-model&amp;Date">
-    <img src="docs/assets/readme/star-history.svg" alt="Star history for Intuition-Lab/personal-model through July 31, 2026" width="100%">
+  <a href="https://www.star-history.com/#richardyliu/lavania&amp;Date">
+    <img src="docs/assets/readme/star-history.svg" alt="Star history for richardyliu/lavania through July 31, 2026" width="100%">
   </a>
 </p>
 
-<p align="center"><sub>Snapshot through July 31, 2026 · <a href="https://www.star-history.com/#Intuition-Lab/personal-model&amp;Date">Open on Star History</a></sub></p>
+<p align="center"><sub>Snapshot through July 31, 2026 · <a href="https://www.star-history.com/#richardyliu/lavania&amp;Date">Open on Star History</a></sub></p>

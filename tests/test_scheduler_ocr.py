@@ -5,9 +5,9 @@ from __future__ import annotations
 import pytest
 from PIL import Image
 
-from persome.capture import ax_models, screen_state, window_meta
-from persome.capture import scheduler as sched_mod
-from persome.config import CaptureConfig
+from lavania.capture import ax_models, screen_state, window_meta
+from lavania.capture import scheduler as sched_mod
+from lavania.config import CaptureConfig
 
 
 class FakeProvider:

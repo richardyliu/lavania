@@ -16,11 +16,11 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from persome.store.schema_dump import render_schema_sql
+from lavania.store.schema_dump import render_schema_sql
 
 REPO = Path(__file__).resolve().parent.parent
 SCHEMA_PATH = REPO / "docs" / "db-schema.sql"
-SRC = REPO / "src" / "persome"
+SRC = REPO / "src" / "lavania"
 
 # Matches real DDL heads only (tables, indexes, triggers, views — an
 # unregistered module contributing only an index or trigger must fail the
@@ -64,7 +64,7 @@ def test_db_schema_sql_matches_code() -> None:
 
 
 def test_every_create_table_in_source_is_dumped() -> None:
-    """Every ``CREATE [VIRTUAL] TABLE`` in ``src/persome`` appears in the dump.
+    """Every ``CREATE [VIRTUAL] TABLE`` in ``src/lavania`` appears in the dump.
 
     This is the guard against a *new* module creating tables lazily without
     being registered in ``schema_dump``: the drift test alone cannot see
@@ -79,15 +79,15 @@ def test_every_create_table_in_source_is_dumped() -> None:
     dumped = _table_names(render_schema_sql())
     missing = sorted(in_source - dumped)
     assert not missing, (
-        f"Tables created somewhere in src/persome but absent from the dump: {missing}. "
-        "Register the module in src/persome/store/schema_dump.py (and rerun "
+        f"Tables created somewhere in src/lavania but absent from the dump: {missing}. "
+        "Register the module in src/lavania/store/schema_dump.py (and rerun "
         "scripts/regen_db_schema.py)."
     )
 
 
-def test_dump_never_touches_persome_root(ac_root: Path) -> None:
+def test_dump_never_touches_lavania_root(ac_root: Path) -> None:
     """Rendering the schema must not create or open any real store."""
     before = {p.relative_to(ac_root): p.read_bytes() for p in ac_root.rglob("*") if p.is_file()}
     render_schema_sql()
     after = {p.relative_to(ac_root): p.read_bytes() for p in ac_root.rglob("*") if p.is_file()}
-    assert after == before, "render_schema_sql() wrote into PERSOME_ROOT"
+    assert after == before, "render_schema_sql() wrote into LAVANIA_ROOT"

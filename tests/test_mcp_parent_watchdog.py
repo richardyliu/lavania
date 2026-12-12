@@ -2,7 +2,7 @@
 
 Stdio servers normally end on stdin EOF, but a client killed without closing
 the pipe (its write end inherited by a still-alive session leader) never
-delivers EOF. Orphaned ``persome mcp`` processes then accumulate — 22 idle
+delivers EOF. Orphaned ``lavania mcp`` processes then accumulate — 22 idle
 servers were once found on a developer machine — and any of them can race
 ``integrity.check_and_recover`` during manual database maintenance. The
 watchdog polls ``os.getppid()`` and, once reparented, mirrors
@@ -16,7 +16,7 @@ import signal
 
 import pytest
 
-from persome.mcp import server as mcp_server
+from lavania.mcp import server as mcp_server
 
 
 class _ExitCalled(Exception):

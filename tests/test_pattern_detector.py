@@ -6,14 +6,14 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-from persome import config as config_mod
-from persome import paths
-from persome.session import store as session_store
-from persome.store import entries as entries_store
-from persome.store import fts
-from persome.timeline import store as timeline_store
-from persome.writer import llm as llm_mod
-from persome.writer import pattern_detector as pd_mod
+from lavania import config as config_mod
+from lavania import paths
+from lavania.session import store as session_store
+from lavania.store import entries as entries_store
+from lavania.store import fts
+from lavania.timeline import store as timeline_store
+from lavania.writer import llm as llm_mod
+from lavania.writer import pattern_detector as pd_mod
 
 _TZ = timezone(timedelta(hours=8))
 
@@ -58,7 +58,7 @@ def _seed_captures(conn) -> None:
                 f"cap_{i}",
                 (base + timedelta(minutes=i)).isoformat(),
                 "Cursor",
-                "project-persome — Cursor",
+                "project-lavania — Cursor",
                 "",
             ),
         )
@@ -285,7 +285,7 @@ def test_collect_candidates_finds_app_sequences(ac_root: Path) -> None:
     assert "repeated_titles" in candidates
     assert len(candidates["repeated_titles"]) == 1
     title = candidates["repeated_titles"][0]
-    assert title["value"] == "project-persome — Cursor"
+    assert title["value"] == "project-lavania — Cursor"
     assert title["count"] == 3
 
 
@@ -312,7 +312,7 @@ def test_pattern_candidates_and_raw_context_exclude_ineligible_windows(ac_root: 
 
     assert "app_sequences" not in candidates
     assert "repeated_titles" not in candidates
-    assert "project-persome — Cursor" not in context
+    assert "project-lavania — Cursor" not in context
 
 
 def test_time_clusters_require_eligible_timeline_evidence(ac_root: Path) -> None:
@@ -406,7 +406,7 @@ def test_pattern_detector_renders_durable_event_memory(ac_root: Path) -> None:
         entry_id = entries_store.append_entry(
             conn,
             name="event-2026-07-10.md",
-            content="Reviewed the Persome runtime architecture.",
+            content="Reviewed the Lavania runtime architecture.",
             tags=["work"],
         )
         candidates = pd_mod._collect_candidates(
@@ -420,5 +420,5 @@ def test_pattern_detector_renders_durable_event_memory(ac_root: Path) -> None:
             candidates=candidates, event_daily_path="event-x.md", session_id="s1"
         )
         assert "Durable event memory" in ctx
-        assert "Reviewed the Persome runtime architecture." in ctx
+        assert "Reviewed the Lavania runtime architecture." in ctx
         assert f"⟨{entry_id}:event-2026-07-10.md⟩" in ctx

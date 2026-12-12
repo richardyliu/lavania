@@ -11,12 +11,12 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from persome import config as config_mod
-from persome import paths
-from persome.session import store as session_store
-from persome.store import fts
-from persome.timeline import store as timeline_store
-from persome.writer import session_reducer
+from lavania import config as config_mod
+from lavania import paths
+from lavania.session import store as session_store
+from lavania.store import fts
+from lavania.timeline import store as timeline_store
+from lavania.writer import session_reducer
 
 _TZ = timezone(timedelta(hours=8))
 

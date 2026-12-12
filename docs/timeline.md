@@ -53,7 +53,7 @@ Examples:
 ```
 [Notes] Shopping list: user drafted a list, latest version "milk, eggs, flour, butter".
 [Google Chrome] ACME Q3 roadmap (https://docs.example/roadmap): read the document; noted priorities with Owner Alice and Deadline Oct 14. Involving: Alice, ACME Q3 roadmap.
-[Cursor] persome/timeline/aggregator.py: editing the _stem_to_dt parser. Involving: persome/timeline/aggregator.py, _stem_to_dt.
+[Cursor] lavania/timeline/aggregator.py: editing the _stem_to_dt parser. Involving: lavania/timeline/aggregator.py, _stem_to_dt.
 ```
 
 Explicit rules (see the prompt for the full list):
@@ -109,8 +109,8 @@ override an ineligible normalization status.
 ## CLI
 
 ```bash
-persome timeline tick         # synchronous: build all closed windows now
-persome timeline list -n 24   # last 24 blocks, oldest → newest
+lavania timeline tick         # synchronous: build all closed windows now
+lavania timeline list -n 24   # last 24 blocks, oldest → newest
 ```
 
 Production is idempotent — manual ticks are always safe.
@@ -125,11 +125,11 @@ SELECT * FROM timeline_blocks
  ORDER BY start_time ASC
 ```
 
-Where `:start_bound` is `flush_end` (or `session.start` on the first flush) and `:end_bound` is `now` (flush) or `session.end` (terminal). All overlapping blocks advance the reducer watermark, but only model-eligible blocks are fed to the reducer LLM. Earlier entries from the same daily file are deliberately not included: `flush_end` already prevents overlap, while replaying old task bodies biases later same-day summaries toward stale work. The reducer emits per-window-range sub_tasks like `[13:25-13:30, Cursor] edited tick.py; "fixed _stem_to_dt for negative offsets"; involving persome/timeline/aggregator.py`.
+Where `:start_bound` is `flush_end` (or `session.start` on the first flush) and `:end_bound` is `now` (flush) or `session.end` (terminal). All overlapping blocks advance the reducer watermark, but only model-eligible blocks are fed to the reducer LLM. Earlier entries from the same daily file are deliberately not included: `flush_end` already prevents overlap, while replaying old task bodies biases later same-day summaries toward stale work. The reducer emits per-window-range sub_tasks like `[13:25-13:30, Cursor] edited tick.py; "fixed _stem_to_dt for negative offsets"; involving lavania/timeline/aggregator.py`.
 
 ## Tuning
 
 - Timeline runs every 60s even with no captures; the LLM call is skipped when the window has zero events or only metadata-level events.
 - If your `timeline` model is slow (>30s per call), that's your bottleneck — consider a faster model for this stage. Since the prompt is now bigger (1-min window but more verbatim content), a mid-tier model may be worth it; a too-weak model will start summarizing instead of normalizing.
 - `window_minutes` can be tuned but changing it doesn't migrate existing blocks. A larger window cuts LLM calls per hour but risks the model over-summarizing a crowded window; a smaller window costs more calls but keeps fidelity high.
-- Drop all timeline data with `persome clean timeline`. The aggregator will re-produce blocks from whatever captures are still in the buffer on the next tick.
+- Drop all timeline data with `lavania clean timeline`. The aggregator will re-produce blocks from whatever captures are still in the buffer on the next tick.

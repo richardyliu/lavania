@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from persome import config
+from lavania import config
 
 
 def test_defaults_when_no_file(tmp_path: Path) -> None:
@@ -118,7 +118,7 @@ base_url = "https://api.example/anthropic"
     assert default.api_key_env == "OPENAI_API_KEY"
     assert not hasattr(cfg, "chat")
 
-    from persome.providers import resolve_profile
+    from lavania.providers import resolve_profile
 
     assert resolve_profile(default).legacy is True
     assert resolve_profile(default).protocol == "anthropic"
@@ -130,8 +130,8 @@ def test_write_default_creates_file(tmp_path: Path) -> None:
     assert p.exists()
     text = p.read_text()
     assert "[models.default]" in text
-    assert "persome llm setup" in text
-    assert "PERSOME_LLM_API_KEY" in text
+    assert "lavania llm setup" in text
+    assert "LAVANIA_LLM_API_KEY" in text
     assert "attention_digest_enabled = false" in text
     assert "relation_extraction_enabled = false" in text
     assert "contradiction_check_enabled = false" in text

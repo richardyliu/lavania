@@ -8,12 +8,12 @@ reinforcement (recall_count).
 
 from __future__ import annotations
 
-from persome.evomem import identity
-from persome.evomem.models import MemoryStatus
-from persome.retrieval import chains as chains_mod
-from persome.store import fts
-from persome.store import relation_edges as edges_store
-from persome.store.fts import EntryHit
+from lavania.evomem import identity
+from lavania.evomem.models import MemoryStatus
+from lavania.retrieval import chains as chains_mod
+from lavania.store import fts
+from lavania.store import relation_edges as edges_store
+from lavania.store.fts import EntryHit
 
 
 def _edge(conn, src, dst, obs=1, status=MemoryStatus.ACTIVE):

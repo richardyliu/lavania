@@ -12,7 +12,7 @@ import io
 import pytest
 from PIL import Image, ImageDraw
 
-from persome.capture import ocr_local
+from lavania.capture import ocr_local
 
 
 @pytest.fixture(autouse=True)
@@ -23,7 +23,7 @@ def _force_in_process_ocr(monkeypatch: pytest.MonkeyPatch) -> None:
     instead spawn the isolated worker subprocess. The isolation/routing behavior itself is
     covered by ``test_ocr_subprocess.py``.
     """
-    monkeypatch.setenv("PERSOME_OCR_IN_PROCESS", "1")
+    monkeypatch.setenv("LAVANIA_OCR_IN_PROCESS", "1")
 
 
 @pytest.fixture(autouse=True)
@@ -71,14 +71,14 @@ class TestModelResolution:
         assert ocr_local.models_available("invalid") is False
 
     def test_env_override(self, monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
-        monkeypatch.setenv("PERSOME_OCR_MODELS_DIR", str(tmp_path))
+        monkeypatch.setenv("LAVANIA_OCR_MODELS_DIR", str(tmp_path))
         assert ocr_local._models_root() == tmp_path
 
     def test_models_root_finds_installed_package_bundle(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path
     ) -> None:
-        module = tmp_path / "persome" / "capture" / "ocr_local.py"
-        packaged = tmp_path / "persome" / "_bundled" / "ocr_models"
+        module = tmp_path / "lavania" / "capture" / "ocr_local.py"
+        packaged = tmp_path / "lavania" / "_bundled" / "ocr_models"
         packaged.mkdir(parents=True)
         module.parent.mkdir(parents=True, exist_ok=True)
         module.touch()
@@ -125,7 +125,7 @@ class TestRecognize:
         assert ocr_local.recognize(_jpeg_bytes()) is None
 
 
-# ─── runtime kill-switch (PERSOME_DISABLE_OCR) ──────────────────────────
+# ─── runtime kill-switch (LAVANIA_DISABLE_OCR) ──────────────────────────
 #
 # Stop-gap for the paddle runtime SIGSEGV (#335/#218): when disabled, NO inference
 # runs (the daemon can't crash in paddle native code) and every entrypoint fails open.
@@ -134,22 +134,22 @@ class TestRecognize:
 class TestDisableKillSwitch:
     @pytest.mark.parametrize("val", ["1", "true", "TRUE", "yes", "on", " on "])
     def test_truthy_values_disable(self, monkeypatch: pytest.MonkeyPatch, val) -> None:
-        monkeypatch.setenv("PERSOME_DISABLE_OCR", val)
+        monkeypatch.setenv("LAVANIA_DISABLE_OCR", val)
         assert ocr_local._ocr_disabled() is True
 
     @pytest.mark.parametrize("val", ["", "0", "false", "no", "off", "anything"])
     def test_falsy_values_enable(self, monkeypatch: pytest.MonkeyPatch, val) -> None:
-        monkeypatch.setenv("PERSOME_DISABLE_OCR", val)
+        monkeypatch.setenv("LAVANIA_DISABLE_OCR", val)
         assert ocr_local._ocr_disabled() is False
 
     def test_unset_is_enabled(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv("PERSOME_DISABLE_OCR", raising=False)
+        monkeypatch.delenv("LAVANIA_DISABLE_OCR", raising=False)
         assert ocr_local._ocr_disabled() is False
 
     def test_disabled_skips_engine_build(self, monkeypatch: pytest.MonkeyPatch) -> None:
         # Even with weights present, a disabled kill-switch must never construct/import
         # the paddle engine — that's the whole point (no inference, no native crash).
-        monkeypatch.setenv("PERSOME_DISABLE_OCR", "1")
+        monkeypatch.setenv("LAVANIA_DISABLE_OCR", "1")
         monkeypatch.setattr(ocr_local, "_engines", {})
 
         def _boom(_tier):  # noqa: ANN001
@@ -161,7 +161,7 @@ class TestDisableKillSwitch:
 
     def test_disabled_recognize_fails_open(self, monkeypatch: pytest.MonkeyPatch) -> None:
         # A live engine cached, but the kill-switch wins → no predict, returns None.
-        monkeypatch.setenv("PERSOME_DISABLE_OCR", "1")
+        monkeypatch.setenv("LAVANIA_DISABLE_OCR", "1")
 
         class _Boom:
             def predict(self, _arr):
@@ -172,7 +172,7 @@ class TestDisableKillSwitch:
         assert ocr_local.recognize_detailed(_jpeg_bytes()) is None
 
     def test_disabled_warm_is_noop(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("PERSOME_DISABLE_OCR", "1")
+        monkeypatch.setenv("LAVANIA_DISABLE_OCR", "1")
 
         def _boom(_tier):  # noqa: ANN001
             raise AssertionError("warm must not build the engine when OCR is disabled")
@@ -182,7 +182,7 @@ class TestDisableKillSwitch:
 
     def test_enabled_recognize_still_runs(self, monkeypatch: pytest.MonkeyPatch) -> None:
         # Guard against the kill-switch accidentally disabling OCR when unset/off.
-        monkeypatch.setenv("PERSOME_DISABLE_OCR", "0")
+        monkeypatch.setenv("LAVANIA_DISABLE_OCR", "0")
         monkeypatch.setattr(
             ocr_local, "_engines", {"tiny": _FakeEngine([{"rec_texts": ["\u4f60\u597d"]}])}
         )

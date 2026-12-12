@@ -21,8 +21,8 @@ from typing import Any
 
 import pytest
 
-from persome.capture import scheduler as scheduler_mod
-from persome.capture import screen_state
+from lavania.capture import scheduler as scheduler_mod
+from lavania.capture import screen_state
 
 
 class _FakeProvider:

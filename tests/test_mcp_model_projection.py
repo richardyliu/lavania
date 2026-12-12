@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from persome.mcp import model_projection
+from lavania.mcp import model_projection
 
 
 def _snapshot(

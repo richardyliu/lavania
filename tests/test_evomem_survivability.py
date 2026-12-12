@@ -11,12 +11,12 @@ from pathlib import Path
 
 import pytest
 
-from persome import paths
-from persome.config import Config
-from persome.evomem import backup, integrity
-from persome.evomem.models import MemoryLayer, MemoryNode
-from persome.evomem.store import NodeStore
-from persome.store import entries, fts
+from lavania import paths
+from lavania.config import Config
+from lavania.evomem import backup, integrity
+from lavania.evomem.models import MemoryLayer, MemoryNode
+from lavania.evomem.store import NodeStore
+from lavania.store import entries, fts
 
 
 @pytest.fixture(autouse=True)
@@ -551,7 +551,7 @@ class _FakeManager:
 async def _run_one_tick(
     cfg: Config, monkeypatch: pytest.MonkeyPatch, calls: dict[str, int]
 ) -> None:
-    from persome.session import tick as tick_mod
+    from lavania.session import tick as tick_mod
 
     monkeypatch.setattr(tick_mod, "_seconds_until_next_local", lambda h, m: 0.001)
 

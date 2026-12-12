@@ -44,17 +44,17 @@ jobs:
 
       - name: Build and install project with hash-constrained backend
         run: |
-          uv build --wheel --out-dir "$RUNNER_TEMP/persome-ci-dist" \
+          uv build --wheel --out-dir "$RUNNER_TEMP/lavania-ci-dist" \
             --build-constraints build-constraints.txt --require-hashes
           uv pip install --python .venv/bin/python --no-deps --force-reinstall \
-            "$RUNNER_TEMP"/persome-ci-dist/persome_core-*.whl
+            "$RUNNER_TEMP"/lavania-ci-dist/lavania_core-*.whl
 
       - name: Audit locked runtime dependencies
         run: |
           audit_args=()
           # cryptography 49+ removed macOS x86_64 wheels, while Intel installs
           # intentionally stay binary-only. These advisories affect PKCS#7
-          # decryption and X.509 verification; Persome imports only AESGCM and
+          # decryption and X.509 verification; Lavania imports only AESGCM and
           # InvalidTag for local screenshot encryption. Keep this exception
           # platform-scoped and revisit it if Intel support or crypto usage grows.
           if [[ "${{ matrix.os }}" == "macos-15-intel" ]]; then
@@ -65,8 +65,8 @@ jobs:
             )
           fi
           uv export --format requirements-txt --all-extras --no-dev --locked \
-            --no-emit-project --quiet --output-file "$RUNNER_TEMP/persome-runtime.txt"
-          uv run --no-sync pip-audit --requirement "$RUNNER_TEMP/persome-runtime.txt" \
+            --no-emit-project --quiet --output-file "$RUNNER_TEMP/lavania-runtime.txt"
+          uv run --no-sync pip-audit --requirement "$RUNNER_TEMP/lavania-runtime.txt" \
             --require-hashes --disable-pip --progress-spinner off "${audit_args[@]}"
 
       - name: Lint (ruff check)
@@ -83,9 +83,9 @@ jobs:
         run: |
           swift test --package-path connectors/apple-health
           cd connectors/apple-health
-          xcodebuild -scheme PersomeAppleHealth \
+          xcodebuild -scheme LavaniaAppleHealth \
             -destination 'generic/platform=iOS' \
-            -derivedDataPath "$RUNNER_TEMP/persome-health-derived" \
+            -derivedDataPath "$RUNNER_TEMP/lavania-health-derived" \
             CODE_SIGNING_ALLOWED=NO build
 
       - name: Tests (offline, mocked LLM)
@@ -93,7 +93,7 @@ jobs:
         #   macos       — needs real AX permission / Swift capture helpers
         #   integration — talks to real LLM providers
         env:
-          PERSOME_LLM_MOCK: "1"
+          LAVANIA_LLM_MOCK: "1"
         run: uv run --no-sync pytest -m "not macos and not integration" -q
 
       - name: Real Intel Vision OCR smoke
@@ -116,9 +116,9 @@ jobs:
 
       - name: Synthetic MCP transport smoke
         env:
-          PERSOME_LLM_MOCK: "1"
+          LAVANIA_LLM_MOCK: "1"
         run: |
-          uv run --no-sync python scripts/sample_demo.py --no-open --port 18743 >/tmp/persome-sample.log 2>&1 &
+          uv run --no-sync python scripts/sample_demo.py --no-open --port 18743 >/tmp/lavania-sample.log 2>&1 &
           sample_pid=$!
           trap 'kill "$sample_pid" 2>/dev/null || true' EXIT
           attempts=30
@@ -127,7 +127,7 @@ jobs:
               break
             fi
             if ! kill -0 "$sample_pid" 2>/dev/null; then
-              cat /tmp/persome-sample.log
+              cat /tmp/lavania-sample.log
               exit 1
             fi
             attempts=$((attempts - 1))
@@ -158,24 +158,24 @@ jobs:
       - name: Install wheel outside the checkout
         run: |
           uv export --format requirements-txt --all-extras --no-dev --locked \
-            --no-emit-project --quiet --output-file /tmp/persome-runtime.txt
-          uv venv /tmp/persome-wheel --python 3.12
-          uv pip install --python /tmp/persome-wheel/bin/python --require-hashes \
-            --no-build --requirement /tmp/persome-runtime.txt
-          uv pip install --python /tmp/persome-wheel/bin/python --no-deps \
-            dist/persome_core-*.whl
+            --no-emit-project --quiet --output-file /tmp/lavania-runtime.txt
+          uv venv /tmp/lavania-wheel --python 3.12
+          uv pip install --python /tmp/lavania-wheel/bin/python --require-hashes \
+            --no-build --requirement /tmp/lavania-runtime.txt
+          uv pip install --python /tmp/lavania-wheel/bin/python --no-deps \
+            dist/lavania_core-*.whl
           cd /tmp
-          PERSOME_ROOT=/tmp/persome-smoke-root /tmp/persome-wheel/bin/persome --help >/dev/null
-          /tmp/persome-wheel/bin/python - <<'PY'
+          LAVANIA_ROOT=/tmp/lavania-smoke-root /tmp/lavania-wheel/bin/lavania --help >/dev/null
+          /tmp/lavania-wheel/bin/python - <<'PY'
           from importlib.resources import files
 
-          bundled = files("persome") / "_bundled"
+          bundled = files("lavania") / "_bundled"
           required = (
-              "build-mac-ax-helper.sh",
-              "build-mac-ax-watcher.sh",
-              "mac-ax-helper.swift",
-              "mac-ax-watcher.swift",
-              "mac-vision-ocr.swift",
+              "build-lavania-ax-helper.sh",
+              "build-lavania-ax-watcher.sh",
+              "lavania-ax-helper.swift",
+              "lavania-ax-watcher.swift",
+              "lavania-vision-ocr.swift",
               "mac-url-handlers.swift",
               "model_assets/LICENSE",
               "model_assets/three.module.js",

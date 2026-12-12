@@ -6,11 +6,11 @@ import asyncio
 
 import pytest
 
-from persome.config import Config, SchemaConfig
-from persome.daemon import _build_task_registry
-from persome.session import store as session_store
-from persome.session import tick as session_tick
-from persome.store import fts
+from lavania.config import Config, SchemaConfig
+from lavania.daemon import _build_task_registry
+from lavania.session import store as session_store
+from lavania.session import tick as session_tick
+from lavania.store import fts
 
 
 def _enabled_names(cfg: Config, capture_only: bool = False) -> set[str]:
@@ -84,7 +84,7 @@ async def test_run_schema_tick_invokes_shared_model_build(ac_root, monkeypatch) 
             },
         )
 
-    import persome.model as model_mod
+    import lavania.model as model_mod
 
     monkeypatch.setattr(model_mod, "run_model_build", _fake_build)
 
@@ -130,7 +130,7 @@ async def test_model_refresh_builds_only_when_dirty(ac_root, monkeypatch) -> Non
             },
         )
 
-    import persome.model as model_mod
+    import lavania.model as model_mod
 
     monkeypatch.setattr(model_mod, "run_model_build", _fake_build)
     sleeps = 0

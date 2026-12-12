@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import sqlite3
 
-from persome.mcp import server as mcp_server
-from persome.store import entries as entries_mod
-from persome.store import files as files_mod
-from persome.store import fts
+from lavania.mcp import server as mcp_server
+from lavania.store import entries as entries_mod
+from lavania.store import files as files_mod
+from lavania.store import fts
 
 
 def _meta_rows(conn: sqlite3.Connection) -> dict[str, tuple[str | None, int, str | None]]:

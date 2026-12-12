@@ -16,14 +16,14 @@ from pathlib import Path
 
 import pytest
 
-from persome.capture import ax_capture
-from persome.capture.ax_capture import (
+from lavania.capture import ax_capture
+from lavania.capture.ax_capture import (
     MacAXHelperProvider,
     UnavailableAXProvider,
     _strip_frame_fields,
     create_provider,
 )
-from persome.capture.ax_models import AXCaptureResult
+from lavania.capture.ax_models import AXCaptureResult
 
 # --- _strip_frame_fields (pure) -------------------------------------------------
 
@@ -65,7 +65,7 @@ def test_unavailable_provider_is_unavailable_and_returns_none() -> None:
 
 
 def _provider() -> MacAXHelperProvider:
-    return MacAXHelperProvider(helper_path="/fake/mac-ax-helper", depth=8, timeout=3)
+    return MacAXHelperProvider(helper_path="/fake/lavania-ax-helper", depth=8, timeout=3)
 
 
 def _fake_run_returning(stdout: str, returncode: int = 0, stderr: str = ""):
@@ -148,7 +148,7 @@ def test_create_provider_darwin_without_helper_is_unavailable(
 def test_create_provider_darwin_with_helper_is_macax(
     monkeypatch: pytest.MonkeyPatch, tmp_path
 ) -> None:
-    helper = tmp_path / "mac-ax-helper"
+    helper = tmp_path / "lavania-ax-helper"
     helper.write_text("#!/bin/sh\n")
     monkeypatch.setattr(ax_capture.platform, "system", lambda: "Darwin")
     monkeypatch.setattr(ax_capture, "_resolve_helper_path", lambda: helper)
@@ -160,7 +160,7 @@ def test_create_provider_darwin_with_helper_is_macax(
 def test_ax_trust_checks_only_helper_when_event_watcher_is_disabled(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    helper = tmp_path / "mac-ax-helper"
+    helper = tmp_path / "lavania-ax-helper"
     helper.write_text("", encoding="utf-8")
     helper.chmod(0o700)
     monkeypatch.setattr(ax_capture.platform, "system", lambda: "Darwin")
@@ -174,7 +174,7 @@ def test_ax_trust_checks_only_helper_when_event_watcher_is_disabled(
 def test_accessibility_request_targets_only_configured_principals(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    helper = tmp_path / "mac-ax-helper"
+    helper = tmp_path / "lavania-ax-helper"
     helper.write_text("", encoding="utf-8")
     helper.chmod(0o700)
     commands: list[list[str]] = []
@@ -192,9 +192,9 @@ def test_accessibility_request_targets_only_configured_principals(
 
 
 def test_native_helper_filters_focused_placeholder_and_keeps_tree_evidence() -> None:
-    source = (Path(__file__).resolve().parents[1] / "resources" / "mac-ax-helper.swift").read_text(
-        encoding="utf-8"
-    )
+    source = (
+        Path(__file__).resolve().parents[1] / "resources" / "lavania-ax-helper.swift"
+    ).read_text(encoding="utf-8")
 
     assert 'axString(element, "AXPlaceholderValue")' in source
     assert 'lowercased() == "placeholder"' in source
@@ -215,8 +215,8 @@ def test_native_helper_filters_focused_placeholder_and_keeps_tree_evidence() -> 
 def test_stable_native_binary_is_reused_across_reinstall_sources(
     ac_root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    first_source = tmp_path / "first" / "mac-ax-helper.swift"
-    second_source = tmp_path / "second" / "mac-ax-helper.swift"
+    first_source = tmp_path / "first" / "lavania-ax-helper.swift"
+    second_source = tmp_path / "second" / "lavania-ax-helper.swift"
     first_source.parent.mkdir()
     second_source.parent.mkdir()
     first_source.write_text("print(1)\n", encoding="utf-8")
@@ -230,8 +230,8 @@ def test_stable_native_binary_is_reused_across_reinstall_sources(
 
     monkeypatch.setattr(ax_capture, "_maybe_compile", compile_once)
 
-    first = ax_capture._stable_native_binary(first_source, "mac-ax-helper")
-    second = ax_capture._stable_native_binary(second_source, "mac-ax-helper")
+    first = ax_capture._stable_native_binary(first_source, "lavania-ax-helper")
+    second = ax_capture._stable_native_binary(second_source, "lavania-ax-helper")
 
     assert first is not None
     assert first.parent.parent == ac_root / "native"
@@ -240,13 +240,13 @@ def test_stable_native_binary_is_reused_across_reinstall_sources(
     old_bytes = first.read_bytes()
 
     second_source.write_text("print(2)\n", encoding="utf-8")
-    upgraded = ax_capture._stable_native_binary(second_source, "mac-ax-helper")
+    upgraded = ax_capture._stable_native_binary(second_source, "lavania-ax-helper")
     assert upgraded is not None and upgraded != first
     assert builds == [first_source, second_source]
 
     # A cancelled update can resolve the old source again without rebuilding
     # or changing the old code identity that already owns the TCC grant.
-    rolled_back = ax_capture._stable_native_binary(first_source, "mac-ax-helper")
+    rolled_back = ax_capture._stable_native_binary(first_source, "lavania-ax-helper")
     assert rolled_back == first
     assert rolled_back.read_bytes() == old_bytes
     assert builds == [first_source, second_source]
@@ -265,7 +265,7 @@ def test_real_provider_smoke_does_not_raise() -> None:
     """
     provider = create_provider()
     if not provider.available:
-        pytest.skip("mac-ax-helper not available on this machine")
+        pytest.skip("lavania-ax-helper not available on this machine")
     # Must return AXCaptureResult or None (permission denied), never raise.
     result = provider.capture_frontmost()
     assert result is None or isinstance(result, AXCaptureResult)

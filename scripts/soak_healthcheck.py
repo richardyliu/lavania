@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Long-running store health check for Persome Runtime.
+"""Long-running store health check for Lavania Runtime.
 
 Answers one question: *after the daemon has run for a while (a day), is the
 memory system still internally consistent and usable?* It probes the things
@@ -18,14 +18,14 @@ that can silently drift over time:
 
 Plus a smoke test through the same associative entrance used by MCP.
 
-Run against a live or sandbox data dir (real memory is at ~/.persome):
+Run against a live or sandbox data dir (real memory is at ~/.lavania):
 
     # safe sandbox: copy real data, point the env at it, no daemon needed
-    cp -r ~/.persome /tmp/persome-soak
-    PERSOME_ROOT=/tmp/persome-soak uv run python scripts/soak_healthcheck.py
+    cp -r ~/.lavania /tmp/lavania-soak
+    LAVANIA_ROOT=/tmp/lavania-soak uv run python scripts/soak_healthcheck.py
 
     # or against live data — STOP the daemon first to avoid a write race:
-    persome stop && uv run python scripts/soak_healthcheck.py
+    lavania stop && uv run python scripts/soak_healthcheck.py
 
 Exit 0 = all checks pass. Exit 1 = drift / inconsistency found (details printed).
 """
@@ -34,10 +34,10 @@ from __future__ import annotations
 
 import sys
 
-from persome import paths
-from persome.evomem import integrity
-from persome.store import entries as entries_mod
-from persome.store import fts
+from lavania import paths
+from lavania.evomem import integrity
+from lavania.store import entries as entries_mod
+from lavania.store import fts
 
 
 def _dump_projection(conn) -> list[tuple]:
@@ -95,7 +95,7 @@ def main() -> int:
             for f in schema_files:
                 print(f"    - {f.name}")
             try:
-                from persome.model import schema_reader
+                from lavania.model import schema_reader
 
                 inferences = schema_reader.active_schema_inferences(conn)
                 print(
@@ -109,7 +109,7 @@ def main() -> int:
         try:
             import re
 
-            from persome.mcp import server as mcp_server
+            from lavania.mcp import server as mcp_server
 
             hint_row = conn.execute(
                 "SELECT content FROM entries WHERE superseded=0 LIMIT 1"
