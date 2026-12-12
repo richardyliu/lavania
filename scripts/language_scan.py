@@ -15,16 +15,21 @@ ALLOWLIST = {Path("ocr_models/PP-OCRv6_tiny_rec/inference.yml")}
 TEXT_SUFFIXES = {
     ".cff",
     ".css",
+    ".entitlements",
+    ".html",
     ".js",
     ".json",
     ".md",
+    ".plist",
     ".py",
     ".sh",
     ".spec",
     ".sql",
     ".swift",
+    ".template",
     ".toml",
     ".txt",
+    ".xml",
     ".yaml",
     ".yml",
 }
@@ -34,12 +39,14 @@ TEXT_NAMES = {".gitignore", ".python-version", "LICENSE", "NOTICE", "THIRD_PARTY
 # repository text and must still pass this gate.
 SKIP_PARTS = {
     ".agent-docs",
+    ".build",
     ".git",
     ".mypy_cache",
     ".pytest_cache",
     ".ruff_cache",
     ".venv",
     "__pycache__",
+    "dist",
 }
 
 

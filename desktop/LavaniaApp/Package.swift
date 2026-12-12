@@ -56,11 +56,20 @@ let package = Package(
             name: "LavaniaAppCore",
             targets: ["LavaniaAppCore"]
         ),
+        .executable(
+            name: "LavaniaApp",
+            targets: ["LavaniaApp"]
+        ),
     ],
     targets: [
         .target(
             name: "LavaniaAppCore",
             path: "Sources/LavaniaAppCore"
+        ),
+        .executableTarget(
+            name: "LavaniaApp",
+            dependencies: ["LavaniaAppCore"],
+            path: "Sources/LavaniaApp"
         ),
         .testTarget(
             name: "LavaniaAppTests",
