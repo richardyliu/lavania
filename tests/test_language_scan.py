@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from scripts import language_scan
+from scripts import language_scan, pii_scan, secret_scan
 
 
 def test_claude_config_is_scanned_but_embedded_worktrees_are_skipped(tmp_path: Path) -> None:
@@ -34,3 +34,25 @@ def test_desktop_swift_and_packaging_templates_are_scanned_but_swift_build_is_sk
     assert plist_template in files
     assert entitlements in files
     assert swift_build not in files
+
+
+def test_repo_scanners_skip_build_and_dist_dirs_but_keep_build_scripts(tmp_path: Path) -> None:
+    build_script = tmp_path / "packaging" / "macos" / "build_app.sh"
+    dist_manifest = tmp_path / "dist" / "RELEASES.json"
+    dist_sums = tmp_path / "dist" / "SHA256SUMS.txt"
+    build_out = tmp_path / "build" / "artifact.json"
+    swift_build = tmp_path / "desktop" / "LavaniaApp" / ".build" / "debug" / "Generated.swift"
+    for path in (build_script, dist_manifest, dist_sums, build_out, swift_build):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("Lavania", encoding="utf-8")
+
+    pii_files = {Path(p) for p in pii_scan._scan_files(str(tmp_path))}
+    secret_files = set(secret_scan._text_files(tmp_path))
+    language_files = set(language_scan._text_files(tmp_path))
+
+    for scanned in (pii_files, secret_files, language_files):
+        assert build_script in scanned
+        assert dist_manifest not in scanned
+        assert dist_sums not in scanned
+        assert build_out not in scanned
+        assert swift_build not in scanned

@@ -117,6 +117,18 @@ _TEXT_SUFFIXES = {
     ".yml",
 }
 _TEXT_NAMES = {".gitignore", ".python-version", "LICENSE", "NOTICE", "THIRD_PARTY_NOTICES"}
+_SKIP_PARTS = {
+    ".agent-docs",
+    ".build",
+    ".git",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".ruff_cache",
+    ".venv",
+    "__pycache__",
+    "build",
+    "dist",
+}
 
 
 def _scan_files(root: str) -> list[str]:
@@ -141,7 +153,19 @@ def _scan_files(root: str) -> list[str]:
         "uv.lock",
         ".env",
     )
-    return sorted(f for f in set(files) if not any(s in f for s in skip))
+    filtered: list[str] = []
+    for f in set(files):
+        if any(s in f for s in skip):
+            continue
+        path = Path(f)
+        try:
+            rel_parts = path.relative_to(root_path).parts
+        except ValueError:
+            rel_parts = path.parts
+        if _SKIP_PARTS.intersection(rel_parts):
+            continue
+        filtered.append(f)
+    return sorted(filtered)
 
 
 def scan(captures_dir: str, names: list[str]) -> dict[str, list[str]]:

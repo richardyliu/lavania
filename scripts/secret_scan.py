@@ -34,12 +34,14 @@ TEXT_SUFFIXES = {
 TEXT_NAMES = {".gitignore", ".python-version", "LICENSE", "NOTICE", "THIRD_PARTY_NOTICES"}
 SKIP_PARTS = {
     ".agent-docs",
+    ".build",
     ".git",
     ".mypy_cache",
     ".pytest_cache",
     ".ruff_cache",
     ".venv",
     "__pycache__",
+    "build",
     "dist",
     "ocr_models",
 }
@@ -50,7 +52,7 @@ def _text_files(root: Path) -> list[Path]:
         path
         for path in root.rglob("*")
         if path.is_file()
-        and not SKIP_PARTS.intersection(path.parts)
+        and not SKIP_PARTS.intersection(path.relative_to(root).parts)
         and (path.suffix.lower() in TEXT_SUFFIXES or path.name in TEXT_NAMES)
     )
 
