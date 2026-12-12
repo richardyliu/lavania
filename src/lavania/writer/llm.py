@@ -9,18 +9,315 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import lru_cache
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 from ..config import Config, ModelConfig
+from ..llm.router import (
+    OutboundRetryQueue,
+    get_default_retry_queue,
+    is_loopback_endpoint,
+    protect_messages_outbound,
+    rehydrate_structured_value,
+    rehydrate_text_or_json,
+    scrub_messages_l0,
+)
 from ..logger import get
+from ..privacy.firewall import PrivacyFailClosedError, PrivacyFirewall
 from ..providers import ResolvedLLMProfile, create_openai_chat_completion, resolve_profile
 
 logger = get("lavania.writer")
+
+_ACTIVE_FIREWALL: ContextVar[PrivacyFirewall | None] = ContextVar(
+    "lavania_active_privacy_firewall", default=None
+)
+_ACTIVE_RETRY_QUEUE: ContextVar[OutboundRetryQueue | None] = ContextVar(
+    "lavania_active_retry_queue", default=None
+)
+_EPHEMERAL_SECRET_STORE: Any = None
+
+
+@contextmanager
+def use_privacy_firewall(
+    firewall: PrivacyFirewall | None,
+    *,
+    retry_queue: OutboundRetryQueue | None = None,
+) -> Iterator[None]:
+    """Bind an explicit ``PrivacyFirewall`` (and optional retry queue) for the active context."""
+    fw_token = _ACTIVE_FIREWALL.set(firewall)
+    rq_token = _ACTIVE_RETRY_QUEUE.set(retry_queue) if retry_queue is not None else None
+    try:
+        yield
+    finally:
+        _ACTIVE_FIREWALL.reset(fw_token)
+        if rq_token is not None:
+            _ACTIVE_RETRY_QUEUE.reset(rq_token)
+
+
+def _get_ephemeral_secret_store() -> Any:
+    """Return a stable process-scoped in-memory secret store for mock/fallback vault use."""
+    global _EPHEMERAL_SECRET_STORE
+    if _EPHEMERAL_SECRET_STORE is None:
+        from ..platform import MemorySecretStore
+
+        _EPHEMERAL_SECRET_STORE = MemorySecretStore()
+    return _EPHEMERAL_SECRET_STORE
+
+
+def _resolve_secret_store(cfg: Config) -> Any:
+    """Resolve the vault secret store without polluting macOS Keychain during mock runs."""
+    mock_mode = os.environ.get("LAVANIA_LLM_MOCK", "").strip().lower() in {"1", "true", "yes"}
+    if cfg.edge.backend == "fake" or mock_mode:
+        return _get_ephemeral_secret_store()
+    from ..platform import PlatformNotSupportedError, get_secret_store
+
+    try:
+        return get_secret_store()
+    except PlatformNotSupportedError:
+        return _get_ephemeral_secret_store()
+
+
+def _build_edge_provider(cfg: Config) -> Any:
+    """Construct the local loopback L1 EdgeModelProvider configured for this runtime."""
+    from ..edge import sidecar as sidecar_mod
+    from ..edge.provider import create_edge_provider
+
+    edge_cfg = cfg.edge
+    persisted = sidecar_mod.read_persisted_sidecar_state() or {}
+    base_url = str(persisted.get("base_url") or f"http://{edge_cfg.host}:{edge_cfg.port}/v1")
+    model_id = str(persisted.get("model_id") or "LFM2-350M-Extract")
+    raw_backend = (
+        edge_cfg.backend
+        if edge_cfg.backend != "auto"
+        else str(persisted.get("backend") or "llama_server")
+    )
+    bearer_token = os.environ.get("LAVANIA_EDGE_TOKEN") or os.environ.get("LLAMA_API_KEY") or ""
+
+    # If an in-process daemon supervisor is active, pick up its loopback URL and
+    # ephemeral per-launch Bearer token without touching disk.
+    get_active = getattr(sidecar_mod, "get_active_supervisor", None)
+    if callable(get_active) and edge_cfg.backend != "fake":
+        supervisor = get_active()
+        if supervisor is not None and supervisor.is_running():
+            base_url = supervisor.base_url
+            model_id = supervisor.config.model_id
+            raw_backend = supervisor.config.backend
+            if supervisor.bearer_token:
+                bearer_token = supervisor.bearer_token
+
+    backend: Literal["llama_server", "mlx", "fake"] = (
+        "fake" if raw_backend == "fake" else ("mlx" if raw_backend == "mlx" else "llama_server")
+    )
+    return create_edge_provider(
+        backend=backend,
+        base_url=base_url,
+        model_id=model_id,
+        bearer_token=bearer_token,
+    )
+
+
+def _resolved_endpoint_url(profile: ResolvedLLMProfile) -> str:
+    """Return the effective target endpoint URL used to classify loopback vs cloud calls."""
+    if profile.base_url and profile.base_url.strip():
+        return profile.base_url.strip()
+    if profile.protocol == "anthropic":
+        return "https://api.anthropic.com"
+    return "https://api.openai.com/v1"
+
+
+def _protect_outbound_messages(
+    cfg: Config,
+    stage: str,
+    profile: ResolvedLLMProfile,
+    endpoint_url: str,
+    messages: list[dict[str, Any]],
+    *,
+    firewall: PrivacyFirewall | None,
+    retry_queue: OutboundRetryQueue | None,
+) -> tuple[list[dict[str, Any]], bool, Any]:
+    """Enforce the 3-layer Privacy Firewall before any bytes reach an LLM SDK client.
+
+    Returns ``(protected_messages, used_vault_protection, secret_store_used)``.
+    """
+    if is_loopback_endpoint(endpoint_url):
+        return scrub_messages_l0(messages), False, None
+
+    if not cfg.privacy.l1_pii_enabled and firewall is None:
+        return scrub_messages_l0(messages), False, None
+
+    try:
+        if firewall is not None:
+            protected = protect_messages_outbound(messages, firewall, capture_id=stage)
+            return protected, True, None
+
+        from ..privacy.lfm_pii import LfmPiiExtractor
+        from ..privacy.vault import PseudonymVault
+        from ..store import fts
+
+        secret_store = _resolve_secret_store(cfg)
+        provider = _build_edge_provider(cfg)
+        try:
+            with fts.cursor() as conn:
+                vault = PseudonymVault(conn, secret_store)
+                runtime_fw = PrivacyFirewall(extractor=LfmPiiExtractor(provider), vault=vault)
+                protected = protect_messages_outbound(messages, runtime_fw, capture_id=stage)
+        finally:
+            provider.close()
+        return protected, True, secret_store
+    except Exception as exc:  # noqa: BLE001
+        if isinstance(exc, PrivacyFailClosedError):
+            fail_exc = exc
+        else:
+            stage_label = (
+                "L2"
+                if isinstance(exc, sqlite3.Error) or "vault" in type(exc).__name__.lower()
+                else "L1"
+            )
+            fail_exc = PrivacyFailClosedError(
+                f"Fail-Closed: {stage_label} privacy protection failed ({exc.__class__.__name__}).",
+                stage=stage_label,
+            )
+
+        if cfg.privacy.fail_closed:
+            active_queue = retry_queue if retry_queue is not None else get_default_retry_queue()
+            active_queue.enqueue(
+                endpoint_url=endpoint_url,
+                model=profile.wire_model,
+                capture_id=stage,
+                failed_stage=fail_exc.stage,
+                reason=fail_exc.reason,
+            )
+            logger.warning(
+                "llm call blocked (Fail-Closed) stage=%s provider=%s failed_stage=%s queue_depth=%d",
+                stage,
+                profile.provider,
+                fail_exc.stage,
+                len(active_queue),
+            )
+            if fail_exc is exc:
+                raise
+            raise fail_exc from exc
+
+        logger.warning(
+            "llm privacy fail-closed disabled; applying L0 hard-secret scrub only stage=%s failed_stage=%s",
+            stage,
+            fail_exc.stage,
+        )
+        return scrub_messages_l0(messages), False, None
+
+
+def _rehydrate_tool_call_in_place(tc: Any, rehydrate_fn: Callable[[str], str]) -> Any:
+    """Selectively rehydrate string arguments on a single tool-call object or dict."""
+    if isinstance(tc, dict):
+        fn = tc.get("function")
+        if isinstance(fn, dict) and "arguments" in fn:
+            args = fn["arguments"]
+            if isinstance(args, str):
+                fn["arguments"] = rehydrate_text_or_json(args, rehydrate_fn)
+            elif isinstance(args, (dict, list)):
+                fn["arguments"] = rehydrate_structured_value(args, rehydrate_fn)
+        return tc
+
+    fn = getattr(tc, "function", None)
+    if fn is None or not hasattr(fn, "arguments"):
+        return tc
+    args = getattr(fn, "arguments", None)
+    if isinstance(args, str):
+        new_args: Any = rehydrate_text_or_json(args, rehydrate_fn)
+    elif isinstance(args, (dict, list)):
+        new_args = rehydrate_structured_value(args, rehydrate_fn)
+    else:
+        return tc
+    try:
+        fn.arguments = new_args
+        return tc
+    except (AttributeError, TypeError):
+        return SimpleNamespace(
+            id=getattr(tc, "id", None),
+            function=SimpleNamespace(name=getattr(fn, "name", ""), arguments=new_args),
+        )
+
+
+def _apply_rehydration_to_response(resp: Any, rehydrate_fn: Callable[[str], str]) -> Any:
+    """Recursively rehydrate assistant text and tool-call arguments on an LLM response."""
+    choices = getattr(resp, "choices", None)
+    if not choices:
+        return resp
+    rebuilt_choices: list[Any] | None = None
+    for idx, choice in enumerate(choices):
+        msg = getattr(choice, "message", None)
+        if msg is None:
+            continue
+        content = getattr(msg, "content", None)
+        new_content = (
+            rehydrate_text_or_json(content, rehydrate_fn) if isinstance(content, str) else content
+        )
+        reasoning = getattr(msg, "reasoning_content", None)
+        new_reasoning = (
+            rehydrate_text_or_json(reasoning, rehydrate_fn)
+            if isinstance(reasoning, str)
+            else reasoning
+        )
+        tool_calls = getattr(msg, "tool_calls", None)
+        new_tool_calls = (
+            [_rehydrate_tool_call_in_place(tc, rehydrate_fn) for tc in tool_calls]
+            if tool_calls
+            else tool_calls
+        )
+        try:
+            if isinstance(content, str):
+                msg.content = new_content
+            if isinstance(reasoning, str):
+                msg.reasoning_content = new_reasoning
+            if tool_calls:
+                msg.tool_calls = new_tool_calls
+        except (AttributeError, TypeError):
+            if rebuilt_choices is None:
+                rebuilt_choices = list(choices)
+            cloned_msg = _Msg(new_content, new_tool_calls)
+            if new_reasoning is not None:
+                cloned_msg.reasoning_content = new_reasoning  # type: ignore[attr-defined]
+            rebuilt_choices[idx] = _Choice(
+                cloned_msg, getattr(choice, "finish_reason", "stop") or "stop"
+            )
+    if rebuilt_choices is not None:
+        return _Resp(rebuilt_choices, getattr(resp, "usage", None))
+    return resp
+
+
+def _rehydrate_inbound_response(
+    resp: Any,
+    cfg: Config,
+    *,
+    firewall: PrivacyFirewall | None,
+    secret_store: Any,
+) -> Any:
+    """Selectively restore medium-sensitivity tokens locally on a cloud LLM response."""
+    restore_high = cfg.privacy.rehydrate_high_sensitivity
+    if firewall is not None:
+        rehydrate_method = getattr(firewall, "rehydrate_inbound", None) or firewall.rehydrate_local
+        return _apply_rehydration_to_response(
+            resp,
+            lambda text: str(rehydrate_method(text, restore_high_sensitivity=restore_high)),
+        )
+
+    from ..privacy.vault import PseudonymVault
+    from ..store import fts
+
+    with fts.cursor() as conn:
+        vault = PseudonymVault(conn, secret_store or _resolve_secret_store(cfg))
+        return _apply_rehydration_to_response(
+            resp,
+            lambda text: vault.rehydrate(text, restore_high_sensitivity=restore_high),
+        )
+
 
 # Tools whose handlers are read-only and concurrency-safe (no shared write state).
 CONCURRENCY_SAFE_TOOLS: frozenset[str] = frozenset(
@@ -275,6 +572,8 @@ def call_llm(
     tools: list[dict[str, Any]] | None = None,
     json_mode: bool = False,
     extra: dict[str, Any] | None = None,
+    firewall: PrivacyFirewall | None = None,
+    retry_queue: OutboundRetryQueue | None = None,
 ) -> Any:
     """Invoke the configured provider for one background stage.
 
@@ -283,8 +582,17 @@ def call_llm(
     Respects ``LAVANIA_LLM_MOCK=1`` (test stub) and ``LAVANIA_FALLBACK_MODEL``
     (529 fallback). Anthropic cache-control metadata passes through only on the
     Anthropic path; it is removed for OpenAI-compatible endpoints.
+
+    All non-loopback requests pass through the 3-layer zero-leak Privacy
+    Firewall (``L0 -> L1 -> L2``) before any bytes reach the SDK client, with
+    strict Fail-Closed enforcement and selective local rehydration on return.
+    Loopback endpoints apply L0 hard-secret scrubbing without requiring cloud
+    pseudonymization.
     """
-    if os.environ.get("LAVANIA_LLM_MOCK") == "1":
+    active_firewall = firewall if firewall is not None else _ACTIVE_FIREWALL.get()
+    active_retry_queue = retry_queue if retry_queue is not None else _ACTIVE_RETRY_QUEUE.get()
+
+    if os.environ.get("LAVANIA_LLM_MOCK") == "1" and active_firewall is None:
         return _mock_response(stage, messages, tools, json_mode)
 
     model_cfg = cfg.model_for(stage)
@@ -319,16 +627,28 @@ def call_llm(
     if override:
         model_cfg = ModelConfig(**{**model_cfg.__dict__, "model": override})
     profile = resolve_profile(model_cfg)
+    endpoint_url = _resolved_endpoint_url(profile)
+
+    outbound_messages, used_vault_protection, secret_store = _protect_outbound_messages(
+        cfg,
+        stage,
+        profile,
+        endpoint_url,
+        messages,
+        firewall=active_firewall,
+        retry_queue=active_retry_queue,
+    )
 
     logger.debug(
-        "llm call stage=%s provider=%s protocol=%s model=%s",
+        "llm call stage=%s provider=%s protocol=%s model=%s loopback=%s",
         stage,
         profile.provider,
         profile.protocol,
         profile.model,
+        is_loopback_endpoint(endpoint_url),
     )
     if profile.protocol == "anthropic":
-        system, provider_messages = _to_anthropic_messages(messages)
+        system, provider_messages = _to_anthropic_messages(outbound_messages)
         kwargs: dict[str, Any] = {
             "model": profile.wire_model,
             "messages": provider_messages,
@@ -344,7 +664,7 @@ def call_llm(
     else:
         openai_kwargs: dict[str, Any] = {
             "model": profile.wire_model,
-            "messages": _to_openai_messages(messages),
+            "messages": _to_openai_messages(outbound_messages),
         }
         if tools:
             openai_kwargs["tools"] = _to_openai_tools(tools)
@@ -358,6 +678,13 @@ def call_llm(
         )
     if json_mode and resp.choices and resp.choices[0].message.content:
         resp.choices[0].message.content = _unfence_json(resp.choices[0].message.content)
+    if used_vault_protection:
+        resp = _rehydrate_inbound_response(
+            resp,
+            cfg,
+            firewall=active_firewall,
+            secret_store=secret_store,
+        )
     return resp
 
 
@@ -686,7 +1013,9 @@ def _call_llm_with_retry(
             from .agent_cli import AgentFundingError
             from .agent_funded import SamplingRequestCancelled
 
-            if isinstance(exc, (SamplingRequestCancelled, AgentFundingError)):
+            if isinstance(
+                exc, (SamplingRequestCancelled, AgentFundingError, PrivacyFailClosedError)
+            ):
                 raise
             exc_type = type(exc).__name__.lower()
             exc_str = str(exc).lower()

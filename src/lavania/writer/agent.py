@@ -18,6 +18,7 @@ from typing import Any
 from .. import paths
 from ..config import Config
 from ..logger import get
+from ..privacy.firewall import PrivacyFailClosedError
 from ..session import store as session_store
 from ..store import fts
 from ..store import memory_deltas as deltas_store
@@ -188,13 +189,23 @@ def model_active_session(cfg: Config, *, session_id: str) -> SessionModelResult:
                 return result
             window_start = row.delta_end or row.start_time
             window_end = row.flush_end
-            result.delta, error = _model_delta_range(
-                cfg,
-                session_id=session_id,
-                window_start=window_start,
-                window_end=window_end,
-                terminal=False,
-            )
+            try:
+                result.delta, error = _model_delta_range(
+                    cfg,
+                    session_id=session_id,
+                    window_start=window_start,
+                    window_end=window_end,
+                    terminal=False,
+                )
+            except PrivacyFailClosedError as exc:
+                result.skipped_reason = "privacy_fail_closed"
+                result.errors.append(f"memory_delta: privacy_fail_closed ({exc.stage})")
+                logger.warning(
+                    "active modeling %s deferred (Fail-Closed at %s)",
+                    session_id,
+                    exc.stage,
+                )
+                return result
             if error:
                 result.errors.append(error)
                 return result
@@ -250,6 +261,9 @@ def finalize_session(
                         session_store.set_classified_end(conn, session_id, row.end_time)
                 else:
                     result.errors.append("classifier ended without commit")
+            except PrivacyFailClosedError as exc:
+                result.errors.append(f"classifier: privacy_fail_closed ({exc.stage})")
+                logger.warning("classifier %s deferred (Fail-Closed at %s)", session_id, exc.stage)
             except Exception as exc:  # noqa: BLE001
                 result.errors.append(f"classifier: {type(exc).__name__}: {exc}")
                 logger.warning("classifier %s crashed: %s", session_id, exc, exc_info=True)
@@ -268,6 +282,11 @@ def finalize_session(
                         session_store.set_pattern_detected_end(conn, session_id, row.end_time)
                 else:
                     result.errors.append("pattern detector ended without commit")
+            except PrivacyFailClosedError as exc:
+                result.errors.append(f"pattern_detector: privacy_fail_closed ({exc.stage})")
+                logger.warning(
+                    "pattern_detector %s deferred (Fail-Closed at %s)", session_id, exc.stage
+                )
             except Exception as exc:  # noqa: BLE001
                 result.errors.append(f"pattern_detector: {type(exc).__name__}: {exc}")
                 logger.warning("pattern_detector %s crashed: %s", session_id, exc, exc_info=True)
@@ -282,6 +301,11 @@ def finalize_session(
                 )
                 if error:
                     result.errors.append(error)
+            except PrivacyFailClosedError as exc:
+                result.errors.append(f"memory_delta: privacy_fail_closed ({exc.stage})")
+                logger.warning(
+                    "memory_delta %s deferred (Fail-Closed at %s)", session_id, exc.stage
+                )
             except Exception as exc:  # noqa: BLE001
                 result.errors.append(f"memory_delta: {type(exc).__name__}: {exc}")
                 logger.warning("memory_delta %s crashed: %s", session_id, exc, exc_info=True)
@@ -311,7 +335,11 @@ def run(cfg: Config, *, limit: int | None = None) -> WriterRunResult:
             already_pending = session_store.list_pending_modeling(conn)
         reduction_limit = max(0, limit - len(already_pending[:limit]))
 
-    reduce_results = session_reducer.reduce_all_pending(cfg, limit=reduction_limit)
+    try:
+        reduce_results = session_reducer.reduce_all_pending(cfg, limit=reduction_limit)
+    except PrivacyFailClosedError as exc:
+        logger.warning("writer run: session reduction deferred (Fail-Closed at %s)", exc.stage)
+        reduce_results = []
     result.reduced = sum(1 for rr in reduce_results if rr.succeeded)
 
     with fts.cursor() as conn:

@@ -128,7 +128,7 @@ def test_call_llm_forwards_bare_model_and_converted_tools(monkeypatch) -> None:
         llm_mod, "_anthropic_client", lambda _profile: SimpleNamespace(messages=_FakeMessages())
     )
 
-    cfg = config_mod.Config()
+    cfg = config_mod.Config(edge=config_mod.EdgeConfig(backend="fake"))
     cfg.models["default"] = config_mod.ModelConfig(model="anthropic/deepseek-v4-flash")
     messages = [
         {
@@ -181,6 +181,7 @@ def test_call_llm_openai_compatible_strips_anthropic_extensions(monkeypatch) -> 
     monkeypatch.setattr(llm_mod, "_openai_client", lambda _profile: fake_client)
 
     cfg = config_mod.Config(
+        edge=config_mod.EdgeConfig(backend="fake"),
         models={
             "default": config_mod.ModelConfig(
                 provider="openrouter",
@@ -189,7 +190,7 @@ def test_call_llm_openai_compatible_strips_anthropic_extensions(monkeypatch) -> 
                 base_url="https://openrouter.ai/api/v1",
                 api_key_env="OPENROUTER_API_KEY",
             )
-        }
+        },
     )
     response = llm_mod.call_llm(
         cfg,

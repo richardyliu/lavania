@@ -16,6 +16,8 @@ Routing tiers:
 
 from __future__ import annotations
 
+import json
+import re
 import threading
 import uuid
 from collections import deque
@@ -33,8 +35,15 @@ from ..privacy.firewall import (
     PrivacyFirewall,
     scrub_l0_hard_secrets,
 )
+from ..privacy.vault import SECRET_REDACTED_MASK
 
 logger = get("lavania.llm.router")
+
+_VAULT_TOKEN_RE = re.compile(r"\[(?:PERSON|ORG|PROJECT|ADDRESS|FINANCIAL|CONTACT)_\d{4,}\]")
+_SECRET_JSON_KEY_RE = re.compile(
+    r"(?i)^(?:password|passwd|pwd|secret|api[_\-]?key|access[_\-]?token|"
+    r"refresh[_\-]?token|auth[_\-]?token|private[_\-]?key|authorization)$"
+)
 
 
 def is_loopback_endpoint(url: str) -> bool:
@@ -117,6 +126,183 @@ class OutboundRetryQueue:
     def __len__(self) -> int:
         with self._lock:
             return len(self._items)
+
+
+_DEFAULT_RETRY_QUEUE = OutboundRetryQueue()
+
+
+def get_default_retry_queue() -> OutboundRetryQueue:
+    """Return the process-wide Fail-Closed retry queue for blocked outbound calls."""
+    return _DEFAULT_RETRY_QUEUE
+
+
+def _protect_text_or_json(text: str, transform: Callable[[str], str]) -> str:
+    """Apply ``transform`` to plain text or recursively to string values inside JSON text."""
+    if not text or not text.strip():
+        return text
+    stripped = text.strip()
+    if stripped.startswith(("{", "[")):
+        try:
+            parsed = json.loads(stripped)
+        except json.JSONDecodeError:
+            return transform(text)
+        if isinstance(parsed, (dict, list)):
+            return json.dumps(protect_structured_value(parsed, transform), ensure_ascii=False)
+    return transform(text)
+
+
+def protect_structured_value(value: Any, transform: Callable[[str], str]) -> Any:
+    """Recursively protect strings inside nested dicts, lists, and JSON values.
+
+    Never mutates ``value`` in place. Values under known secret-bearing JSON keys
+    (for example ``password`` or ``api_key``) are masked irreversibly as
+    ``[SECRET_REDACTED]`` without ever entering ``pseudonym_vault``.
+    """
+    if isinstance(value, str):
+        return _protect_text_or_json(value, transform)
+    if isinstance(value, list):
+        return [protect_structured_value(item, transform) for item in value]
+    if isinstance(value, tuple):
+        return tuple(protect_structured_value(item, transform) for item in value)
+    if isinstance(value, dict):
+        protected_dict: dict[Any, Any] = {}
+        for k, v in value.items():
+            clean_key = scrub_l0_hard_secrets(k).scrubbed_text if isinstance(k, str) else k
+            if (
+                isinstance(k, str)
+                and _SECRET_JSON_KEY_RE.match(k.strip())
+                and isinstance(v, str)
+                and v.strip()
+            ):
+                protected_dict[clean_key] = SECRET_REDACTED_MASK
+            else:
+                protected_dict[clean_key] = protect_structured_value(v, transform)
+        return protected_dict
+    return value
+
+
+def _protect_content_block(block: Any, transform: Callable[[str], str]) -> Any:
+    """Protect text inside an Anthropic/OpenAI content block while preserving metadata."""
+    if isinstance(block, str):
+        return _protect_text_or_json(block, transform)
+    if not isinstance(block, dict):
+        return block
+
+    copied = dict(block)
+    block_type = copied.get("type")
+    if block_type == "image":
+        return copied
+    if isinstance(copied.get("text"), str):
+        copied["text"] = _protect_text_or_json(copied["text"], transform)
+    if "content" in copied:
+        copied["content"] = _protect_message_content(copied["content"], transform)
+    if block_type == "tool_use" and "input" in copied:
+        copied["input"] = protect_structured_value(copied["input"], transform)
+    return copied
+
+
+def _protect_message_content(content: Any, transform: Callable[[str], str]) -> Any:
+    """Protect message content whether string, block list, or structured payload."""
+    if content is None:
+        return None
+    if isinstance(content, str):
+        return _protect_text_or_json(content, transform)
+    if isinstance(content, list):
+        return [_protect_content_block(block, transform) for block in content]
+    if isinstance(content, dict):
+        return protect_structured_value(content, transform)
+    return content
+
+
+def _protect_tool_call(tool_call: Any, transform: Callable[[str], str]) -> Any:
+    """Protect serialized or structured arguments on an outbound assistant tool call."""
+    if not isinstance(tool_call, dict):
+        return tool_call
+    copied = dict(tool_call)
+    fn = copied.get("function")
+    if isinstance(fn, dict):
+        fn_copy = dict(fn)
+        args = fn_copy.get("arguments")
+        if isinstance(args, str):
+            fn_copy["arguments"] = _protect_text_or_json(args, transform)
+        elif isinstance(args, (dict, list)):
+            fn_copy["arguments"] = protect_structured_value(args, transform)
+        copied["function"] = fn_copy
+    return copied
+
+
+def transform_messages(
+    messages: list[dict[str, Any]],
+    transform: Callable[[str], str],
+) -> list[dict[str, Any]]:
+    """Return a protected copy of OpenAI/Anthropic-shaped messages without mutating inputs."""
+    out: list[dict[str, Any]] = []
+    for msg in messages:
+        copied = dict(msg)
+        if "content" in copied:
+            copied["content"] = _protect_message_content(copied["content"], transform)
+        if isinstance(copied.get("reasoning_content"), str):
+            copied["reasoning_content"] = _protect_text_or_json(
+                copied["reasoning_content"], transform
+            )
+        if isinstance(copied.get("tool_calls"), list):
+            copied["tool_calls"] = [
+                _protect_tool_call(tc, transform) for tc in copied["tool_calls"]
+            ]
+        out.append(copied)
+    return out
+
+
+def protect_messages_outbound(
+    messages: list[dict[str, Any]],
+    firewall: PrivacyFirewall,
+    *,
+    capture_id: str | None = None,
+) -> list[dict[str, Any]]:
+    """Run 3-layer ``L0 -> L1 -> L2`` protection across all outbound message text."""
+    return transform_messages(
+        messages,
+        lambda text: firewall.protect_outbound(text, capture_id=capture_id).protected_text,
+    )
+
+
+def scrub_messages_l0(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Run L0 deterministic hard-secret scrubbing across all message text (loopback path)."""
+    return transform_messages(
+        messages,
+        lambda text: scrub_l0_hard_secrets(text).scrubbed_text,
+    )
+
+
+def rehydrate_text_or_json(text: str, rehydrate_fn: Callable[[str], str]) -> str:
+    """Selectively rehydrate vault tokens in plain text or recursively inside JSON strings."""
+    if not text or not _VAULT_TOKEN_RE.search(text):
+        return text
+    stripped = text.strip()
+    if stripped.startswith(("{", "[")):
+        try:
+            parsed = json.loads(stripped)
+        except json.JSONDecodeError:
+            return rehydrate_fn(text)
+        if isinstance(parsed, (dict, list)):
+            return json.dumps(
+                rehydrate_structured_value(parsed, rehydrate_fn),
+                ensure_ascii=False,
+            )
+    return rehydrate_fn(text)
+
+
+def rehydrate_structured_value(value: Any, rehydrate_fn: Callable[[str], str]) -> Any:
+    """Recursively rehydrate vault tokens inside nested dicts, lists, and strings."""
+    if isinstance(value, str):
+        return rehydrate_text_or_json(value, rehydrate_fn)
+    if isinstance(value, list):
+        return [rehydrate_structured_value(item, rehydrate_fn) for item in value]
+    if isinstance(value, tuple):
+        return tuple(rehydrate_structured_value(item, rehydrate_fn) for item in value)
+    if isinstance(value, dict):
+        return {k: rehydrate_structured_value(v, rehydrate_fn) for k, v in value.items()}
+    return value
 
 
 @runtime_checkable

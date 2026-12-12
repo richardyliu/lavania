@@ -11,6 +11,7 @@ from typing import Any
 
 from .. import paths
 from ..privacy.scrub import scan
+from ..privacy.vault import PseudonymVault
 from .manifest import create_build_manifest
 
 SCHEMA_VERSION = 1
@@ -72,7 +73,10 @@ class _Redactor:
             return text
         result = scan(text)
         self.counts.update(result.hits)
-        return result.redacted
+        redacted = PseudonymVault.redact_irreversible(result.redacted)
+        if redacted != result.redacted:
+            self.counts["vault_token"] += 1
+        return redacted
 
     def texts(self, values: list[Any]) -> list[str]:
         return [cleaned for value in values if (cleaned := self.text(value)) is not None]
