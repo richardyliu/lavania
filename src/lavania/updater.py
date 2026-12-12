@@ -378,15 +378,10 @@ def _running_daemon_pid() -> int | None:
 
 def launchagent_is_loaded() -> bool:
     """Whether launchd currently owns the Runtime lifecycle."""
+    from .platform.macos import service as mac_service
 
     try:
-        result = subprocess.run(
-            ["launchctl", "print", launchagent.gui_domain_target()],
-            check=False,
-            capture_output=True,
-            text=True,
-            timeout=10,
-        )
+        result = mac_service.launchctl_print(launchagent.gui_domain_target(), timeout=10)
     except subprocess.TimeoutExpired as exc:
         raise UpdateError("checking the Lavania LaunchAgent timed out after 10 seconds") from exc
     except OSError as exc:
@@ -410,20 +405,16 @@ def launchagent_should_be_restored() -> bool:
 
 
 def _bootout_launchagent() -> None:
+    from .platform.macos import service as mac_service
+
     try:
-        result = subprocess.run(
-            ["launchctl", "bootout", launchagent.gui_domain_target()],
-            check=False,
-            capture_output=True,
-            text=True,
-            timeout=20,
-        )
+        result = mac_service.launchctl_bootout(launchagent.gui_domain_target(), timeout=20)
     except subprocess.TimeoutExpired as exc:
         raise UpdateError("stopping the Lavania LaunchAgent timed out after 20 seconds") from exc
     except OSError as exc:
         raise UpdateError(f"could not stop the Lavania LaunchAgent: {exc}") from exc
     if result.returncode != 0:
-        detail = result.stderr.strip() or result.stdout.strip() or "launchctl bootout failed"
+        detail = result.stderr.strip() or result.stdout.strip() or "service bootout failed"
         raise UpdateError(f"could not stop the Lavania LaunchAgent: {detail}")
 
 

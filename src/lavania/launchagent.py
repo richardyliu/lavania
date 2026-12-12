@@ -12,8 +12,9 @@ Design (issue #194):
   that directory for per-user agents. Everything else (label, log sinks) honours
   ``LAVANIA_ROOT`` so tests stay hermetic.
 
-This module is the single source of truth for the label, plist location, and
-``launchctl`` invocations.
+This module is the single source of truth for the label and plist layout; all
+service manager subprocess invocations are delegated to
+:mod:`lavania.platform.macos.service`.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import paths, runtime_pid
+from .platform.macos import service as mac_service
 
 #: launchd job label for the main daemon.
 LABEL = "com.lavania.daemon"
@@ -51,7 +53,7 @@ def plist_path() -> Path:
 
 
 def gui_domain_target() -> str:
-    """``gui/<uid>/<label>`` service target used by modern ``launchctl`` verbs."""
+    """``gui/<uid>/<label>`` service target used by the macOS service manager."""
     return f"gui/{os.getuid()}/{LABEL}"
 
 
@@ -150,13 +152,7 @@ def loaded_job() -> LoadedJob | None:
     """Return launchd's cached program and live PID for the Runtime job."""
 
     try:
-        result = subprocess.run(
-            ["launchctl", "print", gui_domain_target()],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=10,
-        )
+        result = mac_service.launchctl_print(gui_domain_target(), timeout=10)
     except (OSError, subprocess.TimeoutExpired):
         return None
     if result.returncode != 0:
@@ -216,13 +212,7 @@ def is_loaded() -> bool:
     """True iff launchd currently has the job registered (loaded), regardless
     of whether the process is up at this instant."""
     try:
-        result = subprocess.run(
-            ["launchctl", "print", gui_domain_target()],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=10,
-        )
+        result = mac_service.launchctl_print(gui_domain_target(), timeout=10)
     except (OSError, subprocess.TimeoutExpired):
         return False
     return result.returncode == 0
@@ -231,40 +221,17 @@ def is_loaded() -> bool:
 def bootstrap() -> subprocess.CompletedProcess[str]:
     """Load the agent into the user's GUI domain. Idempotent-ish: launchd
     returns non-zero if already bootstrapped, which callers may ignore."""
-    return subprocess.run(
-        ["launchctl", "bootstrap", f"gui/{os.getuid()}", str(plist_path())],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=30,
-    )
+    return mac_service.launchctl_bootstrap(f"gui/{os.getuid()}", plist_path(), timeout=30)
 
 
 def kickstart(*, kill: bool) -> subprocess.CompletedProcess[str]:
     """Ask launchd to start, or atomically replace, its owned daemon."""
-
-    command = ["launchctl", "kickstart"]
-    if kill:
-        command.append("-k")
-    command.append(gui_domain_target())
-    return subprocess.run(
-        command,
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=30,
-    )
+    return mac_service.launchctl_kickstart(gui_domain_target(), kill=kill, timeout=30)
 
 
 def bootout() -> subprocess.CompletedProcess[str]:
     """Unload the agent from the user's GUI domain. Non-zero when not loaded."""
-    return subprocess.run(
-        ["launchctl", "bootout", gui_domain_target()],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=30,
-    )
+    return mac_service.launchctl_bootout(gui_domain_target(), timeout=30)
 
 
 def _terminate_stray_daemon(timeout: float = 2.0) -> None:
@@ -302,13 +269,7 @@ def _bootout_legacy_labels() -> None:
     plist directory is derived from ``plist_path()`` so tests that redirect the
     plist location never touch the real ``~/Library/LaunchAgents``."""
     for label in LEGACY_LABELS:
-        subprocess.run(
-            ["launchctl", "bootout", f"gui/{os.getuid()}/{label}"],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=10,
-        )
+        mac_service.launchctl_bootout(f"gui/{os.getuid()}/{label}", timeout=10)
         legacy_plist = plist_path().parent / f"{label}.plist"
         try:
             if legacy_plist.exists():
@@ -336,7 +297,7 @@ def install(binary: str) -> Path:
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise RuntimeError(f"could not stop the existing Lavania LaunchAgent: {exc}") from exc
         if result.returncode != 0:
-            detail = result.stderr.strip() or result.stdout.strip() or "launchctl bootout failed"
+            detail = result.stderr.strip() or result.stdout.strip() or "service bootout failed"
             raise RuntimeError(f"could not stop the existing Lavania LaunchAgent: {detail}")
     _terminate_stray_daemon()
     target = write_plist(binary)
@@ -345,7 +306,7 @@ def install(binary: str) -> Path:
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise RuntimeError(f"could not start the Lavania LaunchAgent: {exc}") from exc
     if result.returncode != 0:
-        detail = result.stderr.strip() or result.stdout.strip() or "launchctl bootstrap failed"
+        detail = result.stderr.strip() or result.stdout.strip() or "service bootstrap failed"
         raise RuntimeError(f"could not start the Lavania LaunchAgent: {detail}")
     if not _wait_for_owned_runtime(binary):
         with contextlib.suppress(OSError):
@@ -365,7 +326,7 @@ def uninstall() -> None:
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise RuntimeError(f"could not stop the Lavania LaunchAgent: {exc}") from exc
         if result.returncode != 0:
-            detail = result.stderr.strip() or result.stdout.strip() or "launchctl bootout failed"
+            detail = result.stderr.strip() or result.stdout.strip() or "service bootout failed"
             raise RuntimeError(f"could not stop the Lavania LaunchAgent: {detail}")
     target = plist_path()
     if target.exists():

@@ -52,6 +52,9 @@ _PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     # the #398 false-negative: ``saved to /Users/alice`` / ``cwd: /home/bob`` slipped
     # both mirrored gates into durable memory.
     ("home_path", re.compile(r"/(?:Users|home)/[^/\s]+")),
+    # Windows per-user home paths (both backslash and forward-slash forms).
+    ("home_path", re.compile(r"(?i)[A-Za-z]:\\Users\\[^\\\s\"']+")),
+    ("home_path", re.compile(r"(?i)[A-Za-z]:/Users/[^/\s\"']+")),
     # Long opaque high-entropy blobs (≥32 base64/hex chars) — generic secret catch-all.
     # Requires a CONTIGUOUS run mixing ≥1 letter AND ≥1 digit, and drops the word
     # separators ``-``/``_`` from the class: a real key/blob is a solid alnum(+base64
@@ -64,8 +67,9 @@ _PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ),
 ]
 
-# A single mask per hit in redaction mode.
+# A single mask per hit in redaction mode (and irreversible L0 firewall mask).
 _MASK = "[REDACTED]"
+SECRET_MASK = "[SECRET_REDACTED]"
 
 
 @dataclass
@@ -77,7 +81,7 @@ class ScrubResult:
     redacted: str = ""
 
 
-def scan(text: str) -> ScrubResult:
+def scan(text: str, *, mask: str = _MASK) -> ScrubResult:
     """Scan ``text`` for secrets/PII. ``clean`` is True iff NOTHING matched.
 
     Never raises (a bad pattern can't take down the ingest path); returns the
@@ -92,12 +96,12 @@ def scan(text: str) -> ScrubResult:
             if rx.search(text):
                 if category not in hits:
                     hits.append(category)
-                redacted = rx.sub(_MASK, redacted)
+                redacted = rx.sub(mask, redacted)
         except re.error:  # pragma: no cover - defensive; patterns are static
             continue
     return ScrubResult(clean=not hits, hits=hits, redacted=redacted)
 
 
-def redact(text: str) -> str:
+def redact(text: str, *, mask: str = _MASK) -> str:
     """Masked copy of ``text`` (for callers that prefer masking to dropping)."""
-    return scan(text).redacted
+    return scan(text, mask=mask).redacted

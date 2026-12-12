@@ -1,0 +1,47 @@
+"""Cross-platform OS adapter protocols, wire schema, and factories for Lavania."""
+
+from __future__ import annotations
+
+from .errors import PlatformNotSupportedError
+from .protocols import (
+    CaptureAdapter,
+    HardwareProbeAdapter,
+    MemoryPressureLevel,
+    OcrAdapter,
+    OcrDetailedResult,
+    SecretStoreAdapter,
+    ServiceManagerAdapter,
+)
+from .registry import (
+    CanonicalOs,
+    current_os,
+    get_capture_adapter,
+    get_hardware_probe_adapter,
+    get_ocr_adapter,
+    get_secret_store_adapter,
+    get_service_manager_adapter,
+)
+from .secrets import MemorySecretStore
+from .wire import WIRE_SCHEMA_VERSION, CaptureEvent, iter_ndjson_events
+
+__all__ = [
+    "WIRE_SCHEMA_VERSION",
+    "CanonicalOs",
+    "CaptureAdapter",
+    "CaptureEvent",
+    "HardwareProbeAdapter",
+    "MemoryPressureLevel",
+    "MemorySecretStore",
+    "OcrAdapter",
+    "OcrDetailedResult",
+    "PlatformNotSupportedError",
+    "SecretStoreAdapter",
+    "ServiceManagerAdapter",
+    "current_os",
+    "get_capture_adapter",
+    "get_hardware_probe_adapter",
+    "get_ocr_adapter",
+    "get_secret_store_adapter",
+    "get_service_manager_adapter",
+    "iter_ndjson_events",
+]
