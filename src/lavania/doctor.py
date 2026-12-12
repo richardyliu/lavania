@@ -442,6 +442,193 @@ def _running_daemon_pid() -> int | None:
     return process.pid if process is not None else None
 
 
+def check_hardware_profile(hardware_cfg: config_mod.HardwareConfig | None = None) -> Check:
+    """Probe host hardware and resolve the S/M/L/XL execution tier."""
+    from .hardware.profiler import HardwareProfiler
+
+    cfg = hardware_cfg or config_mod.HardwareConfig()
+    try:
+        profiler = HardwareProfiler()
+        hw = profiler.probe()
+        plan = profiler.resolve_plan(hw, tier_override=cfg.tier_override)
+    except Exception as exc:  # noqa: BLE001 — hardware probe must never crash doctor
+        return Check("hardware tier", "warn", f"probe unavailable ({exc.__class__.__name__})")
+
+    override_note = (
+        f", manual override (detected Tier {plan.detected_tier.value})"
+        if plan.is_overridden
+        else ""
+    )
+    detail = (
+        f"Tier {plan.tier.value} ({plan.label}{override_note}) — {hw.chip_brand}, "
+        f"{hw.total_ram_gb:.1f} GB RAM, {hw.disk_free_gb:.1f} GB free, "
+        f"backend={plan.backend}, pressure={hw.memory_pressure}"
+    )
+    if hw.memory_pressure != "normal" or plan.warnings:
+        return Check("hardware tier", "warn", detail)
+    return Check("hardware tier", "ok", detail)
+
+
+def check_edge_sidecar(edge_cfg: config_mod.EdgeConfig | None = None) -> Check:
+    """Probe local Liquid AI edge sidecar health over loopback (read-only)."""
+    from .edge.provider import create_edge_provider
+    from .edge.sidecar import read_persisted_sidecar_state
+
+    cfg = edge_cfg or config_mod.EdgeConfig()
+    if not cfg.enabled:
+        return Check("local edge sidecar", "warn", "disabled in config.toml")
+
+    mock_mode = os.environ.get("LAVANIA_LLM_MOCK", "").strip().lower() in {"1", "true", "yes"}
+    persisted = read_persisted_sidecar_state() or {}
+    base_url = str(persisted.get("base_url") or f"http://{cfg.host}:{cfg.port}/v1")
+    model_id = str(persisted.get("model_id") or "LFM2-350M-Extract")
+    raw_backend = (
+        "fake"
+        if mock_mode
+        else str(
+            persisted.get("backend") or (cfg.backend if cfg.backend != "auto" else "llama_server")
+        )
+    )
+    backend: Literal["llama_server", "mlx", "fake"] = (
+        "fake" if raw_backend == "fake" else ("mlx" if raw_backend == "mlx" else "llama_server")
+    )
+
+    provider = create_edge_provider(backend=backend, base_url=base_url, model_id=model_id)
+    try:
+        health = provider.health(timeout_s=0.5)
+    except Exception as exc:  # noqa: BLE001 — sidecar probe is advisory
+        return Check(
+            "local edge sidecar",
+            "warn",
+            f"unavailable at {base_url} ({exc.__class__.__name__}) — run `lavania edge start`",
+        )
+    finally:
+        provider.close()
+
+    if health.healthy:
+        mode_note = " (mock)" if backend == "fake" else ""
+        return Check(
+            "local edge sidecar",
+            "ok",
+            f"ready at {health.base_url} ({health.model_id}{mode_note}, "
+            f"{health.latency_ms:.1f} ms)",
+        )
+    return Check(
+        "local edge sidecar",
+        "warn",
+        f"not running at {health.base_url} — run `lavania edge start`",
+    )
+
+
+def check_privacy_firewall(privacy_cfg: config_mod.PrivacyConfig | None = None) -> Check:
+    """Verify 3-layer privacy firewall policy, pseudonym_vault schema, and secret store."""
+    from .platform import MemorySecretStore, PlatformNotSupportedError, get_secret_store
+    from .privacy.vault import PSEUDONYM_VAULT_DDL
+
+    cfg = privacy_cfg or config_mod.PrivacyConfig()
+    mock_mode = os.environ.get("LAVANIA_LLM_MOCK", "").strip().lower() in {"1", "true", "yes"}
+
+    # Check secret store availability without triggering interactive prompts or writing secrets.
+    store_status: Status = "ok"
+    if mock_mode:
+        store_label = f"{MemorySecretStore.__name__} (mock)"
+    else:
+        try:
+            store = get_secret_store()
+            store_label = type(store).__name__
+        except PlatformNotSupportedError as exc:
+            store_status = "warn"
+            store_label = f"unavailable ({exc})"
+        except Exception as exc:  # noqa: BLE001
+            store_status = "warn"
+            store_label = f"error ({exc.__class__.__name__})"
+
+    # Check pseudonym_vault schema read-only (never create or mutate on-disk index.db).
+    vault_status: Status = "ok"
+    vault_label = "pseudonym_vault schema verified (in-memory)"
+    db_path = paths.index_db()
+    if db_path.exists():
+        conn: sqlite3.Connection | None = None
+        try:
+            conn = sqlite3.connect(f"{db_path.absolute().as_uri()}?mode=ro", uri=True)
+            row = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='pseudonym_vault'"
+            ).fetchone()
+            if row is not None:
+                count = int(conn.execute("SELECT COUNT(*) FROM pseudonym_vault").fetchone()[0])
+                vault_label = f"pseudonym_vault ready ({count} entries)"
+            else:
+                vault_status = "warn"
+                vault_label = "pseudonym_vault pending migration — run `lavania start`"
+        except sqlite3.Error as exc:
+            vault_status = "warn"
+            vault_label = f"pseudonym_vault unreadable ({exc.__class__.__name__})"
+        finally:
+            if conn is not None:
+                conn.close()
+    else:
+        mem_conn: sqlite3.Connection | None = None
+        try:
+            mem_conn = sqlite3.connect(":memory:")
+            mem_conn.execute(PSEUDONYM_VAULT_DDL)
+        except sqlite3.Error as exc:
+            vault_status = "fail"
+            vault_label = f"pseudonym_vault DDL invalid ({exc.__class__.__name__})"
+        finally:
+            if mem_conn is not None:
+                mem_conn.close()
+
+    policy_label = "fail-closed" if cfg.fail_closed else "fail-closed disabled"
+    l1_label = "L1 PII enabled" if cfg.l1_pii_enabled else "L1 PII disabled"
+    detail = f"{policy_label}; {l1_label}; {vault_label}; secret store={store_label}"
+
+    if vault_status == "fail":
+        return Check("privacy firewall", "fail", detail)
+    if not cfg.fail_closed or store_status == "warn" or vault_status == "warn":
+        return Check("privacy firewall", "warn", detail)
+    return Check("privacy firewall", "ok", detail)
+
+
+def check_license_notices() -> Check:
+    """Verify required commercial license and third-party attribution notices."""
+    repo_root = Path(__file__).resolve().parents[2]
+    license_file = repo_root / "LICENSE"
+    notice_file = repo_root / "NOTICE"
+    third_party_file = repo_root / "THIRD_PARTY_NOTICES"
+
+    missing = [
+        path.name for path in (license_file, notice_file, third_party_file) if not path.is_file()
+    ]
+    if missing:
+        return Check(
+            "license notices",
+            "warn",
+            f"missing beside package root: {', '.join(missing)}",
+        )
+
+    try:
+        license_text = license_file.read_text(encoding="utf-8")
+        notice_text = notice_file.read_text(encoding="utf-8")
+        third_party_text = third_party_file.read_text(encoding="utf-8")
+    except OSError as exc:
+        return Check("license notices", "warn", f"unreadable ({exc.__class__.__name__})")
+
+    issues: list[str] = []
+    if "Apache License" not in license_text:
+        issues.append("LICENSE missing Apache-2.0 header")
+    if "Lavania" not in notice_text or "Intuition-Lab/personal-model" not in notice_text:
+        issues.append("NOTICE missing Lavania or upstream attribution")
+    if "LFM Open License v1.0" not in third_party_text:
+        issues.append("THIRD_PARTY_NOTICES missing LFM Open License v1.0")
+    if issues:
+        return Check("license notices", "warn", "; ".join(issues))
+    return Check(
+        "license notices",
+        "ok",
+        "LICENSE (Apache-2.0), NOTICE, and THIRD_PARTY_NOTICES (incl. LFM Open License v1.0)",
+    )
+
+
 def run_checks(host: str, port: int) -> list[Check]:
     """Run every check in display order. Merges the env file into ``os.environ``
     first (same semantics as ``lavania start``: pre-set shell vars win)."""
@@ -466,6 +653,10 @@ def run_checks(host: str, port: int) -> list[Check]:
             check_ocr(cfg.capture),
             check_root_writable(),
             check_port(host, port),
+            check_hardware_profile(cfg.hardware),
+            check_edge_sidecar(cfg.edge),
+            check_privacy_firewall(cfg.privacy),
+            check_license_notices(),
         ]
     )
     return checks

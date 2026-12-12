@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib
 import json
 import os
 import sqlite3
@@ -12,11 +11,13 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from .. import paths
+from .. import config as config_mod
 from ..edge.provider import create_edge_provider
+from ..platform import MemorySecretStore, PlatformNotSupportedError, get_secret_store
+from ..store import fts
 from .firewall import PrivacyFailClosedError, PrivacyFirewall
 from .lfm_pii import LfmPiiExtractor
-from .vault import EphemeralMemorySecretStore, PseudonymVault, SecretStoreLike
+from .vault import PseudonymVault, SecretStoreLike
 
 privacy_app = typer.Typer(
     name="privacy",
@@ -27,29 +28,14 @@ console = Console()
 
 
 def _resolve_secret_store(*, ephemeral: bool = False) -> SecretStoreLike:
-    """Resolve the platform secret store when available, or use an ephemeral store."""
+    """Resolve the platform secret store, falling back to ``MemorySecretStore`` in mock mode."""
     mock_mode = os.environ.get("LAVANIA_LLM_MOCK", "").strip().lower() in {"1", "true", "yes"}
     if ephemeral or mock_mode:
-        return EphemeralMemorySecretStore()
+        return MemorySecretStore()
     try:
-        platform_mod = importlib.import_module("lavania.platform")
-        getter = getattr(platform_mod, "get_secret_store", None)
-        if callable(getter):
-            store = getter()
-            if isinstance(store, SecretStoreLike):
-                return store
-    except Exception:
-        pass
-    return EphemeralMemorySecretStore()
-
-
-def _open_vault_connection() -> sqlite3.Connection:
-    paths.ensure_private_dir(paths.root())
-    db_path = paths.index_db()
-    conn = sqlite3.connect(str(db_path))
-    if db_path.exists():
-        paths.ensure_private_file(db_path)
-    return conn
+        return get_secret_store()
+    except PlatformNotSupportedError:
+        return MemorySecretStore()
 
 
 @privacy_app.command("status")
@@ -59,22 +45,24 @@ def privacy_status(
     ] = False,
 ) -> None:
     """Display Layer 0/1/2 privacy firewall health, vault counts, and policy."""
-    conn = _open_vault_connection()
+    cfg = config_mod.load()
     provider = create_edge_provider()
     try:
-        vault = PseudonymVault(conn, _resolve_secret_store())
-        firewall = PrivacyFirewall(extractor=LfmPiiExtractor(provider), vault=vault)
-        st = firewall.status()
+        with fts.cursor() as conn:
+            vault = PseudonymVault(conn, _resolve_secret_store())
+            firewall = PrivacyFirewall(extractor=LfmPiiExtractor(provider), vault=vault)
+            st = firewall.status()
     finally:
         provider.close()
-        conn.close()
 
     payload = {
-        "fail_closed_policy": st.fail_closed_policy,
+        "fail_closed_policy": st.fail_closed_policy if cfg.privacy.fail_closed else "disabled",
         "l0_active": st.l0_active,
+        "l1_pii_enabled": cfg.privacy.l1_pii_enabled,
         "l1_healthy": st.l1_healthy,
         "l1_provider": st.l1_provider,
         "l1_model_id": st.l1_model_id,
+        "rehydrate_high_sensitivity": cfg.privacy.rehydrate_high_sensitivity,
         "vault_total_entries": st.l2_stats.total_entries,
         "vault_by_category": st.l2_stats.by_category,
         "vault_by_sensitivity": st.l2_stats.by_sensitivity,
@@ -87,11 +75,19 @@ def privacy_status(
     table = Table(title="Lavania 3-Layer Privacy Firewall Status")
     table.add_column("Layer / Metric", style="cyan")
     table.add_column("Value")
-    table.add_row("Policy", "Strict Fail-Closed (non-loopback blocked on L1/L2 error)")
+    policy_label = (
+        "Strict Fail-Closed (non-loopback blocked on L1/L2 error)"
+        if payload["fail_closed_policy"] == "strict"
+        else "Relaxed (fail-closed disabled in config.toml)"
+    )
+    table.add_row("Policy", policy_label)
     table.add_row("L0 Hard Secret Scrubber", "active")
+    l1_state = "healthy" if st.l1_healthy else "unavailable"
+    if not cfg.privacy.l1_pii_enabled:
+        l1_state = "disabled in config"
     table.add_row(
         "L1 Local PII Extractor",
-        f"{'healthy' if st.l1_healthy else 'unavailable'} ({st.l1_model_id})",
+        f"{l1_state} ({st.l1_model_id})",
     )
     table.add_row("L2 Vault Entries", str(st.l2_stats.total_entries))
     table.add_row(
@@ -123,10 +119,11 @@ def privacy_test(
     ] = False,
 ) -> None:
     """Dry-run the 3-layer firewall using an isolated in-memory vault."""
+    cfg = config_mod.load()
     conn = sqlite3.connect(":memory:")
     provider = create_edge_provider()
     try:
-        vault = PseudonymVault(conn, EphemeralMemorySecretStore())
+        vault = PseudonymVault(conn, MemorySecretStore())
         firewall = PrivacyFirewall(extractor=LfmPiiExtractor(provider), vault=vault)
         try:
             result = firewall.protect_outbound(text)
@@ -134,7 +131,14 @@ def privacy_test(
             console.print(f"[red]{exc}[/red]")
             raise typer.Exit(1) from exc
 
-        rehydrated = firewall.rehydrate_local(result.protected_text) if rehydrate else None
+        rehydrated = (
+            firewall.rehydrate_local(
+                result.protected_text,
+                restore_high_sensitivity=cfg.privacy.rehydrate_high_sensitivity,
+            )
+            if rehydrate
+            else None
+        )
         exported = firewall.redact_for_export(result.protected_text) if export else None
     finally:
         provider.close()
@@ -191,12 +195,9 @@ def privacy_purge_vault(
             console.print("Vault purge cancelled.")
             raise typer.Exit(0)
 
-    conn = _open_vault_connection()
-    try:
+    with fts.cursor() as conn:
         vault = PseudonymVault(conn, _resolve_secret_store())
         deleted = vault.purge()
-    finally:
-        conn.close()
 
     console.print(
         f"[green]Purged {deleted} vault entries and rotated encryption and HMAC keys.[/green]"

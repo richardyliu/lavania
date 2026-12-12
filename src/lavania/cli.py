@@ -38,6 +38,9 @@ from . import config as config_mod
 from . import env_file as env_file_mod
 from . import logger as logger_mod
 from .capture.timestamps import newest_capture_path, parse_capture_timestamp
+from .edge.cli import edge_app
+from .hardware.cli import hardware_app
+from .privacy.cli import privacy_app
 from .providers import ProviderSpec
 from .store import capture_content_receipts, fts, index_md
 from .store import entries as entries_mod
@@ -45,8 +48,11 @@ from .store import entries as entries_mod
 app = typer.Typer(
     add_completion=False,
     no_args_is_help=True,
-    help="Local-first screen-context memory and personal modeling for macOS.",
+    help="Local-first personal database, context runtime, and privacy firewall.",
 )
+app.add_typer(hardware_app, name="hardware")
+app.add_typer(edge_app, name="edge")
+app.add_typer(privacy_app, name="privacy")
 console = Console()
 
 _DAEMON_STARTUP_TIMEOUT_SECONDS = 15.0
@@ -1115,14 +1121,15 @@ def status() -> None:
 
 @app.command()
 def doctor() -> None:
-    """Self-check provider or agent-funded setup (offline; zero LLM calls).
+    """Self-check Lavania setup (offline; zero LLM calls).
 
     Prints one ✓/✗/⚠ line per prerequisite — env file present + private (0600),
     local API bearer token present, selected provider or agent login available,
-    provider endpoint reachable (HEAD, warn-only), Swift capture helpers compiled, macOS
-    Accessibility and Screen Recording trust, local OCR readiness, data root
-    writable, daemon port available. Exits 1 if any check FAILS; warnings never
-    fail.
+    provider endpoint reachable (HEAD, warn-only), Swift capture helpers compiled,
+    macOS Accessibility and Screen Recording trust, local OCR readiness, data root
+    writable, daemon port available, detected hardware tier, local edge sidecar
+    status, privacy firewall and pseudonym_vault health, and commercial license
+    notices. Exits 1 if any check FAILS; warnings never fail.
     """
     from . import doctor as doctor_mod
 
@@ -1169,6 +1176,19 @@ def onboard(
 
     _init()
     env_file_mod.load_env_file(paths.env_file())
+    try:
+        from .hardware.profiler import HardwareProfiler
+
+        hw_profiler = HardwareProfiler()
+        hw_profile = hw_profiler.probe()
+        hw_plan = hw_profiler.resolve_plan(hw_profile)
+        console.print(
+            f"[green]✓ Hardware profile:[/green] Tier {hw_plan.tier.value} ({hw_plan.label}) "
+            f"[dim]{hw_profile.chip_brand}, {hw_profile.total_ram_gb:.1f} GB RAM, "
+            f"edge={hw_plan.edge_model}[/dim]"
+        )
+    except Exception:  # noqa: BLE001 — hardware summary is advisory during onboarding
+        pass
     try:
         human_path = sync_live_human_markdown()
         console.print(f"[green]✓ HUMAN.md ready[/green]  [dim]{human_path}[/dim]")

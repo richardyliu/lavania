@@ -432,10 +432,14 @@ class _GenericFallbackProbeAdapter:
 
 
 def _default_probe_adapter() -> _ProbeAdapterLike:
-    if platform.system().strip().lower() == "darwin":
-        from lavania.platform.macos.hardware import MacHardwareProbeAdapter
+    from ..platform.errors import PlatformNotSupportedError
+    from ..platform.registry import current_os, get_hardware_probe_adapter
 
-        return MacHardwareProbeAdapter()
+    try:
+        if current_os() == "darwin":
+            return get_hardware_probe_adapter("darwin")
+    except PlatformNotSupportedError:
+        pass
     return _GenericFallbackProbeAdapter()
 
 

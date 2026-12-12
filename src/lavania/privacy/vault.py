@@ -61,6 +61,16 @@ CREATE TABLE IF NOT EXISTS pseudonym_vault (
 );
 """.strip()
 
+
+def ensure_schema(conn: sqlite3.Connection) -> None:
+    """Create ``pseudonym_vault`` when runtime schema ownership permits."""
+    from ..store import fts
+
+    if fts.is_client_process():
+        return
+    conn.execute(PSEUDONYM_VAULT_DDL)
+
+
 _VAULT_TOKEN_RE = re.compile(r"\[(?:PERSON|ORG|PROJECT|ADDRESS|FINANCIAL|CONTACT)_\d{4,}\]")
 _PROTECTED_TOKEN_RE = re.compile(
     r"\[(?:SECRET_REDACTED|REDACTED|(?:PERSON|ORG|PROJECT|ADDRESS|FINANCIAL|CONTACT)_\d{4,})\]"

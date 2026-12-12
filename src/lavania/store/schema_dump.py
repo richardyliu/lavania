@@ -90,6 +90,7 @@ def _index_db_steps() -> list[tuple[str, Callable[[sqlite3.Connection], None]]]:
     from .. import source_import
     from ..evomem import integrity as evo_integrity
     from ..evomem import store as evo_store
+    from ..privacy import vault as privacy_vault
     from . import (
         capture_content_receipts,
         contradictions,
@@ -119,6 +120,7 @@ def _index_db_steps() -> list[tuple[str, Callable[[sqlite3.Connection], None]]]:
         ("store/parser_ticks.py", parser_ticks.ensure_schema),
         ("store/schema_faces.py", schema_faces.ensure_schema),
         ("source_import.py", source_import.ensure_schema),
+        ("privacy/vault.py", privacy_vault.ensure_schema),
         ("evomem/store.py", evo_store.ensure_schema),
         ("evomem/integrity.py", evo_integrity.ensure_check_runs_schema),
     ]

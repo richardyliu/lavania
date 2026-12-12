@@ -84,6 +84,9 @@ def get_secret_store_adapter(
     return LinuxSecretStoreAdapter()
 
 
+get_secret_store = get_secret_store_adapter
+
+
 def get_service_manager_adapter(
     os_name: str | None = None,
     *,

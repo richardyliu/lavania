@@ -18,6 +18,7 @@ from .registry import (
     get_capture_adapter,
     get_hardware_probe_adapter,
     get_ocr_adapter,
+    get_secret_store,
     get_secret_store_adapter,
     get_service_manager_adapter,
 )
@@ -41,6 +42,7 @@ __all__ = [
     "get_capture_adapter",
     "get_hardware_probe_adapter",
     "get_ocr_adapter",
+    "get_secret_store",
     "get_secret_store_adapter",
     "get_service_manager_adapter",
     "iter_ndjson_events",

@@ -88,6 +88,15 @@ CREATE TABLE projection_state (
     projected_at TEXT NOT NULL
 );
 
+CREATE TABLE pseudonym_vault (
+    token TEXT PRIMARY KEY,
+    category TEXT NOT NULL,
+    sensitivity TEXT NOT NULL,
+    text_hmac TEXT NOT NULL UNIQUE,
+    ciphertext BLOB NOT NULL,
+    created_at TEXT NOT NULL
+);
+
 CREATE TABLE runtime_metadata (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL

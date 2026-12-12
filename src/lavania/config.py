@@ -458,6 +458,34 @@ class MCPConfig:
 
 
 @dataclass
+class HardwareConfig:
+    """Hardware & memory tier discriminator policy (Spec Section 5)."""
+
+    tier_override: str = "auto"  # auto | S | M | L | XL
+    allow_cloud_overflow: bool = False
+
+
+@dataclass
+class EdgeConfig:
+    """Process-isolated local Liquid AI edge sidecar settings (Spec Section 6.1)."""
+
+    enabled: bool = True
+    backend: str = "auto"  # auto | llama_server | mlx | fake
+    host: str = "127.0.0.1"
+    port: int = paths.DEFAULT_EDGE_PORT
+    idle_evict_seconds: int = 60
+
+
+@dataclass
+class PrivacyConfig:
+    """3-layer zero-leak privacy firewall settings (Spec Section 6.2)."""
+
+    fail_closed: bool = True
+    l1_pii_enabled: bool = True
+    rehydrate_high_sensitivity: bool = False
+
+
+@dataclass
 class Config:
     models: dict[str, ModelConfig] = field(default_factory=dict)
     capture: CaptureConfig = field(default_factory=CaptureConfig)
@@ -470,6 +498,9 @@ class Config:
     evomem: EvomemConfig = field(default_factory=EvomemConfig)
     search: SearchConfig = field(default_factory=SearchConfig)
     mcp: MCPConfig = field(default_factory=MCPConfig)
+    hardware: HardwareConfig = field(default_factory=HardwareConfig)
+    edge: EdgeConfig = field(default_factory=EdgeConfig)
+    privacy: PrivacyConfig = field(default_factory=PrivacyConfig)
     pattern_detector: PatternDetectorConfig = field(default_factory=PatternDetectorConfig)
     memory_delta: MemoryDeltaConfig = field(default_factory=MemoryDeltaConfig)
     memory_decay: MemoryDecayConfig = field(default_factory=MemoryDecayConfig)
@@ -566,6 +597,55 @@ def _build_capture(raw: dict) -> CaptureConfig:
     return capture
 
 
+def _build_hardware(raw: dict) -> HardwareConfig:
+    """Build and validate ``[hardware]``."""
+    hw = cast(HardwareConfig, _build_dataclass(HardwareConfig, _as_dict(raw.get("hardware"))))
+    cleaned = str(hw.tier_override or "auto").strip()
+    if cleaned.lower() == "auto" or cleaned == "":
+        hw.tier_override = "auto"
+    elif cleaned.upper() in {"S", "M", "L", "XL"}:
+        hw.tier_override = cleaned.upper()
+    else:
+        raise RuntimeError(
+            "hardware.tier_override must be 'auto', 'S', 'M', 'L', or 'XL', "
+            f"got {hw.tier_override!r}"
+        )
+    hw.allow_cloud_overflow = bool(hw.allow_cloud_overflow)
+    return hw
+
+
+def _build_edge(raw: dict) -> EdgeConfig:
+    """Build and validate ``[edge]`` (enforcing loopback-only sidecar host)."""
+    edge = cast(EdgeConfig, _build_dataclass(EdgeConfig, _as_dict(raw.get("edge"))))
+    edge.enabled = bool(edge.enabled)
+    backend = str(edge.backend or "auto").strip().lower()
+    if backend not in {"auto", "llama_server", "mlx", "fake"}:
+        raise RuntimeError(
+            f"edge.backend must be 'auto', 'llama_server', 'mlx', or 'fake', got {edge.backend!r}"
+        )
+    edge.backend = backend
+    host = str(edge.host or "127.0.0.1").strip()
+    if host not in {"127.0.0.1", "localhost", "::1"}:
+        raise RuntimeError(
+            f"edge.host must be a loopback address ('127.0.0.1', 'localhost', '::1'), got {host!r}"
+        )
+    edge.host = host
+    edge.port = int(edge.port)
+    if not (1 <= edge.port <= 65535):
+        raise RuntimeError(f"edge.port must be between 1 and 65535, got {edge.port!r}")
+    edge.idle_evict_seconds = max(0, int(edge.idle_evict_seconds))
+    return edge
+
+
+def _build_privacy(raw: dict) -> PrivacyConfig:
+    """Build and validate ``[privacy]``."""
+    privacy = cast(PrivacyConfig, _build_dataclass(PrivacyConfig, _as_dict(raw.get("privacy"))))
+    privacy.fail_closed = bool(privacy.fail_closed)
+    privacy.l1_pii_enabled = bool(privacy.l1_pii_enabled)
+    privacy.rehydrate_high_sensitivity = bool(privacy.rehydrate_high_sensitivity)
+    return privacy
+
+
 def load(path: Path | None = None) -> Config:
     path = path or paths.config_file()
     if path.is_symlink():
@@ -588,6 +668,9 @@ def load(path: Path | None = None) -> Config:
         evomem=_build_dataclass(EvomemConfig, _as_dict(raw.get("evomem"))),
         search=_build_dataclass(SearchConfig, _as_dict(raw.get("search"))),
         mcp=_build_dataclass(MCPConfig, _as_dict(raw.get("mcp"))),
+        hardware=_build_hardware(raw),
+        edge=_build_edge(raw),
+        privacy=_build_privacy(raw),
         pattern_detector=_build_dataclass(
             PatternDetectorConfig, _as_dict(raw.get("pattern_detector"))
         ),
@@ -799,6 +882,22 @@ cross_domain_min_confidence = 0.6 # fused cross-domain schema below this confide
 cross_domain_max_probes = 8       # hard LLM-call budget per build; shadow Volumes are retried before unseen pairs
 root_synthesis_enabled = true      # synthesize at most one active Root
 root_token_budget = 1500
+
+[hardware]
+tier_override = "auto"             # "auto" | "S" | "M" | "L" | "XL"
+allow_cloud_overflow = false       # overflow heavy local jobs to pseudonymized cloud under RAM pressure
+
+[edge]
+enabled = true                     # process-isolated local Liquid AI edge sidecar
+backend = "auto"                   # "auto" | "llama_server" | "mlx" | "fake"
+host = "127.0.0.1"                 # loopback only (non-loopback hosts are rejected)
+port = 8743
+idle_evict_seconds = 60            # Tier S automatic idle eviction window
+
+[privacy]
+fail_closed = true                 # block non-loopback Tier 2 calls if L1/L2 privacy protection fails
+l1_pii_enabled = true              # run local L1 exact-span PII extraction before cloud routing
+rehydrate_high_sensitivity = false # keep high-sensitivity vault tokens protected during local rehydration
 
 """
 
