@@ -7,7 +7,7 @@ offline tests also run on Linux), Python 3.12, [uv](https://docs.astral.sh/uv/).
 
 ```bash
 git clone https://github.com/richardyliu/lavania.git
-cd personal-model
+cd lavania
 uv sync --all-extras
 ```
 

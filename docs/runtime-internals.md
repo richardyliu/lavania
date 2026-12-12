@@ -58,7 +58,7 @@ profile cannot be redirected to `~/.lavania`.
 Model builds materialize `<LAVANIA_ROOT>/HUMAN.md` after producing the current
 raw snapshot. Daemon startup and `lavania onboard` also reconcile it, which
 backfills a valid existing Root after `lavania update` or after
-`uv tool upgrade --python 3.12 personal-model` plus onboarding without recapture or an LLM
+`uv tool upgrade --python 3.12 lavania` plus onboarding without recapture or an LLM
 call. Reconciliation emits a forming placeholder when no Root exists and
 refuses to replace an unmarked file at that path.
 

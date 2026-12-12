@@ -9,17 +9,20 @@ from ..paths import KEYCHAIN_SERVICE
 from .errors import PlatformNotSupportedError
 from .linux.adapter import (
     LinuxCaptureAdapter,
+    LinuxDialogAdapter,
     LinuxHardwareProbeAdapter,
     LinuxOcrAdapter,
     LinuxSecretStoreAdapter,
     LinuxServiceManagerAdapter,
 )
 from .macos.capture import MacCaptureAdapter
+from .macos.dialogs import MacDialogAdapter
 from .macos.ocr import MacOcrAdapter
 from .macos.secrets import MacKeychainSecretStore
 from .macos.service import MacLaunchAgentServiceManager
 from .protocols import (
     CaptureAdapter,
+    DialogAdapter,
     HardwareProbeAdapter,
     OcrAdapter,
     SecretStoreAdapter,
@@ -27,6 +30,7 @@ from .protocols import (
 )
 from .windows.adapter import (
     WindowsCaptureAdapter,
+    WindowsDialogAdapter,
     WindowsHardwareProbeAdapter,
     WindowsOcrAdapter,
     WindowsSecretStoreAdapter,
@@ -119,3 +123,13 @@ def get_hardware_probe_adapter(os_name: str | None = None) -> HardwareProbeAdapt
     if target == "windows":
         return WindowsHardwareProbeAdapter()
     return LinuxHardwareProbeAdapter()
+
+
+def get_dialog_adapter(os_name: str | None = None) -> DialogAdapter:
+    """Return the :class:`DialogAdapter` implementation for the target OS."""
+    target = current_os(os_name)
+    if target == "darwin":
+        return MacDialogAdapter()
+    if target == "windows":
+        return WindowsDialogAdapter()
+    return LinuxDialogAdapter()

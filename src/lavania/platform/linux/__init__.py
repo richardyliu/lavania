@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from .adapter import (
     LinuxCaptureAdapter,
+    LinuxDialogAdapter,
     LinuxHardwareProbeAdapter,
     LinuxOcrAdapter,
     LinuxSecretStoreAdapter,
@@ -12,6 +13,7 @@ from .adapter import (
 
 __all__ = [
     "LinuxCaptureAdapter",
+    "LinuxDialogAdapter",
     "LinuxHardwareProbeAdapter",
     "LinuxOcrAdapter",
     "LinuxSecretStoreAdapter",

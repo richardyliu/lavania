@@ -10,7 +10,7 @@ capture. The offline Runtime tests also run on Linux.
 
 ```bash
 git clone https://github.com/richardyliu/lavania.git
-cd personal-model
+cd lavania
 uv sync --all-extras --locked
 ```
 
@@ -153,7 +153,7 @@ required = (
     "lavania-ax-helper.swift",
     "lavania-ax-watcher.swift",
     "lavania-vision-ocr.swift",
-    "mac-url-handlers.swift",
+    "lavania-url-handlers.swift",
     "model_assets/LICENSE",
     "model_assets/three.module.js",
     "model_assets/layout.mjs",
@@ -176,25 +176,25 @@ that field before handing off to a newer installer. Build and inspect the PyPI
 artifacts independently:
 
 ```bash
-rm -rf pypi-dist /tmp/personal-model-wheel
+rm -rf pypi-dist /tmp/lavania-wheel
 uv run python scripts/build_pypi_dist.py --out-dir pypi-dist
-uv venv /tmp/personal-model-wheel --python 3.12
-uv pip install --python /tmp/personal-model-wheel/bin/python \
+uv venv /tmp/lavania-wheel --python 3.12
+uv pip install --python /tmp/lavania-wheel/bin/python \
   --require-hashes --no-build --requirement /tmp/lavania-runtime.txt
-uv pip install --python /tmp/personal-model-wheel/bin/python \
-  --no-deps pypi-dist/personal_model-*.whl
-/tmp/personal-model-wheel/bin/python - <<'PY'
+uv pip install --python /tmp/lavania-wheel/bin/python \
+  --no-deps pypi-dist/lavania-*.whl
+/tmp/lavania-wheel/bin/python - <<'PY'
 from importlib.metadata import version
 from lavania import __version__
 
-assert version("personal-model") == __version__
+assert version("lavania") == __version__
 PY
-/tmp/personal-model-wheel/bin/lavania --help
+/tmp/lavania-wheel/bin/lavania --help
 ```
 
 PyPI installations are owned by their Python tool manager rather than
 `<LAVANIA_ROOT>/venv`. Upgrade them with
-`uv tool upgrade --python 3.12 personal-model` (or
+`uv tool upgrade --python 3.12 lavania` (or
 the corresponding pipx/pip command), then run `lavania onboard` to restart and
 re-prove the Runtime. `lavania update` detects this shape and exits with those
 instructions instead of attempting the source installer's atomic venv exchange.
@@ -276,7 +276,7 @@ The release workflow accepts only an administrator-protected version tag whose
 commit is reachable from `origin/main`. Its Actions are pinned to full commit
 SHAs and its default token permission is read-only; only the final release job
 receives `contents: write`. After that GitHub Release succeeds, the `pypi-publish`
-job downloads the already verified `personal_model` artifacts and publishes
+job downloads the already verified `lavania` artifacts and publishes
 through the GitHub `pypi` environment with OIDC `id-token: write`; no PyPI API
 token is stored in the repository.
 

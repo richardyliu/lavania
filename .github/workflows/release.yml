@@ -131,7 +131,7 @@ jobs:
               "lavania-ax-helper.swift",
               "lavania-ax-watcher.swift",
               "lavania-vision-ocr.swift",
-              "mac-url-handlers.swift",
+              "lavania-url-handlers.swift",
               "model_assets/LICENSE",
               "model_assets/three.module.js",
               "model_assets/layout.mjs",

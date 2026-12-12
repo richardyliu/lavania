@@ -25,7 +25,7 @@ lavania mcp
 
 The committed [`server.json`](server.json) publishes the stdio server as
 `io.lavania/lavania` and points Registry clients to the
-public `personal-model` PyPI package. A successful GitHub `Release` workflow
+public `lavania` PyPI package. A successful GitHub `Release` workflow
 automatically publishes the matching version through GitHub Actions OIDC; the
 `Publish MCP Registry` workflow can also be dispatched manually for recovery.
 

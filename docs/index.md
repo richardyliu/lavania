@@ -22,7 +22,7 @@ follow releases and help prioritize the next MCP integrations.
 
 ```bash
 git clone https://github.com/richardyliu/lavania.git
-cd personal-model
+cd lavania
 uv run python scripts/sample_demo.py
 ```
 

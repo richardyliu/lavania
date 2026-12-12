@@ -1,9 +1,9 @@
 """Windows typed platform adapter stubs (not yet implemented in v1).
 
-All five platform protocol implementations raise a clear English
+All six platform protocol implementations raise a clear English
 :class:`PlatformNotSupportedError` describing the planned native Windows
 integration path (UIAutomation, WinRT OCR / ONNX PP-OCRv6, Credential Manager
-/ DPAPI, Windows Task Scheduler / Service, and WMI / DXGI).
+/ DPAPI, Windows Task Scheduler / Service, WMI / DXGI, and Win32 dialogs).
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from ..errors import PlatformNotSupportedError
-from ..protocols import MemoryPressureLevel, OcrDetailedResult
+from ..protocols import MemoryPressureLevel, OcrDetailedResult, PermissionDialogAction
 from ..wire import CaptureEvent
 
 
@@ -142,3 +142,64 @@ class WindowsHardwareProbeAdapter:
 
     def probe_on_ac_power(self) -> bool:
         raise _unsupported("hardware probe", "Win32 GetSystemPowerStatus")
+
+
+class WindowsDialogAdapter:
+    """Typed Windows stub implementing :class:`DialogAdapter`."""
+
+    def is_available(self) -> bool:
+        raise _unsupported("dialog", "Win32 TaskDialog / Windows App SDK notifications")
+
+    def confirm(
+        self,
+        *,
+        title: str,
+        message: str,
+        action: str,
+        timeout: float = 300.0,
+    ) -> bool | None:
+        del title, message, action, timeout
+        raise _unsupported("dialog", "Win32 TaskDialog / Windows App SDK notifications")
+
+    def wait_for_permission(
+        self,
+        *,
+        title: str,
+        message: str,
+        timeout: float = 300.0,
+    ) -> PermissionDialogAction | None:
+        del title, message, timeout
+        raise _unsupported("dialog", "Win32 TaskDialog / Windows App SDK notifications")
+
+    def choose_import_sources(
+        self,
+        *,
+        title: str,
+        choices: list[str],
+        timeout: float = 300.0,
+    ) -> list[str] | None:
+        del title, choices, timeout
+        raise _unsupported("dialog", "Win32 Common Item Dialog / Windows App SDK")
+
+    def choose_folder(
+        self,
+        *,
+        prompt: str,
+        timeout: float = 300.0,
+    ) -> str | None:
+        del prompt, timeout
+        raise _unsupported("dialog", "Win32 IFileOpenDialog folder picker")
+
+    def notify(
+        self,
+        *,
+        title: str,
+        message: str,
+        timeout: float = 5.0,
+    ) -> bool:
+        del title, message, timeout
+        raise _unsupported("notification", "Windows Toast Notification API")
+
+    def open_privacy_settings(self, pane: str) -> bool:
+        del pane
+        raise _unsupported("privacy settings", "ms-settings:privacy URI launcher")

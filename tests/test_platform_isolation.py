@@ -17,6 +17,7 @@ import ast
 import base64
 import json
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -28,6 +29,7 @@ from lavania.platform import (
     WIRE_SCHEMA_VERSION,
     CaptureAdapter,
     CaptureEvent,
+    DialogAdapter,
     HardwareProbeAdapter,
     MemorySecretStore,
     OcrAdapter,
@@ -36,6 +38,7 @@ from lavania.platform import (
     ServiceManagerAdapter,
     current_os,
     get_capture_adapter,
+    get_dialog_adapter,
     get_hardware_probe_adapter,
     get_ocr_adapter,
     get_secret_store_adapter,
@@ -44,6 +47,7 @@ from lavania.platform import (
 )
 from lavania.platform.linux import (
     LinuxCaptureAdapter,
+    LinuxDialogAdapter,
     LinuxHardwareProbeAdapter,
     LinuxOcrAdapter,
     LinuxSecretStoreAdapter,
@@ -51,12 +55,14 @@ from lavania.platform.linux import (
 )
 from lavania.platform.macos import (
     MacCaptureAdapter,
+    MacDialogAdapter,
     MacKeychainSecretStore,
     MacLaunchAgentServiceManager,
     MacOcrAdapter,
 )
 from lavania.platform.windows import (
     WindowsCaptureAdapter,
+    WindowsDialogAdapter,
     WindowsHardwareProbeAdapter,
     WindowsOcrAdapter,
     WindowsSecretStoreAdapter,
@@ -84,6 +90,7 @@ FORBIDDEN_MACOS_COMMANDS = frozenset(
         "launchctl",
         "sysctl",
         "pmset",
+        "osascript",
         "/usr/bin/security",
         "/usr/sbin/ioreg",
     }
@@ -104,7 +111,7 @@ _SUBPROCESS_CALL_NAMES = frozenset(
     }
 )
 _SHELL_CMD_REGEX = re.compile(
-    r"(?:^|[\s;&|])(?:/usr/bin/security|/usr/sbin/ioreg|launchctl|sysctl|pmset)\b"
+    r"(?:^|[\s;&|])(?:/usr/bin/security|/usr/sbin/ioreg|launchctl|sysctl|pmset|osascript)\b"
 )
 
 
@@ -219,6 +226,7 @@ def test_no_macos_apis_outside_platform_macos() -> None:
         "import subprocess\nsubprocess.run(['launchctl', 'print', 'gui/501/x'])\n",
         "import subprocess\nsubprocess.run(['sysctl', '-n', 'hw.memsize'])\n",
         "import subprocess\nsubprocess.run(['pmset', '-g', 'batt'])\n",
+        "import subprocess\nsubprocess.run(['osascript', '-e', 'display dialog \"hi\"'])\n",
         "import subprocess\nsubprocess.run(['/usr/bin/security', 'find-generic-password'])\n",
         "PATH = '/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics'\n",
     ],
@@ -252,6 +260,7 @@ def test_all_adapters_conform_to_runtime_protocols() -> None:
     assert isinstance(MacOcrAdapter(), OcrAdapter)
     assert isinstance(MacKeychainSecretStore(), SecretStoreAdapter)
     assert isinstance(MacLaunchAgentServiceManager(), ServiceManagerAdapter)
+    assert isinstance(MacDialogAdapter(), DialogAdapter)
     assert isinstance(MemorySecretStore(), SecretStoreAdapter)
 
     assert isinstance(WindowsCaptureAdapter(), CaptureAdapter)
@@ -259,12 +268,14 @@ def test_all_adapters_conform_to_runtime_protocols() -> None:
     assert isinstance(WindowsSecretStoreAdapter(), SecretStoreAdapter)
     assert isinstance(WindowsServiceManagerAdapter(), ServiceManagerAdapter)
     assert isinstance(WindowsHardwareProbeAdapter(), HardwareProbeAdapter)
+    assert isinstance(WindowsDialogAdapter(), DialogAdapter)
 
     assert isinstance(LinuxCaptureAdapter(), CaptureAdapter)
     assert isinstance(LinuxOcrAdapter(), OcrAdapter)
     assert isinstance(LinuxSecretStoreAdapter(), SecretStoreAdapter)
     assert isinstance(LinuxServiceManagerAdapter(), ServiceManagerAdapter)
     assert isinstance(LinuxHardwareProbeAdapter(), HardwareProbeAdapter)
+    assert isinstance(LinuxDialogAdapter(), DialogAdapter)
 
 
 def test_registry_returns_os_specific_adapters() -> None:
@@ -292,6 +303,10 @@ def test_registry_returns_os_specific_adapters() -> None:
 
     assert isinstance(get_hardware_probe_adapter("windows"), WindowsHardwareProbeAdapter)
     assert isinstance(get_hardware_probe_adapter("linux"), LinuxHardwareProbeAdapter)
+
+    assert isinstance(get_dialog_adapter("darwin"), MacDialogAdapter)
+    assert isinstance(get_dialog_adapter("windows"), WindowsDialogAdapter)
+    assert isinstance(get_dialog_adapter("linux"), LinuxDialogAdapter)
 
 
 # --------------------------------------------------------------------------- #
@@ -494,6 +509,8 @@ def test_mac_keychain_secret_store_error_handling_never_leaks_secret(
         (WindowsHardwareProbeAdapter(), "probe_memory_pressure", ()),
         (WindowsHardwareProbeAdapter(), "probe_available_ram_gb", ()),
         (WindowsHardwareProbeAdapter(), "probe_on_ac_power", ()),
+        (WindowsDialogAdapter(), "is_available", ()),
+        (WindowsDialogAdapter(), "open_privacy_settings", ("Privacy_Accessibility",)),
         # Linux stubs
         (LinuxCaptureAdapter(), "has_accessibility_permission", ()),
         (LinuxCaptureAdapter(), "request_accessibility_permission", ()),
@@ -521,6 +538,8 @@ def test_mac_keychain_secret_store_error_handling_never_leaks_secret(
         (LinuxHardwareProbeAdapter(), "probe_memory_pressure", ()),
         (LinuxHardwareProbeAdapter(), "probe_available_ram_gb", ()),
         (LinuxHardwareProbeAdapter(), "probe_on_ac_power", ()),
+        (LinuxDialogAdapter(), "is_available", ()),
+        (LinuxDialogAdapter(), "open_privacy_settings", ("Privacy_Accessibility",)),
     ],
 )
 def test_windows_and_linux_stubs_raise_platform_not_supported(
@@ -591,3 +610,89 @@ def test_mac_capture_adapter_platform_id_and_non_darwin_safe(
     assert adapter.platform_id().startswith("darwin-")
     monkeypatch.setattr(sys, "platform", "linux")
     assert adapter.has_screen_recording_permission() is True
+
+
+# --------------------------------------------------------------------------- #
+# 9. DialogAdapter: MacDialogAdapter & Windows/Linux Keyword Stubs
+# --------------------------------------------------------------------------- #
+def test_mac_dialog_adapter_mocked_operations(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/osascript")
+    responses: list[subprocess.CompletedProcess[str]] = [
+        subprocess.CompletedProcess(["osascript"], 0, "Request Accessibility\n", ""),
+        subprocess.CompletedProcess(["osascript"], 0, "Cancel\n", ""),
+        subprocess.CompletedProcess(["osascript"], 0, "Open Settings\n", ""),
+        subprocess.CompletedProcess(["osascript"], 0, "Check Again\n", ""),
+        subprocess.CompletedProcess(["osascript"], 0, "Cancel\n", ""),
+        subprocess.CompletedProcess(["osascript"], 0, "Obsidian\nUnknown\n", ""),
+        subprocess.CompletedProcess(["osascript"], 0, "/tmp/notes\n", ""),
+        subprocess.CompletedProcess(["osascript"], 0, "\n", ""),
+        subprocess.CompletedProcess(["osascript"], 0, "Notified\n", ""),
+        subprocess.CompletedProcess(["open"], 0, "", ""),
+    ]
+    seen_cmds: list[list[str]] = []
+
+    def fake_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        seen_cmds.append(list(cmd))
+        return responses.pop(0)
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    adapter = MacDialogAdapter()
+
+    assert adapter.is_available() is True
+    assert adapter.confirm(title="T", message="M", action="Request Accessibility") is True
+    assert adapter.confirm(title="T", message="M", action="Request Accessibility") is False
+    assert adapter.wait_for_permission(title="T", message="M") == "open_settings"
+    assert adapter.wait_for_permission(title="T", message="M") == "check_again"
+    assert adapter.wait_for_permission(title="T", message="M") == "cancel"
+    assert adapter.choose_import_sources(title="Import", choices=["Obsidian", "Local"]) == [
+        "Obsidian"
+    ]
+    assert adapter.choose_folder(prompt="Pick folder") == "/tmp/notes"
+    assert adapter.choose_folder(prompt="Pick folder") == ""
+    assert adapter.notify(title="Ready", message="All checks passed", timeout=5) is True
+    assert adapter.open_privacy_settings("Privacy_Accessibility") is True
+    assert seen_cmds[-1] == [
+        "open",
+        "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
+    ]
+
+
+def test_mac_dialog_adapter_handles_unavailable_and_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    adapter = MacDialogAdapter()
+    monkeypatch.setattr(sys, "platform", "linux")
+    assert adapter.is_available() is False
+    assert adapter.confirm(title="T", message="M", action="Allow") is None
+    assert adapter.wait_for_permission(title="T", message="M") is None
+    assert adapter.choose_import_sources(title="Import", choices=["Local"]) is None
+    assert adapter.choose_folder(prompt="Pick") is None
+    assert adapter.notify(title="Ready", message="Done") is False
+    assert adapter.open_privacy_settings("Privacy_Accessibility") is False
+
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/osascript")
+
+    def raise_timeout(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        raise subprocess.TimeoutExpired(cmd, kwargs.get("timeout", 1))
+
+    monkeypatch.setattr(subprocess, "run", raise_timeout)
+    assert adapter.confirm(title="T", message="M", action="Allow", timeout=10) is None
+    assert adapter.notify(title="Ready", message="Done", timeout=5) is False
+
+
+@pytest.mark.parametrize("adapter", [WindowsDialogAdapter(), LinuxDialogAdapter()])
+def test_windows_and_linux_dialog_keyword_stubs_raise_platform_not_supported(
+    adapter: DialogAdapter,
+) -> None:
+    with pytest.raises(PlatformNotSupportedError, match="not supported in Lavania v1"):
+        adapter.confirm(title="T", message="M", action="Allow")
+    with pytest.raises(PlatformNotSupportedError, match="not supported in Lavania v1"):
+        adapter.wait_for_permission(title="T", message="M")
+    with pytest.raises(PlatformNotSupportedError, match="not supported in Lavania v1"):
+        adapter.choose_import_sources(title="Import", choices=["Local"])
+    with pytest.raises(PlatformNotSupportedError, match="not supported in Lavania v1"):
+        adapter.choose_folder(prompt="Pick")
+    with pytest.raises(PlatformNotSupportedError, match="not supported in Lavania v1"):
+        adapter.notify(title="Ready", message="Done")

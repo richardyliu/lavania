@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
@@ -145,14 +146,14 @@ def test_permission_dialog_timeout_falls_back_to_visible_terminal_prompt(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(onboarding.sys, "platform", "darwin")
-    monkeypatch.setattr(onboarding.shutil, "which", lambda name: "/usr/bin/osascript")
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/osascript")
     seen: dict[str, object] = {}
 
     def timeout(command: list[str], **kwargs: object) -> None:
         seen.update(command=command, kwargs=kwargs)
         raise subprocess.TimeoutExpired(command, kwargs["timeout"])
 
-    monkeypatch.setattr(onboarding.subprocess, "run", timeout)
+    monkeypatch.setattr(subprocess, "run", timeout)
     monkeypatch.setattr(onboarding.sys.stdin, "isatty", lambda: True)
     monkeypatch.setattr("builtins.input", lambda prompt: "n")
 
@@ -682,20 +683,42 @@ def test_runtime_readiness_emits_progress_heartbeat(
 
 
 def test_success_is_printed_and_uses_a_nonblocking_notification(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    ui = onboarding.OnboardingUI(gui=True)
-    calls: list[tuple[str, dict[str, object]]] = []
-    monkeypatch.setattr(
-        ui,
-        "_osascript",
-        lambda script, *args, **kwargs: calls.append((script, kwargs)) or "Notified",
-    )
+    calls: list[tuple[str, str, float]] = []
 
+    class FakeDialog:
+        def is_available(self) -> bool:
+            return True
+
+        def confirm(self, *, title: str, message: str, action: str, timeout: float = 300.0) -> bool:
+            return True
+
+        def wait_for_permission(
+            self, *, title: str, message: str, timeout: float = 300.0
+        ) -> onboarding.PermissionAction:
+            return "check_again"
+
+        def choose_import_sources(
+            self, *, title: str, choices: list[str], timeout: float = 300.0
+        ) -> list[str]:
+            return []
+
+        def choose_folder(self, *, prompt: str, timeout: float = 300.0) -> str:
+            return ""
+
+        def notify(self, *, title: str, message: str, timeout: float = 5.0) -> bool:
+            calls.append((title, message, timeout))
+            return True
+
+        def open_privacy_settings(self, pane: str) -> bool:
+            return True
+
+    ui = onboarding.OnboardingUI(gui=True, dialog=FakeDialog())
     ui.success("Everything passed.")
 
     assert "Lavania is ready" in capsys.readouterr().out
-    assert calls == [(onboarding._NOTIFICATION_SCRIPT, {"timeout": 5})]
+    assert calls == [("Lavania is ready", "Everything passed.", 5)]
 
 
 def test_cli_onboard_reports_each_completed_gate_and_syncs_human(

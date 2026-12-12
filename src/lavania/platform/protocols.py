@@ -15,6 +15,7 @@ from .wire import CaptureEvent
 
 MemoryPressureLevel = Literal["normal", "warn", "critical"]
 OcrDetailedResult = tuple[list[str], list[list[int]], list[float]]
+PermissionDialogAction = Literal["cancel", "open_settings", "check_again"]
 
 
 @runtime_checkable
@@ -158,4 +159,87 @@ class HardwareProbeAdapter(Protocol):
 
     def probe_on_ac_power(self) -> bool:
         """Return True when connected to AC power (or on a desktop host with no battery)."""
+        ...
+
+
+@runtime_checkable
+class DialogAdapter(Protocol):
+    """OS-specific interactive native dialog, notification, and settings adapter."""
+
+    def is_available(self) -> bool:
+        """Return True when native OS dialogs can be displayed on this host."""
+        ...
+
+    def confirm(
+        self,
+        *,
+        title: str,
+        message: str,
+        action: str,
+        timeout: float = 300.0,
+    ) -> bool | None:
+        """Show a confirmation dialog with Cancel and ``action`` buttons.
+
+        Returns True if ``action`` was chosen, False if cancelled, or None if
+        the native dialog could not be displayed so callers can fall back to
+        a terminal prompt.
+        """
+        ...
+
+    def wait_for_permission(
+        self,
+        *,
+        title: str,
+        message: str,
+        timeout: float = 300.0,
+    ) -> PermissionDialogAction | None:
+        """Show a permission wait dialog (Cancel / Open Settings / Check Again).
+
+        Returns the chosen action, or None if the native dialog could not be
+        displayed.
+        """
+        ...
+
+    def choose_import_sources(
+        self,
+        *,
+        title: str,
+        choices: list[str],
+        timeout: float = 300.0,
+    ) -> list[str] | None:
+        """Show a multi-select picker for import sources.
+
+        Returns the selected items (empty list if cancelled), or None if the
+        native dialog could not be displayed.
+        """
+        ...
+
+    def choose_folder(
+        self,
+        *,
+        prompt: str,
+        timeout: float = 300.0,
+    ) -> str | None:
+        """Show a native folder picker dialog.
+
+        Returns the selected folder path string, ``""`` if cancelled by the
+        user, or None if the native dialog could not be displayed.
+        """
+        ...
+
+    def notify(
+        self,
+        *,
+        title: str,
+        message: str,
+        timeout: float = 5.0,
+    ) -> bool:
+        """Send a non-blocking OS notification. Return True on success."""
+        ...
+
+    def open_privacy_settings(self, pane: str) -> bool:
+        """Open the OS privacy settings pane (e.g. Accessibility or Screen Capture).
+
+        Return True if the settings launch command succeeded, False otherwise.
+        """
         ...

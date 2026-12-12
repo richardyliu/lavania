@@ -206,7 +206,7 @@ the same stop, rollback, and post-install proof guarantees.
 The updated Runtime reconciles `HUMAN.md` from the current valid Root during
 startup/onboarding, so `lavania update` backfills existing users without new
 capture or model calls. Package-manager users receive the same reconciliation
-after `uv tool upgrade --python 3.12 personal-model` followed by `lavania onboard`.
+after `uv tool upgrade --python 3.12 lavania` followed by `lavania onboard`.
 
 `lavania update --source /path/to/checkout` is the explicit developer/offline
 path. The supplied tree must have the complete Lavania source layout; the

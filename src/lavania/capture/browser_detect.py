@@ -6,7 +6,7 @@ web view. This module classifies *any* app from signals instead of a list:
 
 1. **LaunchServices http/https handler set** (primary, app-level). Only apps
    registered to open ``http(s)`` URLs are surfaced by the bundled
-   ``mac-url-handlers`` Swift helper — that auto-covers Tabbit / Arc / Vivaldi /
+   ``lavania-url-handlers`` Swift helper — that auto-covers Tabbit / Arc / Vivaldi /
    any future browser with zero maintenance. Caveat measured on real machines:
    a few *terminals* (cmux, iTerm2) also register an http handler, so they're
    subtracted via a tiny, stable ``_TERMINAL_BUNDLES`` denylist (cheaper and far
@@ -97,7 +97,7 @@ _handler_cache: tuple[float, frozenset[str], bool] | None = None
 
 
 def _helper_path() -> Path | None:
-    """Resolve the bundled ``mac-url-handlers`` binary (compile-on-demand from
+    """Resolve the bundled ``lavania-url-handlers`` binary (compile-on-demand from
     its ``.swift`` like the AX helpers). None off-Darwin / when unresolved."""
     if platform.system() != "Darwin":
         return None
@@ -108,10 +108,10 @@ def _helper_path() -> Path | None:
     try:
         from importlib.resources import files as _pkg_files
 
-        bundled = Path(str(_pkg_files("lavania").joinpath("_bundled"))) / "mac-url-handlers"
+        bundled = Path(str(_pkg_files("lavania").joinpath("_bundled"))) / "lavania-url-handlers"
     except (ModuleNotFoundError, ValueError):
         bundled = None
-    dev = Path(__file__).resolve().parents[2] / "resources" / "mac-url-handlers"
+    dev = Path(__file__).resolve().parents[2] / "resources" / "lavania-url-handlers"
     for binary in (bundled, dev):
         if binary is None:
             continue
@@ -137,7 +137,7 @@ def _maybe_compile(swift: Path, binary: Path) -> None:
             check=False,
         )
     except (FileNotFoundError, subprocess.TimeoutExpired) as exc:  # noqa: BLE001
-        logger.warning("mac-url-handlers compile failed: %s", exc)
+        logger.warning("lavania-url-handlers compile failed: %s", exc)
 
 
 def _query_http_handlers() -> frozenset[str]:
@@ -149,7 +149,7 @@ def _query_http_handlers() -> frozenset[str]:
     try:
         res = subprocess.run([str(helper)], capture_output=True, text=True, timeout=10, check=False)
     except (OSError, subprocess.TimeoutExpired) as exc:  # noqa: BLE001
-        logger.warning("mac-url-handlers run failed: %s", exc)
+        logger.warning("lavania-url-handlers run failed: %s", exc)
         return frozenset()
     ids = {ln.strip() for ln in res.stdout.splitlines() if ln.strip()}
     return frozenset(ids)

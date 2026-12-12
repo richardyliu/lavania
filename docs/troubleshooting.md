@@ -66,7 +66,7 @@ lavania update
 For a reviewed local checkout or an offline repair:
 
 ```bash
-lavania update --source /path/to/personal-model
+lavania update --source /path/to/lavania
 ```
 
 The installer prepares `venv.replacement.update` without touching the active

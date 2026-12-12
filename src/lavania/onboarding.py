@@ -10,7 +10,6 @@ fresh capture; supported alternate policies return explicit mode-aware receipts.
 from __future__ import annotations
 
 import json
-import shutil
 import subprocess
 import sys
 import time
@@ -20,72 +19,15 @@ from pathlib import Path
 from typing import Literal, Protocol
 
 from . import paths
+from .platform import (
+    DialogAdapter,
+    PermissionDialogAction,
+    PlatformNotSupportedError,
+    get_dialog_adapter,
+)
 
-PermissionAction = Literal["cancel", "open_settings", "check_again"]
+PermissionAction = PermissionDialogAction
 RuntimeOwner = Literal["any", "launchagent", "background"]
-
-_CONFIRM_SCRIPT = """
-on run argv
-    set dialogTitle to item 1 of argv
-    set dialogMessage to item 2 of argv
-    set actionLabel to item 3 of argv
-    tell current application to activate
-    try
-        set chosen to button returned of (display dialog dialogMessage with title dialogTitle buttons {"Cancel", actionLabel} default button actionLabel cancel button "Cancel" with icon note)
-        return chosen
-    on error number -128
-        return "Cancel"
-    end try
-end run
-"""
-
-_WAIT_SCRIPT = """
-on run argv
-    set dialogTitle to item 1 of argv
-    set dialogMessage to item 2 of argv
-    tell current application to activate
-    try
-        set chosen to button returned of (display dialog dialogMessage with title dialogTitle buttons {"Cancel", "Open Settings", "Check Again"} default button "Check Again" cancel button "Cancel" with icon caution)
-        return chosen
-    on error number -128
-        return "Cancel"
-    end try
-end run
-"""
-
-_NOTIFICATION_SCRIPT = """
-on run argv
-    display notification (item 2 of argv) with title (item 1 of argv)
-    return "Notified"
-end run
-"""
-
-_CHOOSE_IMPORT_SOURCES_SCRIPT = """
-on run argv
-    set sourceChoices to items 2 thru -1 of argv
-    tell current application to activate
-    try
-        set chosen to choose from list sourceChoices with title (item 1 of argv) with prompt "Choose any sources to import. You can skip this and import later." default items {item 1 of sourceChoices} OK button name "Continue" cancel button name "Not Now" with multiple selections allowed
-        if chosen is false then return ""
-        set AppleScript's text item delimiters to linefeed
-        return chosen as text
-    on error number -128
-        return ""
-    end try
-end run
-"""
-
-_CHOOSE_FOLDER_SCRIPT = """
-on run argv
-    tell current application to activate
-    try
-        set chosen to choose folder with prompt (item 1 of argv)
-        return POSIX path of chosen
-    on error number -128
-        return ""
-    end try
-end run
-"""
 
 
 class OnboardingError(RuntimeError):
@@ -105,27 +47,18 @@ class PermissionUI(Protocol):
 
 
 class OnboardingUI:
-    """Native macOS dialogs with a terminal fallback for remote shells."""
+    """Native OS dialogs with a terminal fallback for remote shells."""
 
-    def __init__(self, *, gui: bool = True) -> None:
-        self.gui = gui and sys.platform == "darwin" and shutil.which("osascript") is not None
-
-    def _osascript(self, script: str, *args: str, timeout: float | None = None) -> str | None:
-        if not self.gui:
-            return None
-        try:
-            result = subprocess.run(
-                ["osascript", "-e", script, *args],
-                check=False,
-                capture_output=True,
-                text=True,
-                timeout=timeout,
-            )
-        except (OSError, subprocess.TimeoutExpired):
-            return None
-        if result.returncode != 0:
-            return None
-        return result.stdout.strip()
+    def __init__(self, *, gui: bool = True, dialog: DialogAdapter | None = None) -> None:
+        self._dialog: DialogAdapter | None = None
+        if gui:
+            try:
+                candidate = dialog if dialog is not None else get_dialog_adapter()
+                if candidate.is_available():
+                    self._dialog = candidate
+            except PlatformNotSupportedError:
+                self._dialog = None
+        self.gui = self._dialog is not None
 
     @staticmethod
     def _terminal_confirm(title: str, message: str, action: str) -> bool:
@@ -136,9 +69,10 @@ class OnboardingUI:
         return reply in {"", "y", "yes"}
 
     def confirm(self, *, title: str, message: str, action: str) -> bool:
-        result = self._osascript(_CONFIRM_SCRIPT, title, message, action, timeout=300)
-        if result is not None:
-            return result == action
+        if self.gui and self._dialog is not None:
+            result = self._dialog.confirm(title=title, message=message, action=action, timeout=300)
+            if result is not None:
+                return result
         return self._terminal_confirm(title, message, action)
 
     @staticmethod
@@ -146,13 +80,10 @@ class OnboardingUI:
         print(message, flush=True)
 
     def wait_for_permission(self, *, title: str, message: str) -> PermissionAction:
-        result = self._osascript(_WAIT_SCRIPT, title, message, timeout=300)
-        if result == "Open Settings":
-            return "open_settings"
-        if result == "Check Again":
-            return "check_again"
-        if result is not None:
-            return "cancel"
+        if self.gui and self._dialog is not None:
+            result = self._dialog.wait_for_permission(title=title, message=message, timeout=300)
+            if result is not None:
+                return result
 
         print(f"\n{title}\n{message}")
         if not sys.stdin.isatty():
@@ -167,14 +98,14 @@ class OnboardingUI:
     def choose_import_sources(self, choices: list[str]) -> list[str]:
         if not choices:
             return []
-        result = self._osascript(
-            _CHOOSE_IMPORT_SOURCES_SCRIPT,
-            "Import existing data",
-            *choices,
-            timeout=300,
-        )
-        if result is not None:
-            return [item for item in result.splitlines() if item in choices]
+        if self.gui and self._dialog is not None:
+            result = self._dialog.choose_import_sources(
+                title="Import existing data",
+                choices=choices,
+                timeout=300,
+            )
+            if result is not None:
+                return result
         print("\nImport existing data")
         if not sys.stdin.isatty():
             return []
@@ -190,9 +121,10 @@ class OnboardingUI:
         return list(dict.fromkeys(selected))
 
     def choose_folder(self, prompt: str) -> Path | None:
-        result = self._osascript(_CHOOSE_FOLDER_SCRIPT, prompt, timeout=300)
-        if result is not None:
-            return Path(result).expanduser() if result else None
+        if self.gui and self._dialog is not None:
+            result = self._dialog.choose_folder(prompt=prompt, timeout=300)
+            if result is not None:
+                return Path(result).expanduser() if result else None
         if not sys.stdin.isatty():
             return None
         reply = input(f"{prompt} (Enter to cancel): ").strip()
@@ -202,18 +134,15 @@ class OnboardingUI:
         # Completion must never hold the CLI open behind a modal dialog. Keep
         # the terminal authoritative and use a best-effort notification only.
         print(f"\nLavania is ready\n{message}", flush=True)
-        self._osascript(_NOTIFICATION_SCRIPT, "Lavania is ready", message, timeout=5)
+        if self.gui and self._dialog is not None:
+            self._dialog.notify(title="Lavania is ready", message=message, timeout=5)
 
 
 def _open_privacy_settings(pane: str) -> None:
-    if sys.platform != "darwin":
+    try:
+        get_dialog_adapter().open_privacy_settings(pane)
+    except PlatformNotSupportedError:
         return
-    subprocess.run(
-        ["open", f"x-apple.systempreferences:com.apple.preference.security?{pane}"],
-        check=False,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
 
 
 def open_accessibility_settings() -> None:

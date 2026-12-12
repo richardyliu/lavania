@@ -94,7 +94,7 @@ packages = ["src/lavania"]
 "resources/lavania-ax-watcher.swift" = "lavania/_bundled/lavania-ax-watcher.swift"
 "resources/build-lavania-ax-watcher.sh" = "lavania/_bundled/build-lavania-ax-watcher.sh"
 "resources/lavania-vision-ocr.swift" = "lavania/_bundled/lavania-vision-ocr.swift"
-"resources/mac-url-handlers.swift" = "lavania/_bundled/mac-url-handlers.swift"
+"resources/lavania-url-handlers.swift" = "lavania/_bundled/lavania-url-handlers.swift"
 "resources/model_assets" = "lavania/_bundled/model_assets"
 "ocr_models" = "lavania/_bundled/ocr_models"
 

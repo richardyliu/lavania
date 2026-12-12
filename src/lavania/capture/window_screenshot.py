@@ -1,4 +1,4 @@
-"""Focused window screenshot via AppleScript bounds + mss."""
+"""Focused window screenshot via platform window-bounds probe + mss."""
 
 from __future__ import annotations
 
@@ -7,6 +7,8 @@ import subprocess
 from dataclasses import dataclass
 
 from PIL import Image
+
+from ..platform.macos import capture as mac_capture
 
 try:
     import mss
@@ -22,48 +24,14 @@ class WindowBounds:
     h: int
 
 
-_BOUNDS_SCRIPT = """
-tell application "System Events"
-    set frontProc to first application process whose frontmost is true
-    try
-        set win to front window of frontProc
-        set pos to position of win
-        set sz to size of win
-        return (item 1 of pos as string) & "," & (item 2 of pos as string) & "," & (item 1 of sz as string) & "," & (item 2 of sz as string)
-    on error
-        return ""
-    end try
-end tell
-"""
+_BOUNDS_SCRIPT = mac_capture._WINDOW_BOUNDS_SCRIPT
 
 
 def get_focused_window_bounds() -> WindowBounds | None:
-    try:
-        proc = subprocess.run(
-            ["osascript", "-e", _BOUNDS_SCRIPT],
-            capture_output=True,
-            text=True,
-            timeout=5,
-        )
-    except (FileNotFoundError, subprocess.TimeoutExpired):
+    bounds = mac_capture.query_focused_window_bounds(runner=subprocess.run)
+    if bounds is None:
         return None
-
-    if proc.returncode != 0 or not proc.stdout.strip():
-        return None
-
-    parts = proc.stdout.strip().split(",")
-    if len(parts) != 4:
-        return None
-
-    try:
-        return WindowBounds(
-            x=int(float(parts[0])),
-            y=int(float(parts[1])),
-            w=int(float(parts[2])),
-            h=int(float(parts[3])),
-        )
-    except (ValueError, TypeError):
-        return None
+    return WindowBounds(x=bounds[0], y=bounds[1], w=bounds[2], h=bounds[3])
 
 
 def grab_focused_window() -> Image.Image | None:

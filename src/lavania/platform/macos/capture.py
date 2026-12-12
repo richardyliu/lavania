@@ -168,6 +168,106 @@ def is_screen_locked() -> bool:
     return True
 
 
+# --------------------------------------------------------------------------- #
+# System Events foreground window metadata & bounds probes (macOS)
+# --------------------------------------------------------------------------- #
+_ACTIVE_WINDOW_SCRIPT = """
+tell application "System Events"
+    set frontProc to first application process whose frontmost is true
+    set appName to name of frontProc
+    try
+        set bundleId to bundle identifier of frontProc
+    on error
+        set bundleId to ""
+    end try
+    try
+        set winTitle to name of front window of frontProc
+    on error
+        set winTitle to ""
+    end try
+    return appName & "\\n" & winTitle & "\\n" & bundleId
+end tell
+"""
+
+_WINDOW_BOUNDS_SCRIPT = """
+tell application "System Events"
+    set frontProc to first application process whose frontmost is true
+    try
+        set win to front window of frontProc
+        set pos to position of win
+        set sz to size of win
+        return (item 1 of pos as string) & "," & (item 2 of pos as string) & "," & (item 1 of sz as string) & "," & (item 2 of sz as string)
+    on error
+        return ""
+    end try
+end tell
+"""
+
+
+def query_active_window(
+    *,
+    runner: Callable[..., subprocess.CompletedProcess[str]] | None = None,
+) -> tuple[str, str, str] | None:
+    """Query frontmost ``(app_name, title, bundle_id)`` via macOS System Events."""
+    if platform.system() != "Darwin":
+        return None
+    run_cmd = runner or subprocess.run
+    try:
+        proc = run_cmd(
+            ["osascript", "-e", _ACTIVE_WINDOW_SCRIPT],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+    except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
+        logger.warning("macOS active window probe failed: %s", exc)
+        return None
+    if proc.returncode != 0:
+        logger.debug(
+            "macOS active window probe rc=%d stderr=%s",
+            proc.returncode,
+            proc.stderr.strip()[:200],
+        )
+        return None
+    parts = proc.stdout.strip().split("\n")
+    return (
+        parts[0] if len(parts) > 0 else "",
+        parts[1] if len(parts) > 1 else "",
+        parts[2] if len(parts) > 2 else "",
+    )
+
+
+def query_focused_window_bounds(
+    *,
+    runner: Callable[..., subprocess.CompletedProcess[str]] | None = None,
+) -> tuple[int, int, int, int] | None:
+    """Query focused window ``(x, y, w, h)`` bounds via macOS System Events."""
+    run_cmd = runner or subprocess.run
+    try:
+        proc = run_cmd(
+            ["osascript", "-e", _WINDOW_BOUNDS_SCRIPT],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        return None
+    if proc.returncode != 0 or not proc.stdout.strip():
+        return None
+    parts = proc.stdout.strip().split(",")
+    if len(parts) != 4:
+        return None
+    try:
+        return (
+            int(float(parts[0])),
+            int(float(parts[1])),
+            int(float(parts[2])),
+            int(float(parts[3])),
+        )
+    except (ValueError, TypeError):
+        return None
+
+
 def _ax_payload_to_event(raw_json: dict[str, Any], *, platform_id: str) -> CaptureEvent | None:
     """Convert an ``AXProvider`` raw JSON tree into a wire-v1 :class:`CaptureEvent`."""
     apps = raw_json.get("apps")

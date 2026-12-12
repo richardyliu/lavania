@@ -1,9 +1,10 @@
 """Linux typed platform adapter stubs (not yet implemented in v1).
 
-All five platform protocol implementations raise a clear English
+All six platform protocol implementations raise a clear English
 :class:`PlatformNotSupportedError` describing the planned native Linux
 integration path (AT-SPI2 + Wayland/X11 Portal, ONNX PP-OCRv6 / Tesseract,
-freedesktop Secret Service / libsecret, systemd --user, and /proc/meminfo).
+freedesktop Secret Service / libsecret, systemd --user, /proc/meminfo, and
+xdg-desktop-portal dialogs).
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from ..errors import PlatformNotSupportedError
-from ..protocols import MemoryPressureLevel, OcrDetailedResult
+from ..protocols import MemoryPressureLevel, OcrDetailedResult, PermissionDialogAction
 from ..wire import CaptureEvent
 
 
@@ -142,3 +143,64 @@ class LinuxHardwareProbeAdapter:
 
     def probe_on_ac_power(self) -> bool:
         raise _unsupported("hardware probe", "/sys/class/power_supply")
+
+
+class LinuxDialogAdapter:
+    """Typed Linux stub implementing :class:`DialogAdapter`."""
+
+    def is_available(self) -> bool:
+        raise _unsupported("dialog", "xdg-desktop-portal / zenity / kdialog")
+
+    def confirm(
+        self,
+        *,
+        title: str,
+        message: str,
+        action: str,
+        timeout: float = 300.0,
+    ) -> bool | None:
+        del title, message, action, timeout
+        raise _unsupported("dialog", "xdg-desktop-portal / zenity / kdialog")
+
+    def wait_for_permission(
+        self,
+        *,
+        title: str,
+        message: str,
+        timeout: float = 300.0,
+    ) -> PermissionDialogAction | None:
+        del title, message, timeout
+        raise _unsupported("dialog", "xdg-desktop-portal / zenity / kdialog")
+
+    def choose_import_sources(
+        self,
+        *,
+        title: str,
+        choices: list[str],
+        timeout: float = 300.0,
+    ) -> list[str] | None:
+        del title, choices, timeout
+        raise _unsupported("dialog", "xdg-desktop-portal / zenity / kdialog")
+
+    def choose_folder(
+        self,
+        *,
+        prompt: str,
+        timeout: float = 300.0,
+    ) -> str | None:
+        del prompt, timeout
+        raise _unsupported("dialog", "xdg-desktop-portal FileChooser")
+
+    def notify(
+        self,
+        *,
+        title: str,
+        message: str,
+        timeout: float = 5.0,
+    ) -> bool:
+        del title, message, timeout
+        raise _unsupported("notification", "freedesktop Notifications D-Bus / libnotify")
+
+    def open_privacy_settings(self, pane: str) -> bool:
+        del pane
+        raise _unsupported("privacy settings", "xdg-desktop-portal Settings")

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from .adapter import (
     WindowsCaptureAdapter,
+    WindowsDialogAdapter,
     WindowsHardwareProbeAdapter,
     WindowsOcrAdapter,
     WindowsSecretStoreAdapter,
@@ -12,6 +13,7 @@ from .adapter import (
 
 __all__ = [
     "WindowsCaptureAdapter",
+    "WindowsDialogAdapter",
     "WindowsHardwareProbeAdapter",
     "WindowsOcrAdapter",
     "WindowsSecretStoreAdapter",
