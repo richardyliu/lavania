@@ -30,6 +30,19 @@ from typing import Annotated, Any, Literal
 from pydantic import Field
 
 from .. import __version__, index_health
+from ..access import (
+    TOKEN_PREFIX,
+    AccessDeniedError,
+    AccessEnforcer,
+    AgentPolicy,
+    EnforcementResult,
+    authenticate_scoped_token,
+    bind_agent_policy,
+    get_active_agent_policy,
+    get_default_preset_policy,
+    get_policy,
+    infer_domain,
+)
 from ..config import Config
 from ..config import load as load_config
 from ..logger import get
@@ -1003,6 +1016,111 @@ Raw captures have bounded retention: older on-screen content is dropped from the
 """
 
 
+_MCP_TRANSPORT_PATHS = frozenset({"/mcp", "/sse", "/messages"})
+
+
+def _is_mcp_transport_path(path: str) -> bool:
+    if path in _MCP_TRANSPORT_PATHS:
+        return True
+    return path.startswith(("/mcp/", "/sse/", "/messages/"))
+
+
+def _extract_single_bearer(headers: Any) -> str | None:
+    values = headers.getlist("authorization")
+    if len(values) != 1:
+        return None
+    scheme, separator, supplied = values[0].partition(" ")
+    if not separator or scheme.lower() != "bearer" or not supplied:
+        return None
+    return supplied
+
+
+class _ScopedMCPAuthMiddleware:
+    """Pure-ASGI outer auth boundary supporting owner tokens and ``lv_agt_*`` visitor tokens.
+
+    - Owner bearer tokens and browser viewer cookies delegate directly to
+      :class:`LocalAPIAuthMiddleware` with ``_ACTIVE_AGENT_POLICY`` bound to ``None``.
+    - Scoped ``lv_agt_*`` visitor tokens are accepted ONLY on MCP transport paths
+      (``/mcp``, ``/sse``, ``/messages``), authenticated via SHA-256 constant-time
+      verification, and bound to ``_ACTIVE_AGENT_POLICY`` and ``scope["lavania.agent_policy"]``
+      for the request duration.
+    - Scoped ``lv_agt_*`` tokens targeting management or REST routes are rejected with 403.
+    """
+
+    def __init__(self, app: Any) -> None:
+        from ..security.auth import LocalAPIAuthMiddleware
+
+        self.app = app
+        self._owner_auth = LocalAPIAuthMiddleware(app)
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        from starlette.datastructures import Headers, MutableHeaders
+
+        from ..security.auth import LocalAPIAuthMiddleware, local_api_token
+
+        scope_type = scope.get("type")
+        if scope_type not in {"http", "websocket"}:
+            await self.app(scope, receive, send)
+            return
+
+        headers = Headers(scope=scope)
+        supplied_bearer = _extract_single_bearer(headers)
+        if scope_type == "http" and supplied_bearer and supplied_bearer.startswith(TOKEN_PREFIX):
+            if local_api_token(required=False) is None:
+                await LocalAPIAuthMiddleware._reject(  # noqa: SLF001
+                    scope,
+                    receive,
+                    send,
+                    status_code=503,
+                    error="local API authentication is not configured",
+                )
+                return
+
+            path = str(scope.get("path", ""))
+            if not _is_mcp_transport_path(path):
+                await LocalAPIAuthMiddleware._reject(  # noqa: SLF001
+                    scope,
+                    receive,
+                    send,
+                    status_code=403,
+                    error="scoped visitor tokens are forbidden on desktop management routes",
+                )
+                return
+
+            with fts.cursor() as conn:
+                policy = authenticate_scoped_token(conn, supplied_bearer)
+            if policy is None:
+                await LocalAPIAuthMiddleware._reject(  # noqa: SLF001
+                    scope,
+                    receive,
+                    send,
+                    status_code=401,
+                    error="invalid or revoked scoped agent token",
+                )
+                return
+
+            scoped = dict(scope)
+            scoped["lavania.agent_policy"] = policy
+
+            async def _send_private(message: Any) -> None:
+                if message["type"] == "http.response.start":
+                    response_headers = MutableHeaders(scope=message)
+                    if "cache-control" not in response_headers:
+                        response_headers["Cache-Control"] = "no-store"
+                    if "referrer-policy" not in response_headers:
+                        response_headers["Referrer-Policy"] = "no-referrer"
+                await send(message)
+
+            with bind_agent_policy(policy):
+                await self.app(scoped, receive, _send_private)
+            return
+
+        scoped = dict(scope)
+        scoped["lavania.agent_policy"] = None
+        with bind_agent_policy(None):
+            await self._owner_auth(scoped, receive, send)
+
+
 def _protect_http_app(app: Any, *, host: str, auth_enabled: bool) -> Any:
     """Apply daemon-wide HTTP security to an SDK-created Starlette app.
 
@@ -1011,7 +1129,7 @@ def _protect_http_app(app: Any, *, host: str, auth_enabled: bool) -> Any:
     therefore the single outer boundary for MCP, REST, and future custom
     routes.  Keep this helper composable with other outer ASGI limits.
     """
-    from ..security.auth import add_local_api_auth_middleware, validate_bind_host
+    from ..security.auth import validate_bind_host
     from ..security.body_limit import (
         RequestBodyLimitMiddleware,
         RequestConcurrencyLimitMiddleware,
@@ -1024,7 +1142,9 @@ def _protect_http_app(app: Any, *, host: str, auth_enabled: bool) -> Any:
     # body is buffered or a concurrency slot is consumed.
     app.add_middleware(RequestBodyLimitMiddleware)
     app.add_middleware(RequestConcurrencyLimitMiddleware)
-    return add_local_api_auth_middleware(app, enabled=auth_enabled)
+    if auth_enabled:
+        app.add_middleware(_ScopedMCPAuthMiddleware)
+    return app
 
 
 def build_server(
@@ -1032,6 +1152,7 @@ def build_server(
     *,
     auth_enabled: bool = True,
     include_http_routes: bool = True,
+    agent_id: str | None = None,
 ):  # type: ignore[no-untyped-def]
     """Construct and return a FastMCP server instance (not yet running).
 
@@ -1122,6 +1243,78 @@ def build_server(
     # The server contract must identify the Lavania Runtime release instead.
     server._mcp_server.version = __version__  # noqa: SLF001
     model_snapshot_cache = _ModelSnapshotCache()
+    default_agent_id = agent_id.strip() if isinstance(agent_id, str) and agent_id.strip() else None
+
+    def _resolve_bound_policy(conn: Any | None = None) -> AgentPolicy | None:
+        active = get_active_agent_policy()
+        if active is not None:
+            return active
+        if default_agent_id is None:
+            return None
+        if conn is not None:
+            policy = get_policy(conn, default_agent_id)
+        else:
+            with fts.cursor() as lookup_conn:
+                policy = get_policy(lookup_conn, default_agent_id)
+        if policy is not None:
+            return policy
+        return get_default_preset_policy(default_agent_id)
+
+    def _enforce_tool(
+        tool_name: str,
+        *,
+        domain: str | None = None,
+        path: str | None = None,
+        paths: list[str] | None = None,
+        requires_receipts: bool = False,
+        requires_write: bool = False,
+        query_preview: str = "",
+        lookback_days: int | None = None,
+        since: str | None = None,
+        conn: Any | None = None,
+    ) -> EnforcementResult:
+        resolved_domain = domain or infer_domain(
+            tool_name,
+            path=path,
+            paths=paths,
+            query_preview=query_preview,
+        )
+        policy = _resolve_bound_policy(conn)
+        if policy is None:
+            return EnforcementResult(
+                allowed=True,
+                decision="allowed",
+                domain=resolved_domain,
+                effective_lookback_days=lookback_days,
+                effective_since=since,
+                knock_id=None,
+                policy=None,
+            )
+        return AccessEnforcer.check(
+            tool_name,
+            domain=resolved_domain,
+            requires_receipts=requires_receipts,
+            requires_write=requires_write,
+            query_preview=query_preview,
+            lookback_days=lookback_days,
+            since=since,
+            conn=conn,
+            policy=policy,
+        )
+
+    def _access_denied_json(exc: AccessDeniedError) -> str:
+        return json.dumps(
+            {
+                "error": str(exc),
+                "code": "access_denied",
+                "access_denied": True,
+                "agent_id": exc.agent_id,
+                "tool": exc.tool_name,
+                "domain": exc.domain,
+                "reason": exc.reason,
+            },
+            ensure_ascii=False,
+        )
 
     @server.tool()
     def list_memories(include_dormant: bool = False, include_archived: bool = False) -> str:
@@ -1139,6 +1332,10 @@ def build_server(
         If you're about to answer from chat history alone when the user has asked
         about themselves, you've skipped this tool. Go back and call it.
         """
+        try:
+            _enforce_tool("list_memories", domain="work")
+        except AccessDeniedError as exc:
+            return _access_denied_json(exc)
         with fts.cursor() as conn:
             return json.dumps(
                 _list_memories(
@@ -1171,9 +1368,20 @@ def build_server(
             maximum_item_chars=128,
         )
         tail_n = bounded_int(tail_n, minimum=1, maximum=500) if tail_n is not None else None
+        try:
+            gate = _enforce_tool("read_memory", path=path, since=since, query_preview=path)
+        except AccessDeniedError as exc:
+            return _access_denied_json(exc)
         with fts.cursor() as conn:
             return json.dumps(
-                _read_memory(conn, path=path, since=since, until=until, tags=tags, tail_n=tail_n),
+                _read_memory(
+                    conn,
+                    path=path,
+                    since=gate.effective_since,
+                    until=until,
+                    tags=tags,
+                    tail_n=tail_n,
+                ),
                 ensure_ascii=False,
             )
 
@@ -1193,6 +1401,14 @@ def build_server(
         from ..writer import correct as correct_mod
 
         correction = bounded_text("correction", correction, maximum=20_000)
+        try:
+            _enforce_tool(
+                "correct_memory",
+                requires_write=True,
+                query_preview=correction,
+            )
+        except AccessDeniedError as exc:
+            return _access_denied_json(exc)
         with fts.cursor() as conn:
             res = correct_mod.update_memory(cfg, conn, correction, source="agent")
         model_snapshot_cache.clear()
@@ -1279,13 +1495,22 @@ def build_server(
             maximum_items=64,
             maximum_item_chars=256,
         )
+        try:
+            gate = _enforce_tool(
+                "search",
+                paths=paths,
+                since=since,
+                query_preview=query,
+            )
+        except AccessDeniedError as exc:
+            return _access_denied_json(exc)
         with fts.cursor() as conn:
             return json.dumps(
                 _search(
                     conn,
                     query=query,
                     paths=paths,
-                    since=since,
+                    since=gate.effective_since,
                     until=until,
                     top_k=top_k,
                     include_superseded=include_superseded,
@@ -1317,6 +1542,10 @@ def build_server(
         (one SQLite read, no LLM). Empty `root`+`faces`+`skills` means the model
         has not accumulated enough repeated evidence yet.
         """
+        try:
+            _enforce_tool("behavior_patterns", domain="playbooks")
+        except AccessDeniedError as exc:
+            return _access_denied_json(exc)
         with fts.cursor() as conn:
             return json.dumps(_behavior_patterns(conn), ensure_ascii=False)
 
@@ -1351,6 +1580,15 @@ def build_server(
             maximum_item_chars=1024,
         )
         model_projection.validate_request(section=section, cursor=cursor, ids=ids)
+        try:
+            _enforce_tool(
+                "get_model_snapshot",
+                domain="personal" if section == "root" else "work",
+                requires_receipts=(section == "receipts" or include_evidence_refs),
+                query_preview=f"section={section}",
+            )
+        except AccessDeniedError as exc:
+            return _access_denied_json(exc)
         if section == "full":
             return model_projection.dumps(model_projection.full_export_response(redact=redact))
         with fts.cursor() as conn:
@@ -1384,6 +1622,15 @@ def build_server(
         from ..evidence import resolve_evidence as resolve
 
         reference = bounded_text("reference", reference, maximum=1024)
+        try:
+            _enforce_tool(
+                "resolve_evidence",
+                domain="work",
+                requires_receipts=True,
+                query_preview=reference,
+            )
+        except AccessDeniedError as exc:
+            return _access_denied_json(exc)
         with fts.cursor() as conn:
             return json.dumps(resolve(conn, reference), ensure_ascii=False)
 
@@ -1403,6 +1650,15 @@ def build_server(
             A `superseded: true` entry is history, not the current belief.
             """
             entry_id = bounded_text("entry_id", entry_id, maximum=256)
+            try:
+                _enforce_tool(
+                    "read_receipt",
+                    domain="work",
+                    requires_receipts=True,
+                    query_preview=entry_id,
+                )
+            except AccessDeniedError as exc:
+                return _access_denied_json(exc)
             with fts.cursor() as conn:
                 return json.dumps(_read_receipt(conn, entry_id=entry_id), ensure_ascii=False)
 
@@ -1430,6 +1686,15 @@ def build_server(
             entry_id = bounded_text("entry_id", entry_id, maximum=256)
             window_minutes = bounded_int(window_minutes, minimum=1, maximum=1440)
             limit = bounded_int(limit, minimum=1, maximum=100)
+            try:
+                _enforce_tool(
+                    "related_events",
+                    domain="raw_captures",
+                    requires_receipts=True,
+                    query_preview=entry_id,
+                )
+            except AccessDeniedError as exc:
+                return _access_denied_json(exc)
             with fts.cursor() as conn:
                 return json.dumps(
                     _related_events(
@@ -1463,6 +1728,10 @@ def build_server(
             name = bounded_text("name", name, maximum=512)
             depth = bounded_int(depth, minimum=1, maximum=4)
             as_of = bounded_text("as_of", as_of, maximum=64, allow_empty=True)
+            try:
+                _enforce_tool("entity_graph", query_preview=name)
+            except AccessDeniedError as exc:
+                return _access_denied_json(exc)
             with fts.cursor() as conn:
                 return json.dumps(
                     _entity_graph(
@@ -1498,6 +1767,10 @@ def build_server(
         claim = bounded_text("claim", claim, maximum=20_000)
         top_k = bounded_int(top_k, minimum=1, maximum=50)
         fresh_within_days = bounded_int(fresh_within_days, minimum=0, maximum=3650)
+        try:
+            _enforce_tool("verify_fact", query_preview=claim)
+        except AccessDeniedError as exc:
+            return _access_denied_json(exc)
         with fts.cursor() as conn:
             return json.dumps(
                 _verify_fact(conn, claim=claim, top_k=top_k, fresh_within_days=fresh_within_days),
@@ -1535,9 +1808,23 @@ def build_server(
             maximum_items=64,
             maximum_item_chars=256,
         )
+        try:
+            gate = _enforce_tool(
+                "recent_activity",
+                paths=prefix_filter,
+                since=since,
+                query_preview=" ".join(prefix_filter or []),
+            )
+        except AccessDeniedError as exc:
+            return _access_denied_json(exc)
         with fts.cursor() as conn:
             return json.dumps(
-                _recent_activity(conn, since=since, limit=limit, prefix_filter=prefix_filter),
+                _recent_activity(
+                    conn,
+                    since=gate.effective_since,
+                    limit=limit,
+                    prefix_filter=prefix_filter,
+                ),
                 ensure_ascii=False,
             )
 
@@ -1575,8 +1862,20 @@ def build_server(
         since = bounded_optional_text("since", since, maximum=64)
         until = bounded_optional_text("until", until, maximum=64)
         hours = bounded_int(hours, minimum=1, maximum=8760)
+        try:
+            gate = _enforce_tool(
+                "attention_trajectory",
+                domain="raw_captures",
+                since=since,
+                lookback_days=max(1, (hours + 23) // 24),
+            )
+        except AccessDeniedError as exc:
+            return _access_denied_json(exc)
         now = datetime.now().astimezone()
         start = _parse_iso_opt(since) or (now - timedelta(hours=hours))
+        clamped_start = _parse_iso_opt(gate.effective_since)
+        if clamped_start is not None and start < clamped_start:
+            start = clamped_start
         end = _parse_iso_opt(until)
         with fts.cursor() as conn:
             spans = attention_traj.attention_trajectory(conn, start, end)
@@ -1642,6 +1941,15 @@ def build_server(
             maximum=512,
         )
         max_age_minutes = bounded_int(max_age_minutes, minimum=1, maximum=10_080)
+        try:
+            _enforce_tool(
+                "read_recent_capture",
+                domain="raw_captures",
+                requires_receipts=True,
+                query_preview=" ".join(p for p in (app_name, window_title_substring, at) if p),
+            )
+        except AccessDeniedError as exc:
+            return _access_denied_json(exc)
         result = captures_mod.read_recent_capture(
             at=at,
             app_name=app_name,
@@ -1693,9 +2001,19 @@ def build_server(
         until = bounded_optional_text("until", until, maximum=64)
         app_name = bounded_optional_text("app_name", app_name, maximum=512)
         limit = bounded_int(limit, minimum=1, maximum=50)
+        try:
+            gate = _enforce_tool(
+                "search_captures",
+                domain="raw_captures",
+                requires_receipts=True,
+                since=since,
+                query_preview=query,
+            )
+        except AccessDeniedError as exc:
+            return _access_denied_json(exc)
         results = captures_mod.search_captures(
             query=query,
-            since=since,
+            since=gate.effective_since,
             until=until,
             app_name=app_name,
             limit=limit,
@@ -1761,6 +2079,15 @@ def build_server(
         headline_limit = bounded_int(headline_limit, minimum=0, maximum=50)
         fulltext_limit = bounded_int(fulltext_limit, minimum=0, maximum=20)
         timeline_limit = bounded_int(timeline_limit, minimum=0, maximum=50)
+        try:
+            _enforce_tool(
+                "current_context",
+                domain="raw_captures",
+                requires_receipts=(fulltext_limit > 0),
+                query_preview=app_filter or "current_context",
+            )
+        except AccessDeniedError as exc:
+            return _access_denied_json(exc)
         result = captures_mod.current_context(
             app_filter=app_filter,
             headline_limit=headline_limit,
@@ -1789,12 +2116,21 @@ def build_server(
         since = bounded_optional_text("since", since, maximum=64)
         until = bounded_optional_text("until", until, maximum=64)
         limit = bounded_int(limit, minimum=1, maximum=1_000)
+        try:
+            gate = _enforce_tool(
+                "query_health_metrics",
+                domain="health",
+                since=since,
+                query_preview=" ".join(p for p in (metric, provider) if p) or "health_metrics",
+            )
+        except AccessDeniedError as exc:
+            return _access_denied_json(exc)
         with fts.cursor() as conn:
             events = health_events.query_events(
                 conn,
                 metric=metric,
                 provider=provider,
-                since=since,
+                since=gate.effective_since,
                 until=until,
                 limit=limit,
             )
@@ -1809,11 +2145,19 @@ def build_server(
         organized. For normal "look up a fact" flows, use `search` / `list_memories`
         directly.
         """
+        try:
+            _enforce_tool("get_schema", domain="work")
+        except AccessDeniedError as exc:
+            return _access_denied_json(exc)
         return json.dumps(_get_schema(), ensure_ascii=False)
 
     @server.tool()
     def get_pending_model_work() -> str:
         """Return pending semantic session counts without invoking any model."""
+        try:
+            _enforce_tool("get_pending_model_work", domain="work")
+        except AccessDeniedError as exc:
+            return _access_denied_json(exc)
         with fts.cursor() as conn:
             return json.dumps(_pending_model_work(conn), ensure_ascii=False)
 
@@ -1843,6 +2187,16 @@ def build_server(
         from ..writer.agent_funded import SamplingBridge, run_request_scoped, use_bridge
 
         max_sessions = bounded_int(max_sessions, minimum=1, maximum=10)
+        try:
+            await asyncio.to_thread(
+                _enforce_tool,
+                "process_pending_model_work",
+                domain="work",
+                requires_write=True,
+                query_preview=f"max_sessions={max_sessions}",
+            )
+        except AccessDeniedError as exc:
+            return _access_denied_json(exc)
         capability = types.ClientCapabilities(
             sampling=types.SamplingCapability(tools=types.SamplingToolsCapability())
         )
@@ -1908,6 +2262,14 @@ def build_server(
             maximum_items=64,
             maximum_item_chars=128,
         )
+        try:
+            _enforce_tool(
+                "remember",
+                requires_write=True,
+                query_preview=f"{tags} {content}".strip(),
+            )
+        except AccessDeniedError as exc:
+            return _access_denied_json(exc)
         with fts.cursor() as conn:
             result = _memory_write.remember(conn, content=content, tags=tag_list, run_id=run_id)
         model_snapshot_cache.clear()
@@ -1978,7 +2340,7 @@ def _start_parent_watchdog(
     ).start()
 
 
-def run_stdio() -> None:
+def run_stdio(agent_id: str | None = None) -> None:
     """Run the server on stdio. Blocks until the client disconnects."""
     # One stdio server per editor session shares index.db with the daemon and
     # every sibling session. Declare client semantics before the first
@@ -1992,11 +2354,19 @@ def run_stdio() -> None:
     _start_parent_watchdog()
     # Stdio has no HTTP request surface and therefore no bearer header.  Keep it
     # explicitly outside the local HTTP authentication boundary.
-    server = build_server(auth_enabled=False, include_http_routes=False)
+    build_kwargs: dict[str, Any] = {"auth_enabled": False, "include_http_routes": False}
+    if agent_id is not None:
+        build_kwargs["agent_id"] = agent_id
+    server = build_server(**build_kwargs)
     server.run()  # FastMCP.run() uses stdio by default
 
 
-async def run_async(cfg: Config | None = None, *, transport: str | None = None) -> None:
+async def run_async(
+    cfg: Config | None = None,
+    *,
+    transport: str | None = None,
+    agent_id: str | None = None,
+) -> None:
     """Run the MCP server with the configured transport (for use inside the daemon)."""
     cfg = cfg or load_config()
     transport = transport or cfg.mcp.transport
@@ -2005,11 +2375,13 @@ async def run_async(cfg: Config | None = None, *, transport: str | None = None) 
         from ..security.auth import validate_bind_host
 
         validate_bind_host(cfg.mcp.host)
-    server = build_server(
-        cfg,
-        auth_enabled=auth_enabled,
-        include_http_routes=transport != "stdio",
-    )
+    build_kwargs: dict[str, Any] = {
+        "auth_enabled": auth_enabled,
+        "include_http_routes": transport != "stdio",
+    }
+    if agent_id is not None:
+        build_kwargs["agent_id"] = agent_id
+    server = build_server(cfg, **build_kwargs)
     if transport == "stdio":
         await server.run_stdio_async()
     elif transport == "sse":
