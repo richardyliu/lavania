@@ -123,9 +123,11 @@ def extract_expected_sha256(
         header_sets.append(headers)
     header_sets.extend(history_headers)
 
-    for header_map in header_sets:
-        lowered = {k.lower(): v for k, v in header_map.items()}
-        for header_name in _SHA256_HEADER_NAMES:
+    lowered_sets = [{k.lower(): v for k, v in header_map.items()} for header_map in header_sets]
+    # Prefer authoritative LFS/SHA-256 headers across the full redirect chain before
+    # falling back to generic `etag` (which HF Xet CDN populates with the Xet hash).
+    for header_name in _SHA256_HEADER_NAMES:
+        for lowered in lowered_sets:
             candidate = _normalize_sha256_candidate(lowered.get(header_name))
             if candidate is not None:
                 return candidate

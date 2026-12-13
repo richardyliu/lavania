@@ -615,8 +615,11 @@ class LlamaServerEdgeProvider(_LoopbackOpenAIProvider):
             top_k=top_k,
             max_tokens=max_tokens,
         )
-        # llama-server additionally supports top-level `json_schema` for GBNF grammar compilation.
+        # llama-server additionally supports top-level `json_schema` for GBNF grammar compilation
+        # and `repeat_penalty` to prevent compact edge models (e.g. LFM2-350M) from looping under
+        # greedy temperature=0.0 decoding.
         payload["json_schema"] = json_schema
+        payload.setdefault("repeat_penalty", 1.15)
         return payload
 
 

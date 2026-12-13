@@ -56,6 +56,7 @@ L1_PII_JSON_SCHEMA: dict[str, Any] = {
     "properties": {
         "entities": {
             "type": "array",
+            "maxItems": 32,
             "items": {
                 "type": "object",
                 "additionalProperties": False,

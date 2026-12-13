@@ -383,9 +383,14 @@ class EdgeSidecarSupervisor:
         if self._config.backend == "fake":
             return FakeEdgeProvider(model_id=self._config.model_id, base_url=self._base_url)
         if self._config.backend == "mlx":
+            wire_model_id = (
+                str(self._config.model_path)
+                if self._config.model_path is not None
+                else self._config.model_id
+            )
             return MlxEdgeProvider(
                 base_url=self._base_url,
-                model_id=self._config.model_id,
+                model_id=wire_model_id,
                 bearer_token=token,
             )
         return LlamaServerEdgeProvider(
