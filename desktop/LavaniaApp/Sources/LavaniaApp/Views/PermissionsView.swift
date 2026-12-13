@@ -120,15 +120,80 @@ struct PermissionsView: View {
                 systemImage: "text.viewfinder"
             ) {
                 StatusBadge(
-                    text: permissions.ocrReady ? "Ready" : "Unavailable",
-                    level: permissions.ocrReady ? .active : .warning
+                    text: ocrBadgeText(permissions),
+                    level: ocrBadgeLevel(permissions)
                 )
             } content: {
-                VStack(spacing: 8) {
-                    KeyValueRow(label: "Active OCR Backend", value: permissions.ocrBackend, monospaced: true)
-                    KeyValueRow(label: "Processing Boundary", value: "100% On-Device (Zero Cloud Upload)")
+                VStack(alignment: .leading, spacing: 12) {
+                    VStack(spacing: 8) {
+                        KeyValueRow(label: "Active OCR Backend", value: permissions.ocrBackend, monospaced: true)
+                        KeyValueRow(label: "OCR State", value: permissions.ocrState, monospaced: true)
+                        KeyValueRow(label: "Processing Boundary", value: "100% On-Device (Zero Cloud Upload)")
+                    }
+
+                    if !permissions.ocrDetail.isEmpty {
+                        Text(permissions.ocrDetail)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    HStack(spacing: 10) {
+                        if permissions.ocrEnabled {
+                            Button {
+                                Task { await appState.setLocalOCREnabled(false) }
+                            } label: {
+                                Label("Disable On-Device OCR", systemImage: "eye.slash")
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(appState.isBusyAction)
+                        } else {
+                            Button {
+                                Task { await appState.setLocalOCREnabled(true) }
+                            } label: {
+                                Label("Enable On-Device OCR", systemImage: "text.viewfinder")
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(
+                                appState.isBusyAction
+                                    || !permissions.ocrRuntimeAvailable
+                                    || !permissions.ocrModelsAvailable
+                            )
+                        }
+
+                        Spacer()
+                    }
                 }
             }
+        }
+    }
+
+    private func ocrBadgeText(_ permissions: PermissionsPayload) -> String {
+        if permissions.ocrReady {
+            return "Ready"
+        }
+        switch permissions.ocrState.lowercased() {
+        case "disabled", "disabled_by_environment":
+            return "Disabled"
+        case "permission_required":
+            return "Screen Recording Needed"
+        case "models_missing":
+            return "Models Missing"
+        default:
+            return "Unavailable"
+        }
+    }
+
+    private func ocrBadgeLevel(_ permissions: PermissionsPayload) -> LavaniaStatusLevel {
+        if permissions.ocrReady {
+            return .active
+        }
+        switch permissions.ocrState.lowercased() {
+        case "disabled", "disabled_by_environment":
+            return .neutral
+        case "permission_required":
+            return .warning
+        default:
+            return .offline
         }
     }
 

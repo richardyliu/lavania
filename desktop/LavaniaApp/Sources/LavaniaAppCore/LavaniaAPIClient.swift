@@ -55,6 +55,7 @@ public protocol LavaniaAPIClientProtocol: Sendable {
     func purgeVault(confirm: Bool) async throws -> PrivacyPurgePayload
     func pauseCapture() async throws -> CaptureTogglePayload
     func resumeCapture() async throws -> CaptureTogglePayload
+    func toggleLocalOCR(enabled: Bool) async throws -> PermissionsPayload
     func fetchMCPClients() async throws -> MCPClientsPayload
     func installMCPClient(_ clientId: String) async throws -> MCPInstallPayload
     func triggerModelBuild() async throws -> ModelBuildPayload
@@ -124,6 +125,20 @@ public protocol LavaniaAPIClientProtocol: Sendable {
 }
 
 public extension LavaniaAPIClientProtocol {
+    func toggleLocalOCR(enabled: Bool) async throws -> PermissionsPayload {
+        PermissionsPayload(
+            accessibility: true,
+            screenRecording: true,
+            ocrReady: enabled,
+            ocrBackend: "paddle",
+            ocrState: enabled ? "ready" : "disabled",
+            ocrEnabled: enabled,
+            ocrRuntimeAvailable: true,
+            ocrModelsAvailable: true,
+            ocrDetail: enabled ? "ready" : "disabled in capture settings"
+        )
+    }
+
     func pullEdge(
         dryRun: Bool = true,
         tier: String? = nil,
@@ -266,6 +281,10 @@ public extension LavaniaAPIClientProtocol {
 }
 
 // MARK: - Request Bodies
+
+private struct OcrToggleRequest: Encodable, Sendable {
+    let enabled: Bool
+}
 
 private struct HardwareTierRequest: Encodable, Sendable {
     let tier: String
@@ -715,6 +734,14 @@ public final class LavaniaAPIClient: LavaniaAPIClientProtocol, Sendable {
 
     public func resumeCapture() async throws -> CaptureTogglePayload {
         try await send(method: "POST", path: "/capture/resume")
+    }
+
+    public func toggleLocalOCR(enabled: Bool) async throws -> PermissionsPayload {
+        try await send(
+            method: "POST",
+            path: "/desktop/ocr/toggle",
+            body: OcrToggleRequest(enabled: enabled)
+        )
     }
 
     public func fetchMCPClients() async throws -> MCPClientsPayload {

@@ -154,6 +154,20 @@ public final class AppState {
         }
     }
 
+    public func setLocalOCREnabled(_ enabled: Bool) async {
+        await performAction { [self] in
+            let updated = try await client.toggleLocalOCR(enabled: enabled)
+            if enabled {
+                infoBanner = updated.ocrReady
+                    ? "Local on-device OCR enabled and ready (\(updated.ocrBackend))."
+                    : "Local on-device OCR enabled in settings (\(updated.ocrDetail.isEmpty ? updated.ocrState : updated.ocrDetail))."
+            } else {
+                infoBanner = "Local on-device OCR disabled."
+            }
+            await refreshOverviewSilently()
+        }
+    }
+
     public func setHardwareTier(_ tier: String) async {
         await performAction { [self] in
             let updated = try await client.setHardwareTier(tier)

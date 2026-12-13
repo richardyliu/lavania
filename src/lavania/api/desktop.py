@@ -167,6 +167,15 @@ class PrivacyPurgeVaultRequest(BaseModel):
     )
 
 
+class OcrToggleRequest(BaseModel):
+    """Request body for enabling or disabling local on-device OCR fallback."""
+
+    enabled: bool = Field(
+        ...,
+        description="Whether to enable local on-device OCR fallback in capture settings.",
+    )
+
+
 # ── Internal helpers ────────────────────────────────────────────────────────
 
 
@@ -499,6 +508,11 @@ def _build_permissions_payload(cfg: Config) -> dict[str, Any]:
         "screen_recording": screen_rec,
         "ocr_ready": bool(ocr_info.ready),
         "ocr_backend": str(ocr_backend),
+        "ocr_state": str(ocr_info.state),
+        "ocr_enabled": bool(ocr_info.enabled),
+        "ocr_runtime_available": bool(ocr_info.runtime_available),
+        "ocr_models_available": bool(ocr_info.models_available),
+        "ocr_detail": str(ocr_info.detail or ""),
     }
 
 
@@ -1219,6 +1233,29 @@ def install_mcp_client(client_id: str) -> ApiResponse:
             detail=f"Unknown MCP client '{client_id}'. Supported clients: {supported}.",
         )
     return ApiResponse(data=_install_mcp_client(client_id))
+
+
+@desktop_router.post("/desktop/ocr/toggle", response_model=ApiResponse, tags=["desktop"])
+def toggle_desktop_ocr(body: OcrToggleRequest) -> ApiResponse:
+    """Enable or disable local on-device OCR fallback in config.toml."""
+    from .. import config as config_mod
+    from .. import ocr_setup
+    from . import routes as api_routes
+
+    cfg = _get_cfg()
+    tier = cfg.capture.ocr_tier if cfg.capture.ocr_tier in ocr_setup.VALID_TIERS else "tiny"
+    ocr_setup.save_ocr_config(
+        enabled=body.enabled,
+        tier=tier,
+        config_path=paths.config_file(),
+        policy="enabled" if body.enabled else "disabled",
+    )
+    updated_cfg = config_mod.load()
+    if api_routes._cfg is not None:  # noqa: SLF001 - keep live daemon config in sync
+        api_routes._cfg.capture.enable_ocr_fallback = updated_cfg.capture.enable_ocr_fallback
+        api_routes._cfg.capture.ocr_policy = updated_cfg.capture.ocr_policy
+        api_routes._cfg.capture.ocr_tier = updated_cfg.capture.ocr_tier
+    return ApiResponse(data=_build_permissions_payload(updated_cfg))
 
 
 @desktop_router.post("/desktop/model/build", response_model=ApiResponse, tags=["desktop"])

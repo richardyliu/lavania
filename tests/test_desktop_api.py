@@ -128,7 +128,17 @@ def test_desktop_overview_returns_complete_aggregated_schema(
     assert all(isinstance(counts[k], int) for k in ("points", "lines", "faces", "volumes", "root"))
 
     perms = data["permissions"]
-    assert set(perms.keys()) == {"accessibility", "screen_recording", "ocr_ready", "ocr_backend"}
+    assert set(perms.keys()) == {
+        "accessibility",
+        "screen_recording",
+        "ocr_ready",
+        "ocr_backend",
+        "ocr_state",
+        "ocr_enabled",
+        "ocr_runtime_available",
+        "ocr_models_available",
+        "ocr_detail",
+    }
     assert isinstance(perms["accessibility"], bool)
     assert isinstance(perms["screen_recording"], bool)
     assert isinstance(perms["ocr_ready"], bool)

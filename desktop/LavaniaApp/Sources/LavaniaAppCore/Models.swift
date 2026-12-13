@@ -453,17 +453,56 @@ public struct PermissionsPayload: Codable, Sendable, Equatable {
     public let screenRecording: Bool
     public let ocrReady: Bool
     public let ocrBackend: String
+    public let ocrState: String
+    public let ocrEnabled: Bool
+    public let ocrRuntimeAvailable: Bool
+    public let ocrModelsAvailable: Bool
+    public let ocrDetail: String
 
     public init(
         accessibility: Bool,
         screenRecording: Bool,
         ocrReady: Bool,
-        ocrBackend: String
+        ocrBackend: String,
+        ocrState: String = "",
+        ocrEnabled: Bool? = nil,
+        ocrRuntimeAvailable: Bool? = nil,
+        ocrModelsAvailable: Bool? = nil,
+        ocrDetail: String = ""
     ) {
         self.accessibility = accessibility
         self.screenRecording = screenRecording
         self.ocrReady = ocrReady
         self.ocrBackend = ocrBackend
+        self.ocrState = ocrState.isEmpty ? (ocrReady ? "ready" : "unavailable") : ocrState
+        self.ocrEnabled = ocrEnabled ?? ocrReady
+        self.ocrRuntimeAvailable = ocrRuntimeAvailable ?? (ocrBackend != "unavailable")
+        self.ocrModelsAvailable = ocrModelsAvailable ?? ocrReady
+        self.ocrDetail = ocrDetail
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let accessibility = try container.decode(Bool.self, forKey: .accessibility)
+        let screenRecording = try container.decode(Bool.self, forKey: .screenRecording)
+        let ocrReady = try container.decode(Bool.self, forKey: .ocrReady)
+        let ocrBackend = try container.decode(String.self, forKey: .ocrBackend)
+        let ocrState = try container.decodeIfPresent(String.self, forKey: .ocrState) ?? ""
+        let ocrEnabled = try container.decodeIfPresent(Bool.self, forKey: .ocrEnabled)
+        let ocrRuntimeAvailable = try container.decodeIfPresent(Bool.self, forKey: .ocrRuntimeAvailable)
+        let ocrModelsAvailable = try container.decodeIfPresent(Bool.self, forKey: .ocrModelsAvailable)
+        let ocrDetail = try container.decodeIfPresent(String.self, forKey: .ocrDetail) ?? ""
+        self.init(
+            accessibility: accessibility,
+            screenRecording: screenRecording,
+            ocrReady: ocrReady,
+            ocrBackend: ocrBackend,
+            ocrState: ocrState,
+            ocrEnabled: ocrEnabled,
+            ocrRuntimeAvailable: ocrRuntimeAvailable,
+            ocrModelsAvailable: ocrModelsAvailable,
+            ocrDetail: ocrDetail
+        )
     }
 }
 

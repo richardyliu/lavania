@@ -871,6 +871,48 @@
         }
       }
     },
+    "/desktop/ocr/toggle": {
+      "post": {
+        "tags": [
+          "desktop"
+        ],
+        "summary": "Toggle Desktop Ocr",
+        "description": "Enable or disable local on-device OCR fallback in config.toml.",
+        "operationId": "toggle_desktop_ocr_desktop_ocr_toggle_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OcrToggleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/desktop/model/build": {
       "post": {
         "tags": [
@@ -2953,6 +2995,21 @@
         ],
         "title": "MobileEventIngestBody",
         "description": "One owner-initiated observation from a paired Lavania companion."
+      },
+      "OcrToggleRequest": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "Whether to enable local on-device OCR fallback in capture settings."
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "title": "OcrToggleRequest",
+        "description": "Request body for enabling or disabling local on-device OCR fallback."
       },
       "PlaybookToggleRequest": {
         "properties": {
