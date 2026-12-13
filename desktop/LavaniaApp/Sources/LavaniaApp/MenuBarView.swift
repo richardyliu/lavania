@@ -24,6 +24,11 @@ struct MenuBarView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            if !appState.pendingKnocks.isEmpty {
+                pendingKnocksSection
+                Divider()
+            }
+
             headerSection
 
             hardwarePillSection
@@ -46,11 +51,164 @@ struct MenuBarView: View {
             footerSection
         }
         .padding(14)
-        .frame(width: 320)
+        .frame(width: 344)
         .task {
             if appState.overview == nil {
                 await appState.refreshAll()
+            } else {
+                await appState.refreshKnocks()
             }
+        }
+    }
+
+    private var pendingKnocksSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "exclamationmark.shield.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.orange)
+                Text("Agent Knock Request\(appState.pendingKnocks.count == 1 ? "" : "s")")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.primary)
+                PillTag(
+                    text: "\(appState.pendingKnocks.count) pending",
+                    tint: .orange
+                )
+                Spacer(minLength: 4)
+                Button("Manage") {
+                    appState.selectedSection = .agents
+                    openMainWindow()
+                }
+                .buttonStyle(.borderless)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.orange)
+            }
+
+            if appState.pendingKnocks.count > 2 {
+                ScrollView {
+                    VStack(spacing: 8) {
+                        ForEach(appState.pendingKnocks, id: \.id) { knock in
+                            pendingKnockCard(knock)
+                        }
+                    }
+                }
+                .frame(maxHeight: 240)
+            } else {
+                VStack(spacing: 8) {
+                    ForEach(appState.pendingKnocks, id: \.id) { knock in
+                        pendingKnockCard(knock)
+                    }
+                }
+            }
+        }
+    }
+
+    private func pendingKnockCard(_ knock: KnockRequest) -> some View {
+        let remainingSecs = Int(max(0, knock.remainingSeconds.rounded()))
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 6) {
+                Text(knock.agentName.isEmpty ? knock.agentId : knock.agentName)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+
+                PillTag(
+                    text: domainDisplayName(knock.requestedDomain),
+                    systemImage: "lock.open",
+                    tint: .orange
+                )
+
+                Spacer(minLength: 4)
+
+                Text("\(remainingSecs)s")
+                    .font(.caption2.weight(.bold).monospacedDigit())
+                    .foregroundStyle(remainingSecs <= 15 ? .red : .orange)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(
+                        Capsule()
+                            .fill((remainingSecs <= 15 ? Color.red : Color.orange).opacity(0.14))
+                    )
+            }
+
+            if !knock.queryPreview.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text(knock.queryPreview)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            HStack(spacing: 6) {
+                Button {
+                    Task {
+                        await appState.decideKnock(knockId: knock.id, decision: "approved_once")
+                    }
+                } label: {
+                    Text("Allow Once")
+                        .font(.caption2.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                .disabled(appState.isBusyAction)
+
+                Button {
+                    Task {
+                        await appState.decideKnock(knockId: knock.id, decision: "approved_domain")
+                    }
+                } label: {
+                    Text("Allow Domain")
+                        .font(.caption2.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .tint(.green)
+                .controlSize(.small)
+                .disabled(appState.isBusyAction)
+
+                Button(role: .destructive) {
+                    Task {
+                        await appState.decideKnock(knockId: knock.id, decision: "denied")
+                    }
+                } label: {
+                    Text("Deny")
+                        .font(.caption2.weight(.semibold))
+                }
+                .buttonStyle(.bordered)
+                .tint(.red)
+                .controlSize(.small)
+                .disabled(appState.isBusyAction)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color.orange.opacity(0.10))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(Color.orange.opacity(0.55), lineWidth: 1.25)
+        )
+    }
+
+    private func domainDisplayName(_ domain: String) -> String {
+        switch domain.lowercased() {
+        case "work":
+            return "Work"
+        case "personal":
+            return "Personal"
+        case "calendar":
+            return "Calendar"
+        case "health":
+            return "Health"
+        case "playbooks":
+            return "Playbooks"
+        case "raw_captures":
+            return "Raw Captures"
+        default:
+            return domain.replacingOccurrences(of: "_", with: " ").capitalized
         }
     }
 

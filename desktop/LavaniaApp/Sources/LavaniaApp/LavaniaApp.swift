@@ -75,7 +75,21 @@ struct LavaniaDesktopApp: App {
         MenuBarExtra {
             MenuBarView(appState: appState)
         } label: {
-            Label("Lavania", systemImage: menuBarSymbolName)
+            if !appState.pendingKnocks.isEmpty {
+                HStack(spacing: 4) {
+                    Image(systemName: "exclamationmark.shield.fill")
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.black, .orange)
+                    Text("\(appState.pendingKnocks.count)")
+                        .font(.caption2.weight(.bold).monospacedDigit())
+                        .foregroundStyle(.orange)
+                }
+                .accessibilityLabel(
+                    "Lavania: \(appState.pendingKnocks.count) pending agent knock request\(appState.pendingKnocks.count == 1 ? "" : "s")"
+                )
+            } else {
+                Label("Lavania", systemImage: menuBarSymbolName)
+            }
         }
         .menuBarExtraStyle(.window)
     }
@@ -117,6 +131,20 @@ private struct MainWindowView: View {
             .background(LavaniaTheme.subtleSurface)
             .toolbar {
                 ToolbarItemGroup(placement: .automatic) {
+                    if !appState.pendingKnocks.isEmpty {
+                        Button {
+                            appState.selectedSection = .agents
+                        } label: {
+                            StatusBadge(
+                                text: "\(appState.pendingKnocks.count) Pending Knock\(appState.pendingKnocks.count == 1 ? "" : "s")",
+                                level: .warning,
+                                systemImage: "exclamationmark.shield.fill"
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .help("Review pending visitor agent knock requests")
+                    }
+
                     StatusBadge(
                         text: LavaniaTheme.statusLabel(
                             daemonReachable: appState.daemonReachable,
@@ -161,7 +189,7 @@ private struct MainWindowView: View {
             }
         }
         .task {
-            appState.startPolling(intervalSeconds: 5)
+            appState.startPolling(intervalSeconds: 3)
             await appState.refreshAll()
         }
     }
