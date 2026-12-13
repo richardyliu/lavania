@@ -118,6 +118,18 @@ def test_intel_crypto_audit_exceptions_match_narrow_usage() -> None:
             "from cryptography.hazmat.primitives.ciphers.aead import AESGCM",
         ),
         (
+            "src/lavania/portability/vault_bundle.py",
+            "from cryptography.exceptions import InvalidTag",
+        ),
+        (
+            "src/lavania/portability/vault_bundle.py",
+            "from cryptography.hazmat.primitives.ciphers.aead import AESGCM",
+        ),
+        (
+            "src/lavania/portability/vault_bundle.py",
+            "from cryptography.hazmat.primitives.kdf.scrypt import Scrypt",
+        ),
+        (
             "src/lavania/privacy/vault.py",
             "from cryptography.fernet import Fernet, InvalidToken",
         ),
