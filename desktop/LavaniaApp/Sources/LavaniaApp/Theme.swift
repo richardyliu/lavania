@@ -42,7 +42,7 @@ enum LavaniaTheme {
     }
 
     static var subtleSurface: Color {
-        Color(nsColor: .underPageBackgroundColor)
+        Color(nsColor: .windowBackgroundColor)
     }
 
     static var codeSurface: Color {
@@ -170,14 +170,15 @@ struct StatusBadge: View {
                 .foregroundStyle(.primary)
                 .lineLimit(1)
         }
-        .padding(.horizontal, 9)
+        .padding(.horizontal, 10)
         .padding(.vertical, 4)
+        .fixedSize(horizontal: true, vertical: false)
         .background(
-            RoundedRectangle(cornerRadius: LavaniaTheme.pillCornerRadius, style: .continuous)
+            Capsule(style: .continuous)
                 .fill(level.badgeBackground)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: LavaniaTheme.pillCornerRadius, style: .continuous)
+            Capsule(style: .continuous)
                 .strokeBorder(level.badgeBorder, lineWidth: 1)
         )
     }
@@ -200,14 +201,15 @@ struct PillTag: View {
                 .foregroundStyle(.primary)
                 .lineLimit(1)
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 9)
         .padding(.vertical, 4)
+        .fixedSize(horizontal: true, vertical: false)
         .background(
-            RoundedRectangle(cornerRadius: LavaniaTheme.pillCornerRadius, style: .continuous)
+            Capsule(style: .continuous)
                 .fill(tint.opacity(0.10))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: LavaniaTheme.pillCornerRadius, style: .continuous)
+            Capsule(style: .continuous)
                 .strokeBorder(tint.opacity(0.24), lineWidth: 1)
         )
     }

@@ -5,18 +5,30 @@ import SwiftUI
 @main
 struct LavaniaDesktopApp: App {
     @State private var appState = AppState()
+    @State private var isSidebarVisible = true
 
     var body: some Scene {
         WindowGroup("Lavania", id: "main") {
-            MainWindowView(appState: appState)
+            MainWindowView(appState: appState, isSidebarVisible: $isSidebarVisible)
                 .frame(minWidth: 1020, minHeight: 680)
         }
+        .windowStyle(.titleBar)
+        .windowToolbarStyle(.unified(showsTitle: true))
         .defaultSize(width: 1180, height: 760)
         .commands {
             CommandGroup(replacing: .appInfo) {
                 Button("About Lavania & Licenses") {
                     appState.selectedSection = .licenses
                 }
+            }
+
+            CommandGroup(replacing: .sidebar) {
+                Button(isSidebarVisible ? "Hide Sidebar" : "Show Sidebar") {
+                    withAnimation(.easeOut(duration: 0.15)) {
+                        isSidebarVisible.toggle()
+                    }
+                }
+                .keyboardShortcut("s", modifiers: [.command, .option])
             }
 
             CommandMenu("Runtime") {
@@ -110,12 +122,20 @@ struct LavaniaDesktopApp: App {
 
 private struct MainWindowView: View {
     @Bindable var appState: AppState
+    @Binding var isSidebarVisible: Bool
 
     var body: some View {
-        NavigationSplitView {
-            SidebarView(appState: appState)
-                .navigationSplitViewColumnWidth(min: 210, ideal: 235, max: 280)
-        } detail: {
+        HStack(spacing: 0) {
+            HStack(spacing: 0) {
+                SidebarView(appState: appState)
+                    .frame(width: 232)
+                Divider()
+            }
+            .frame(width: isSidebarVisible ? 233 : 0, alignment: .trailing)
+            .clipped()
+            .allowsHitTesting(isSidebarVisible)
+            .accessibilityHidden(!isSidebarVisible)
+
             VStack(spacing: 0) {
                 if appState.errorBanner != nil || appState.infoBanner != nil {
                     BannerStrip(
@@ -127,65 +147,96 @@ private struct MainWindowView: View {
 
                 detailContent
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .transaction { transaction in
+                        transaction.animation = nil
+                    }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(LavaniaTheme.subtleSurface)
-            .toolbar {
-                ToolbarItemGroup(placement: .automatic) {
-                    if !appState.pendingKnocks.isEmpty {
-                        Button {
-                            appState.selectedSection = .agents
-                        } label: {
-                            StatusBadge(
-                                text: "\(appState.pendingKnocks.count) Pending Knock\(appState.pendingKnocks.count == 1 ? "" : "s")",
-                                level: .warning,
-                                systemImage: "exclamationmark.shield.fill"
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .help("Review pending visitor agent knock requests")
+        }
+        .clipped()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .navigationTitle(appState.selectedSection.title)
+        .toolbar {
+            ToolbarItem(placement: .navigation) {
+                Button {
+                    withAnimation(.easeOut(duration: 0.15)) {
+                        isSidebarVisible.toggle()
                     }
-
-                    StatusBadge(
-                        text: LavaniaTheme.statusLabel(
-                            daemonReachable: appState.daemonReachable,
-                            overview: appState.overview
-                        ),
-                        level: LavaniaTheme.statusLevel(
-                            daemonReachable: appState.daemonReachable,
-                            overview: appState.overview
-                        )
+                } label: {
+                    Label(
+                        isSidebarVisible ? "Hide Sidebar" : "Show Sidebar",
+                        systemImage: "sidebar.leading"
                     )
+                }
+                .help(isSidebarVisible ? "Hide sidebar (⌥⌘S)" : "Show sidebar (⌥⌘S)")
+            }
 
-                    if appState.daemonReachable {
-                        Button {
-                            Task {
-                                await appState.toggleCapturePause()
-                            }
-                        } label: {
-                            Label(
-                                appState.overview?.capturePaused == true ? "Resume" : "Pause",
-                                systemImage: appState.overview?.capturePaused == true ? "play.fill" : "pause.fill"
+            if !appState.pendingKnocks.isEmpty {
+                ToolbarItem(placement: .automatic) {
+                    Button {
+                        appState.selectedSection = .agents
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "exclamationmark.shield.fill")
+                                .foregroundStyle(.orange)
+                            Text(
+                                "\(appState.pendingKnocks.count) Pending Knock\(appState.pendingKnocks.count == 1 ? "" : "s")"
                             )
+                            .font(.caption.weight(.semibold))
+                            .lineLimit(1)
                         }
-                        .disabled(appState.isBusyAction)
-                        .help(appState.overview?.capturePaused == true ? "Resume local capture" : "Pause local capture")
+                        .padding(.horizontal, 8)
+                        .fixedSize()
                     }
+                    .help("Review pending visitor agent knock requests")
+                }
+            }
 
+            ToolbarItem(placement: .automatic) {
+                ToolbarStatusIndicator(
+                    text: LavaniaTheme.statusLabel(
+                        daemonReachable: appState.daemonReachable,
+                        overview: appState.overview
+                    ),
+                    level: LavaniaTheme.statusLevel(
+                        daemonReachable: appState.daemonReachable,
+                        overview: appState.overview
+                    )
+                )
+                .help("Lavania local daemon and capture status")
+            }
+
+            ToolbarItemGroup(placement: .primaryAction) {
+                if appState.daemonReachable {
                     Button {
                         Task {
-                            await appState.refreshAll()
+                            await appState.toggleCapturePause()
                         }
                     } label: {
-                        if appState.isLoading {
-                            ProgressView()
-                                .controlSize(.small)
-                        } else {
-                            Label("Refresh", systemImage: "arrow.clockwise")
-                        }
+                        Label(
+                            appState.overview?.capturePaused == true ? "Resume" : "Pause",
+                            systemImage: appState.overview?.capturePaused == true ? "play.fill" : "pause.fill"
+                        )
                     }
-                    .disabled(appState.isLoading)
-                    .help("Refresh daemon, edge sidecar, and privacy status")
+                    .disabled(appState.isBusyAction)
+                    .help(appState.overview?.capturePaused == true ? "Resume local capture" : "Pause local capture")
                 }
+
+                Button {
+                    Task {
+                        await appState.refreshAll()
+                    }
+                } label: {
+                    if appState.isLoading {
+                        ProgressView()
+                            .controlSize(.small)
+                    } else {
+                        Label("Refresh", systemImage: "arrow.clockwise")
+                    }
+                }
+                .disabled(appState.isLoading)
+                .help("Refresh daemon, edge sidecar, and privacy status")
             }
         }
         .task {
@@ -223,13 +274,33 @@ private struct MainWindowView: View {
     }
 }
 
+private struct ToolbarStatusIndicator: View {
+    let text: String
+    let level: LavaniaStatusLevel
+
+    var body: some View {
+        HStack(spacing: 6) {
+            StatusDot(level: level, size: 7)
+            Text(text)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 4)
+        .fixedSize()
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Capture status: \(text)")
+    }
+}
+
 private struct BannerStrip: View {
     let errorBanner: String?
     let infoBanner: String?
     let onDismiss: () -> Void
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: 8) {
             if let errorBanner, !errorBanner.isEmpty {
                 bannerRow(
                     message: errorBanner,
@@ -245,6 +316,9 @@ private struct BannerStrip: View {
                 )
             }
         }
+        .padding(.horizontal, LavaniaTheme.pagePadding)
+        .padding(.top, 12)
+        .padding(.bottom, 4)
     }
 
     private func bannerRow(message: String, systemImage: String, tint: Color) -> some View {
@@ -267,11 +341,15 @@ private struct BannerStrip: View {
             .foregroundStyle(.secondary)
             .help("Dismiss notification")
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(tint.opacity(0.12))
-        .overlay(alignment: .bottom) {
-            Divider()
-        }
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(tint.opacity(0.11))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(tint.opacity(0.26), lineWidth: 1)
+        )
     }
 }

@@ -263,7 +263,7 @@ struct PlaybooksView: View {
                 }
             }
         }
-        .background(LavaniaTheme.cardBackground.opacity(0.6))
+        .background(LavaniaTheme.cardBackground.opacity(0.6), ignoresSafeAreaEdges: [])
     }
 
     private func playbookRow(_ playbook: PlaybookItem) -> some View {

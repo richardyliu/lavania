@@ -414,7 +414,7 @@ struct AskLavaniaView: View {
         }
         .padding(.horizontal, LavaniaTheme.pagePadding)
         .padding(.vertical, 12)
-        .background(LavaniaTheme.cardBackground)
+        .background(LavaniaTheme.cardBackground, ignoresSafeAreaEdges: [])
     }
 
     private func submitInput() {
