@@ -1613,10 +1613,624 @@
           }
         }
       }
+    },
+    "/desktop/access/policies": {
+      "get": {
+        "tags": [
+          "desktop-wave2"
+        ],
+        "summary": "List all scoped MCP agent access policies",
+        "description": "Return every configured agent access policy without exposing raw tokens.",
+        "operationId": "desktop_list_access_policies_desktop_access_policies_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/desktop/access/policies/{agent_id}": {
+      "put": {
+        "tags": [
+          "desktop-wave2"
+        ],
+        "summary": "Create or update a scoped MCP agent access policy",
+        "description": "Persist domain scopes, receipt/write flags, lookback cap, and knock policy.",
+        "operationId": "desktop_upsert_access_policy_desktop_access_policies__agent_id__put",
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Agent Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessPolicyUpsertRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/desktop/access/policies/{agent_id}/token": {
+      "post": {
+        "tags": [
+          "desktop-wave2"
+        ],
+        "summary": "Issue or rotate a one-time scoped visitor token for an agent",
+        "description": "Issue a scoped ``lv_agt_*`` bearer token and return the plaintext value once.",
+        "operationId": "desktop_issue_access_token_desktop_access_policies__agent_id__token_post",
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Agent Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/desktop/access/policies/{agent_id}/revoke": {
+      "post": {
+        "tags": [
+          "desktop-wave2"
+        ],
+        "summary": "Immediately revoke an agent's scoped visitor token",
+        "description": "Revoke an agent's token hash and transition its status to 'revoked'.",
+        "operationId": "desktop_revoke_access_policy_desktop_access_policies__agent_id__revoke_post",
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Agent Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/desktop/access/knocks": {
+      "get": {
+        "tags": [
+          "desktop-wave2"
+        ],
+        "summary": "List active pending knocks and recently resolved knock requests",
+        "description": "Return pending knocks with remaining TTL seconds plus recent knock decisions.",
+        "operationId": "desktop_list_knocks_desktop_access_knocks_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/desktop/access/knocks/demo": {
+      "post": {
+        "tags": [
+          "desktop-wave2"
+        ],
+        "summary": "Trigger a synthetic demo knock for testing live approval UX",
+        "description": "Create a non-blocking synthetic pending knock for Menu Bar and Desktop preview.",
+        "operationId": "desktop_trigger_demo_knock_desktop_access_knocks_demo_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/DemoKnockRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/desktop/access/knocks/{knock_id}/decide": {
+      "post": {
+        "tags": [
+          "desktop-wave2"
+        ],
+        "summary": "Approve or deny a pending Knock-to-Ask request",
+        "description": "Resolve a pending knock with 'approved_once', 'approved_domain', or 'denied'.",
+        "operationId": "desktop_decide_knock_desktop_access_knocks__knock_id__decide_post",
+        "parameters": [
+          {
+            "name": "knock_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Knock Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KnockDecideRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/desktop/access/audit": {
+      "get": {
+        "tags": [
+          "desktop-wave2"
+        ],
+        "summary": "List recent scoped MCP access audit log entries",
+        "description": "Return chronological access control audit entries (newest first).",
+        "operationId": "desktop_list_access_audit_desktop_access_audit_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "description": "Maximum number of recent audit log entries to return.",
+              "default": 50,
+              "title": "Limit"
+            },
+            "description": "Maximum number of recent audit log entries to return."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/desktop/portability/export-vault": {
+      "post": {
+        "tags": [
+          "desktop-wave2"
+        ],
+        "summary": "Export a passphrase-encrypted portable .lavania-vault bundle",
+        "description": "Package local memory, index snapshot, and vault keys into an encrypted bundle.",
+        "operationId": "desktop_export_encrypted_vault_desktop_portability_export_vault_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VaultExportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/desktop/portability/export-folder": {
+      "post": {
+        "tags": [
+          "desktop-wave2"
+        ],
+        "summary": "Export a human-readable, secret-scrubbed portable folder",
+        "description": "Export HUMAN.md, scrubbed memory, redacted snapshot, and shareable playbooks.",
+        "operationId": "desktop_export_readable_folder_desktop_portability_export_folder_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadableFolderExportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/desktop/portability/verify-vault": {
+      "post": {
+        "tags": [
+          "desktop-wave2"
+        ],
+        "summary": "Verify a .lavania-vault bundle passphrase and manifest checksums",
+        "description": "Decrypt and verify every manifest SHA-256 digest without mutating live data.",
+        "operationId": "desktop_verify_encrypted_vault_desktop_portability_verify_vault_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VaultVerifyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/desktop/portability/restore-vault": {
+      "post": {
+        "tags": [
+          "desktop-wave2"
+        ],
+        "summary": "Restore a verified .lavania-vault bundle into the local Lavania root",
+        "description": "Restore encrypted vault contents and Keychain keys after explicit confirmation.",
+        "operationId": "desktop_restore_encrypted_vault_desktop_portability_restore_vault_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VaultRestoreRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AccessPolicyUpsertRequest": {
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name",
+            "description": "Human-readable label for the external AI agent."
+          },
+          "allowed_domains": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 16
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allowed Domains",
+            "description": "Allowed context domains subset of ['work', 'personal', 'calendar', 'health', 'playbooks', 'raw_captures']."
+          },
+          "allow_receipts": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allow Receipts",
+            "description": "Whether this agent may read direct evidence receipts and verbatim quotes."
+          },
+          "allow_writes": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allow Writes",
+            "description": "Whether this agent may write or correct durable memory entries."
+          },
+          "max_lookback_days": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3650.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Lookback Days",
+            "description": "Optional lookback limit in days; pass null for unlimited history."
+          },
+          "knock_policy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Knock Policy",
+            "description": "Out-of-scope handling policy: 'knock', 'auto_deny', or 'auto_allow'."
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status",
+            "description": "Policy lifecycle status: 'active', 'paused', or 'revoked'."
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At",
+            "description": "Optional ISO-8601 expiration timestamp; pass null for no expiration."
+          }
+        },
+        "type": "object",
+        "title": "AccessPolicyUpsertRequest",
+        "description": "Request body for creating or updating a scoped MCP agent access policy."
+      },
       "ApiResponse": {
         "properties": {
           "success": {
@@ -1895,6 +2509,44 @@
         "title": "CaptureIngestBody",
         "description": "One capture frame pushed by a trusted Swift producer.\n\nThe Swift process owns Accessibility and Screen Recording permissions and\nsupplies the AX tree plus an optional focused-window screenshot. The daemon\nperforms enrichment and persistence. Fields align with the native\n``_build_capture`` output and degrade safely when optional data is absent."
       },
+      "DemoKnockRequest": {
+        "properties": {
+          "agent_id": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Agent Id",
+            "description": "Agent identifier shown on the synthetic knock request.",
+            "default": "cursor-agent"
+          },
+          "requested_domain": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Requested Domain",
+            "description": "Domain requested by the synthetic knock.",
+            "default": "health"
+          },
+          "tool_name": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Tool Name",
+            "description": "MCP tool name attributed to the synthetic knock.",
+            "default": "search"
+          },
+          "query_preview": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Query Preview",
+            "description": "Scrubbed query preview shown in the live approval banner.",
+            "default": "Check sleep quality and travel calendar correlation"
+          }
+        },
+        "type": "object",
+        "title": "DemoKnockRequest",
+        "description": "Optional request body for triggering a synthetic demo knock."
+      },
       "EdgePullRequest": {
         "properties": {
           "dry_run": {
@@ -2138,6 +2790,23 @@
         "type": "object",
         "title": "HealthEventsImportBody",
         "description": "Bounded atomic batch of normalized health changes."
+      },
+      "KnockDecideRequest": {
+        "properties": {
+          "decision": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Decision",
+            "description": "Decision: 'approved_once', 'approved_domain', or 'denied'."
+          }
+        },
+        "type": "object",
+        "required": [
+          "decision"
+        ],
+        "title": "KnockDecideRequest",
+        "description": "Request body for resolving a pending Knock-to-Ask request."
       },
       "MobileDevice": {
         "properties": {
@@ -2443,6 +3112,22 @@
         "title": "PrivacyTestRequest",
         "description": "Request body for dry-running the 3-layer privacy firewall in an ephemeral vault."
       },
+      "ReadableFolderExportRequest": {
+        "properties": {
+          "destination_dir": {
+            "type": "string",
+            "maxLength": 2048,
+            "title": "Destination Dir",
+            "description": "Absolute destination directory path for the human-readable export."
+          }
+        },
+        "type": "object",
+        "required": [
+          "destination_dir"
+        ],
+        "title": "ReadableFolderExportRequest",
+        "description": "Request body for exporting a human-readable scrubbed folder."
+      },
       "SourceImportRequest": {
         "properties": {
           "path": {
@@ -2506,6 +3191,87 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VaultExportRequest": {
+        "properties": {
+          "destination_path": {
+            "type": "string",
+            "maxLength": 2048,
+            "title": "Destination Path",
+            "description": "Absolute destination file path for the encrypted .lavania-vault bundle."
+          },
+          "passphrase": {
+            "type": "string",
+            "maxLength": 512,
+            "title": "Passphrase",
+            "description": "User passphrase (minimum 8 characters) protecting the bundle."
+          }
+        },
+        "type": "object",
+        "required": [
+          "destination_path",
+          "passphrase"
+        ],
+        "title": "VaultExportRequest",
+        "description": "Request body for exporting an encrypted portable ``.lavania-vault`` bundle."
+      },
+      "VaultRestoreRequest": {
+        "properties": {
+          "bundle_path": {
+            "type": "string",
+            "maxLength": 2048,
+            "title": "Bundle Path",
+            "description": "Absolute path to the .lavania-vault file to restore."
+          },
+          "passphrase": {
+            "type": "string",
+            "maxLength": 512,
+            "title": "Passphrase",
+            "description": "Passphrase used to decrypt and verify the bundle."
+          },
+          "confirm": {
+            "type": "boolean",
+            "title": "Confirm",
+            "description": "Must be explicitly set to true to confirm vault restoration.",
+            "default": false
+          },
+          "overwrite": {
+            "type": "boolean",
+            "title": "Overwrite",
+            "description": "Whether to replace existing data after saving a safety backup.",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "bundle_path",
+          "passphrase"
+        ],
+        "title": "VaultRestoreRequest",
+        "description": "Request body for restoring a verified ``.lavania-vault`` bundle."
+      },
+      "VaultVerifyRequest": {
+        "properties": {
+          "bundle_path": {
+            "type": "string",
+            "maxLength": 2048,
+            "title": "Bundle Path",
+            "description": "Absolute path to the .lavania-vault file to verify."
+          },
+          "passphrase": {
+            "type": "string",
+            "maxLength": 512,
+            "title": "Passphrase",
+            "description": "Passphrase used to decrypt and verify the bundle."
+          }
+        },
+        "type": "object",
+        "required": [
+          "bundle_path",
+          "passphrase"
+        ],
+        "title": "VaultVerifyRequest",
+        "description": "Request body for verifying an encrypted ``.lavania-vault`` bundle."
       }
     },
     "securitySchemes": {

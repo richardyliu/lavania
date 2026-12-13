@@ -84,6 +84,9 @@ def _install_fake_module(
     for key, value in attrs.items():
         setattr(mod, key, value)
     monkeypatch.setitem(sys.modules, module_name, mod)
+    if len(parts) > 1:
+        parent_pkg = sys.modules[".".join(parts[:-1])]
+        monkeypatch.setattr(parent_pkg, parts[-1], mod, raising=False)
     return mod
 
 
@@ -753,3 +756,266 @@ def test_portability_vault_export_folder_verify_and_restore_roundtrip(
     assert rest_data["vault_keys_restored"] is True
     assert rest_data["pseudonym_rows_verified"] == 14
     assert len(recorded_restore) == 1
+
+
+# ── Zero-mock live integration against mounted build_api_app() & CLI ────────
+
+
+def test_mounted_build_api_app_zero_mock_wave2_sovereignty_end_to_end(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Exercise the real mounted build_api_app() with real SQLite, policies, knocks, and vault."""
+    root = tmp_path / "lavania-root"
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    memory_dir = root / "memory"
+    memory_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+
+    human_md = root / "HUMAN.md"
+    human_md.write_text("# Human Profile\nFocuses on local-first systems.\n", encoding="utf-8")
+    human_md.chmod(0o600)
+
+    config_toml = root / "config.toml"
+    config_toml.write_text('[mcp]\nhost = "127.0.0.1"\nport = 8742\n', encoding="utf-8")
+    config_toml.chmod(0o600)
+
+    note_md = memory_dir / "work-notes.md"
+    note_md.write_text(
+        "# Work Notes\nMet [PERSON_0001] to review Wave 2 release.\n",
+        encoding="utf-8",
+    )
+    note_md.chmod(0o600)
+
+    monkeypatch.setenv("LAVANIA_ROOT", str(root))
+    monkeypatch.setenv(LOCAL_API_TOKEN_ENV, _OWNER_TOKEN)
+    monkeypatch.setenv("LAVANIA_LLM_MOCK", "1")
+
+    # Opening a real connection via fts.cursor() must create Wave 2 access tables automatically.
+    with fts.cursor() as conn:
+        tables = {
+            str(row[0])
+            for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+        }
+        assert {"agent_access_policies", "knock_requests", "agent_access_audit"} <= tables
+
+    app = build_api_app()
+    unauth = TestClient(app, headers={"host": "127.0.0.1:8742"})
+    owner = TestClient(
+        app,
+        headers={
+            "host": "127.0.0.1:8742",
+            "Authorization": f"Bearer {_OWNER_TOKEN}",
+        },
+    )
+
+    # 1. Unauthenticated requests rejected with 401.
+    assert unauth.get("/desktop/access/policies").status_code == 401
+    assert (
+        unauth.post(
+            "/desktop/portability/export-folder",
+            json={"destination_dir": str(tmp_path / "blocked-export")},
+        ).status_code
+        == 401
+    )
+
+    # 2. Owner lists seeded default policies and updates cursor-agent.
+    policies_res = owner.get("/desktop/access/policies")
+    assert policies_res.status_code == 200
+    policies = policies_res.json()["data"]["policies"]
+    policy_ids = {p["agent_id"] for p in policies}
+    assert {"claude-code", "cursor-agent"} <= policy_ids
+
+    put_res = owner.put(
+        "/desktop/access/policies/cursor-agent",
+        json={
+            "display_name": "Cursor Agent Live",
+            "allowed_domains": ["work", "playbooks"],
+            "allow_receipts": True,
+            "allow_writes": False,
+            "max_lookback_days": 14,
+            "knock_policy": "knock",
+            "status": "active",
+        },
+    )
+    assert put_res.status_code == 200
+    assert put_res.json()["data"]["policy"]["display_name"] == "Cursor Agent Live"
+
+    # 3. Issue a real scoped lv_agt_* token and prove it is blocked with 403 on /desktop/*.
+    tok_res = owner.post("/desktop/access/policies/cursor-agent/token")
+    assert tok_res.status_code == 200
+    issued_token = tok_res.json()["data"]["token"]
+    assert issued_token.startswith("lv_agt_")
+    assert tok_res.json()["data"]["policy"]["has_token"] is True
+
+    visitor_headers = {"Authorization": f"Bearer {issued_token}"}
+    for method, route, payload in (
+        ("GET", "/desktop/access/policies", None),
+        ("GET", "/desktop/access/knocks", None),
+        ("GET", "/desktop/access/audit", None),
+        (
+            "POST",
+            "/desktop/portability/export-folder",
+            {"destination_dir": str(tmp_path / "visitor-blocked")},
+        ),
+    ):
+        visitor_res = unauth.request(method, route, json=payload, headers=visitor_headers)
+        assert visitor_res.status_code == 403
+
+    # 4. Trigger real demo knock, list it, approve domain, and check audit trail.
+    demo_res = owner.post(
+        "/desktop/access/knocks/demo",
+        json={
+            "agent_id": "cursor-agent",
+            "requested_domain": "health",
+            "tool_name": "query_health_metrics",
+            "query_preview": "Check sleep duration trend",
+        },
+    )
+    assert demo_res.status_code == 200
+    knock_id = demo_res.json()["data"]["knock"]["id"]
+
+    knocks_res = owner.get("/desktop/access/knocks")
+    assert knocks_res.status_code == 200
+    pending_ids = {k["id"] for k in knocks_res.json()["data"]["pending"]}
+    assert knock_id in pending_ids
+
+    decide_res = owner.post(
+        f"/desktop/access/knocks/{knock_id}/decide",
+        json={"decision": "approved_domain"},
+    )
+    assert decide_res.status_code == 200
+    assert decide_res.json()["data"]["knock"]["status"] == "approved_domain"
+
+    # approved_domain must persist the newly granted domain and move knock to recent.
+    knocks_after = owner.get("/desktop/access/knocks")
+    assert knocks_after.status_code == 200
+    assert knock_id not in {k["id"] for k in knocks_after.json()["data"]["pending"]}
+    assert knock_id in {k["id"] for k in knocks_after.json()["data"]["recent"]}
+
+    refreshed_policies = {
+        p["agent_id"]: p for p in owner.get("/desktop/access/policies").json()["data"]["policies"]
+    }
+    assert "health" in refreshed_policies["cursor-agent"]["allowed_domains"]
+
+    # Exercise real AccessEnforcer against the updated policy so a real audit row is logged.
+    from lavania.access import AccessEnforcer, get_policy
+
+    with fts.cursor() as conn:
+        cursor_policy = get_policy(conn, "cursor-agent")
+        assert cursor_policy is not None
+        enforced = AccessEnforcer.check(
+            "query_health_metrics",
+            domain="health",
+            query_preview="Check sleep duration trend",
+            conn=conn,
+            policy=cursor_policy,
+        )
+        assert enforced.allowed is True
+
+    audit_res = owner.get("/desktop/access/audit?limit=10")
+    assert audit_res.status_code == 200
+    audit_entries = audit_res.json()["data"]["entries"]
+    assert any(
+        entry["agent_id"] == "cursor-agent"
+        and entry["tool_name"] == "query_health_metrics"
+        and entry["domain"] == "health"
+        and entry["decision"] == "allowed"
+        for entry in audit_entries
+    )
+
+    # 5. Revoke policy cleanly.
+    rev_res = owner.post("/desktop/access/policies/cursor-agent/revoke")
+    assert rev_res.status_code == 200
+    assert rev_res.json()["data"]["policy"]["status"] == "revoked"
+    assert rev_res.json()["data"]["policy"]["has_token"] is False
+
+    # 6. Export encrypted .lavania-vault, verify (ok + wrong passphrase 403), and restore.
+    bundle_path = tmp_path / "live-backup.lavania-vault"
+    passphrase = "live-integration-passphrase"
+
+    exp_res = owner.post(
+        "/desktop/portability/export-vault",
+        json={"destination_path": str(bundle_path), "passphrase": passphrase},
+    )
+    assert exp_res.status_code == 200
+    assert bundle_path.is_file()
+    assert (bundle_path.stat().st_mode & 0o777) == 0o600
+    assert exp_res.json()["data"]["file_count"] >= 3
+
+    ver_ok = owner.post(
+        "/desktop/portability/verify-vault",
+        json={"bundle_path": str(bundle_path), "passphrase": passphrase},
+    )
+    assert ver_ok.status_code == 200
+    assert ver_ok.json()["data"]["valid"] is True
+
+    ver_bad = owner.post(
+        "/desktop/portability/verify-vault",
+        json={"bundle_path": str(bundle_path), "passphrase": "wrong-passphrase-value"},
+    )
+    assert ver_bad.status_code == 403
+
+    restore_res = owner.post(
+        "/desktop/portability/restore-vault",
+        json={
+            "bundle_path": str(bundle_path),
+            "passphrase": passphrase,
+            "confirm": True,
+            "overwrite": True,
+        },
+    )
+    assert restore_res.status_code == 200
+    restore_data = restore_res.json()["data"]
+    assert restore_data["restored"] is True
+    assert restore_data["backup_path"] is not None
+    assert Path(restore_data["backup_path"]).is_dir()
+
+    # 7. Export readable folder and confirm L2 pseudonym redaction.
+    readable_dir = tmp_path / "readable-export"
+    folder_res = owner.post(
+        "/desktop/portability/export-folder",
+        json={"destination_dir": str(readable_dir)},
+    )
+    assert folder_res.status_code == 200
+    assert folder_res.json()["data"]["redactions_applied"] >= 1
+    assert (readable_dir / "HUMAN.md").is_file()
+    assert (readable_dir / "README.txt").is_file()
+    assert (readable_dir / "model-snapshot.json").is_file()
+    exported_note = (readable_dir / "memory" / "work-notes.md").read_text(encoding="utf-8")
+    assert "[PERSON_0001]" not in exported_note
+    assert "[REDACTED]" in exported_note
+
+
+def test_wave2_cli_vault_and_mcp_agent_id(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify mounted `lavania vault` subcommands and `lavania mcp --agent-id` wiring."""
+    from typer.testing import CliRunner
+
+    from lavania import cli as cli_mod
+    from lavania.mcp import server as mcp_server
+
+    runner = CliRunner()
+
+    vault_help = runner.invoke(cli_mod.app, ["vault", "--help"])
+    assert vault_help.exit_code == 0
+    for subcommand in ("export", "verify", "restore", "export-folder"):
+        assert subcommand in vault_help.output
+
+    mcp_help = runner.invoke(cli_mod.app, ["mcp", "--help"])
+    assert mcp_help.exit_code == 0
+    assert "--agent-id" in mcp_help.output
+
+    recorded_calls: list[dict[str, Any]] = []
+    monkeypatch.setattr(cli_mod, "_init", lambda **kwargs: None)
+    monkeypatch.setattr(
+        mcp_server,
+        "run_stdio",
+        lambda **kwargs: recorded_calls.append(kwargs),
+    )
+
+    res_scoped = runner.invoke(cli_mod.app, ["mcp", "--agent-id", "cursor-agent"])
+    assert res_scoped.exit_code == 0
+    assert recorded_calls[-1] == {"agent_id": "cursor-agent"}
+
+    res_default = runner.invoke(cli_mod.app, ["mcp"])
+    assert res_default.exit_code == 0
+    assert recorded_calls[-1] == {}

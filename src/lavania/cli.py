@@ -40,6 +40,7 @@ from . import logger as logger_mod
 from .capture.timestamps import newest_capture_path, parse_capture_timestamp
 from .edge.cli import edge_app
 from .hardware.cli import hardware_app
+from .portability.cli import vault_app
 from .privacy.cli import privacy_app
 from .providers import ProviderSpec
 from .store import capture_content_receipts, fts, index_md
@@ -53,6 +54,7 @@ app = typer.Typer(
 app.add_typer(hardware_app, name="hardware")
 app.add_typer(edge_app, name="edge")
 app.add_typer(privacy_app, name="privacy")
+app.add_typer(vault_app, name="vault")
 console = Console()
 
 _DAEMON_STARTUP_TIMEOUT_SECONDS = 15.0
@@ -1515,7 +1517,18 @@ def _format_ping(res) -> str:  # type: ignore[no-untyped-def]
 
 
 @app.command()
-def mcp() -> None:
+def mcp(
+    agent_id: Annotated[
+        str | None,
+        typer.Option(
+            "--agent-id",
+            help=(
+                "Bind this stdio MCP session to a scoped agent access policy "
+                "(e.g. claude-code, cursor-agent)."
+            ),
+        ),
+    ] = None,
+) -> None:
     """Run the MCP server (stdio). For LLM client config."""
     # Per-client MCP startup must never run database recovery. Besides adding a
     # full SQLite scan to every handshake, an older daemon may not publish the
@@ -1528,7 +1541,10 @@ def mcp() -> None:
         _init(recover_integrity=False)
     from .mcp import server as mcp_server
 
-    mcp_server.run_stdio()
+    if agent_id is not None:
+        mcp_server.run_stdio(agent_id=agent_id)
+    else:
+        mcp_server.run_stdio()
 
 
 ocr_app = typer.Typer(help="Configure and inspect on-device OCR for AX-poor apps.")

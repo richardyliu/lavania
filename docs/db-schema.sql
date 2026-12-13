@@ -13,6 +13,33 @@
 
 -- ---- store/fts.py connect() — core schema + modules ensured on every connect ----
 
+CREATE TABLE agent_access_audit (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    timestamp TEXT NOT NULL,
+    agent_id TEXT NOT NULL,
+    tool_name TEXT NOT NULL,
+    domain TEXT NOT NULL,
+    decision TEXT NOT NULL,
+    knock_id TEXT,
+    detail TEXT
+);
+
+CREATE TABLE agent_access_policies (
+    agent_id TEXT PRIMARY KEY,
+    display_name TEXT NOT NULL,
+    token_hash TEXT UNIQUE,
+    status TEXT NOT NULL DEFAULT 'active',
+    allowed_domains_json TEXT NOT NULL,
+    allow_receipts INTEGER NOT NULL DEFAULT 1,
+    allow_writes INTEGER NOT NULL DEFAULT 0,
+    max_lookback_days INTEGER,
+    knock_policy TEXT NOT NULL DEFAULT 'knock',
+    expires_at TEXT,
+    last_used_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
 CREATE TABLE autolist_items (
     id TEXT PRIMARY KEY,
     title TEXT NOT NULL,
@@ -132,6 +159,19 @@ CREATE TABLE files (
     needs_compact INTEGER DEFAULT 0
 );
 
+CREATE TABLE knock_requests (
+    id TEXT PRIMARY KEY,
+    agent_id TEXT NOT NULL,
+    agent_name TEXT NOT NULL,
+    tool_name TEXT NOT NULL,
+    requested_domain TEXT NOT NULL,
+    query_preview TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    decided_at TEXT
+);
+
 CREATE TABLE projection_state (
     file_name    TEXT PRIMARY KEY,
     content_hash TEXT NOT NULL,
@@ -208,6 +248,8 @@ CREATE TABLE vector_queue (
             entry_id    TEXT PRIMARY KEY,
             enqueued_at TEXT NOT NULL
         );
+
+CREATE INDEX idx_agent_access_audit_ts ON agent_access_audit(timestamp DESC);
 
 CREATE INDEX idx_calendar_events_start_at
     ON calendar_events(start_at DESC);
