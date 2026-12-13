@@ -905,4 +905,398 @@ struct APIClientTests {
         let calSync = try await client.syncCalendar(daysBack: 14, daysForward: 7)
         #expect(calSync.syncedCount == 4)
     }
+
+    // MARK: - Wave 2 Sovereignty DTO Decoding & API Client Tests
+
+    @Test("Decodes all Wave 2 snake_case response envelopes")
+    func decodesWave2DTOEnvelopes() throws {
+        let decoder = LavaniaAPIClient.makeDecoder()
+
+        let policiesJSON = """
+        {
+          "success": true,
+          "data": {
+            "policies": [
+              {
+                "agent_id": "cursor-agent",
+                "display_name": "Cursor Agent",
+                "has_token": true,
+                "status": "active",
+                "allowed_domains": ["work", "playbooks"],
+                "allow_receipts": true,
+                "allow_writes": false,
+                "max_lookback_days": 30,
+                "knock_policy": "knock",
+                "expires_at": null,
+                "last_used_at": "2026-12-12T12:00:00Z",
+                "created_at": "2026-12-12T09:00:00Z",
+                "updated_at": "2026-12-12T12:00:00Z"
+              }
+            ]
+          }
+        }
+        """
+        let policies = try #require(
+            try decoder.decode(ApiEnvelope<AgentPoliciesPayload>.self, from: Data(policiesJSON.utf8)).data
+        )
+        #expect(policies.policies.count == 1)
+        #expect(policies.policies.first?.id == "cursor-agent")
+        #expect(policies.policies.first?.hasToken == true)
+        #expect(policies.policies.first?.maxLookbackDays == 30)
+
+        let tokenJSON = """
+        {
+          "success": true,
+          "data": {
+            "agent_id": "cursor-agent",
+            "token": "lv_agt_test0000111122223333",
+            "policy": {
+              "agent_id": "cursor-agent",
+              "display_name": "Cursor Agent",
+              "has_token": true,
+              "status": "active",
+              "allowed_domains": ["work"],
+              "allow_receipts": true,
+              "allow_writes": false,
+              "max_lookback_days": null,
+              "knock_policy": "knock",
+              "expires_at": null,
+              "last_used_at": null,
+              "created_at": "2026-12-12T09:00:00Z",
+              "updated_at": "2026-12-12T12:05:00Z"
+            },
+            "warning": "Store this token now. It will not be shown again."
+          }
+        }
+        """
+        let tokenIssue = try #require(
+            try decoder.decode(ApiEnvelope<AgentTokenIssuePayload>.self, from: Data(tokenJSON.utf8)).data
+        )
+        #expect(tokenIssue.agentId == "cursor-agent")
+        #expect(tokenIssue.token.hasPrefix("lv_agt_"))
+        #expect(tokenIssue.warning.contains("not be shown again"))
+
+        let knocksJSON = """
+        {
+          "success": true,
+          "data": {
+            "pending": [
+              {
+                "id": "knock-1",
+                "agent_id": "cursor-agent",
+                "agent_name": "Cursor Agent",
+                "tool_name": "search",
+                "requested_domain": "health",
+                "query_preview": "Check sleep metrics",
+                "status": "pending",
+                "created_at": "2026-12-12T12:00:00Z",
+                "expires_at": "2026-12-12T12:01:00Z",
+                "decided_at": null,
+                "remaining_seconds": 48.5
+              }
+            ],
+            "recent": []
+          }
+        }
+        """
+        let knocks = try #require(
+            try decoder.decode(ApiEnvelope<KnocksPayload>.self, from: Data(knocksJSON.utf8)).data
+        )
+        #expect(knocks.pending.count == 1)
+        #expect(knocks.pending.first?.remainingSeconds == 48.5)
+        #expect(knocks.pending.first?.requestedDomain == "health")
+
+        let auditJSON = """
+        {
+          "success": true,
+          "data": {
+            "entries": [
+              {
+                "id": 42,
+                "timestamp": "2026-12-12T12:00:15Z",
+                "agent_id": "cursor-agent",
+                "tool_name": "search",
+                "domain": "health",
+                "decision": "knock_approved_once",
+                "knock_id": "knock-1",
+                "detail": "Approved once by owner"
+              }
+            ]
+          }
+        }
+        """
+        let audit = try #require(
+            try decoder.decode(ApiEnvelope<AccessAuditPayload>.self, from: Data(auditJSON.utf8)).data
+        )
+        #expect(audit.entries.first?.id == 42)
+        #expect(audit.entries.first?.decision == "knock_approved_once")
+
+        let exportJSON = """
+        {
+          "success": true,
+          "data": {
+            "bundle_path": "/tmp/lavania-backup.lavania-vault",
+            "bytes": 8192,
+            "sha256": "sha256-sample-digest-001",
+            "file_count": 9,
+            "includes_vault_keys": true,
+            "excluded_secrets": ["env"],
+            "created_at": "2026-12-12T16:00:00Z"
+          }
+        }
+        """
+        let vaultExport = try #require(
+            try decoder.decode(ApiEnvelope<VaultExportResult>.self, from: Data(exportJSON.utf8)).data
+        )
+        #expect(vaultExport.includesVaultKeys)
+        #expect(vaultExport.excludedSecrets == ["env"])
+
+        let folderJSON = """
+        {
+          "success": true,
+          "data": {
+            "destination_dir": "/tmp/lavania-readable",
+            "file_count": 14,
+            "playbooks_exported": 4,
+            "redactions_applied": 6,
+            "message": "Exported 14 scrubbed files."
+          }
+        }
+        """
+        let folderExport = try #require(
+            try decoder.decode(
+                ApiEnvelope<ReadableFolderExportResult>.self,
+                from: Data(folderJSON.utf8)
+            ).data
+        )
+        #expect(folderExport.playbooksExported == 4)
+        #expect(folderExport.redactionsApplied == 6)
+
+        let verifyJSON = """
+        {
+          "success": true,
+          "data": {
+            "valid": true,
+            "bundle_path": "/tmp/lavania-backup.lavania-vault",
+            "schema_version": 1,
+            "lavania_version": "0.2.0",
+            "created_at": "2026-12-12T16:00:00Z",
+            "file_count": 9,
+            "includes_vault_keys": true,
+            "verified_files": ["HUMAN.md", "config.toml", "index.db"]
+          }
+        }
+        """
+        let verify = try #require(
+            try decoder.decode(ApiEnvelope<VaultVerifyResult>.self, from: Data(verifyJSON.utf8)).data
+        )
+        #expect(verify.valid)
+        #expect(verify.verifiedFiles.count == 3)
+
+        let restoreJSON = """
+        {
+          "success": true,
+          "data": {
+            "restored": true,
+            "target_root": "/Users/tester/.lavania",
+            "file_count": 9,
+            "vault_keys_restored": true,
+            "pseudonym_rows_verified": 12,
+            "backup_path": "/Users/tester/.lavania.backup-20261212",
+            "message": "Restored vault cleanly."
+          }
+        }
+        """
+        let restore = try #require(
+            try decoder.decode(ApiEnvelope<VaultRestoreResult>.self, from: Data(restoreJSON.utf8)).data
+        )
+        #expect(restore.restored)
+        #expect(restore.vaultKeysRestored)
+        #expect(restore.pseudonymRowsVerified == 12)
+    }
+
+    @Test("Executes all 12 Wave 2 authenticated API client calls and handles 403 error payloads")
+    func wave2AuthenticatedAPICalls() async throws {
+        let handlerID = UUID().uuidString
+        defer { MockURLProtocol.unregister(id: handlerID) }
+
+        let expectedToken = testToken
+        let policyJSON = #"{"agent_id":"cursor-agent","display_name":"Cursor Agent","has_token":true,"status":"active","allowed_domains":["work","calendar"],"allow_receipts":true,"allow_writes":false,"max_lookback_days":null,"knock_policy":"knock","expires_at":null,"last_used_at":null,"created_at":"2026-12-12T09:00:00Z","updated_at":"2026-12-12T12:00:00Z"}"#
+        let knockJSON = #"{"id":"knock-1","agent_id":"cursor-agent","agent_name":"Cursor Agent","tool_name":"search","requested_domain":"health","query_preview":"Check sleep quality","status":"pending","created_at":"2026-12-12T12:00:00Z","expires_at":"2026-12-12T12:01:00Z","decided_at":null,"remaining_seconds":55.0}"#
+
+        let session = makeMockSession(handlerID: handlerID) { request in
+            #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer \(expectedToken)")
+            let url = try #require(request.url)
+
+            let payload: String
+            switch (request.httpMethod, url.path) {
+            case ("GET", "/desktop/access/policies"):
+                payload = #"{"success":true,"data":{"policies":[\#(policyJSON)]}}"#
+            case ("PUT", "/desktop/access/policies/cursor-agent"):
+                let body = try #require(requestBodyData(from: request))
+                let decoded = try JSONSerialization.jsonObject(with: body) as? [String: Any]
+                #expect(decoded?["display_name"] as? String == "Cursor Agent")
+                #expect(decoded?["allowed_domains"] as? [String] == ["work", "calendar"])
+                #expect(decoded?["allow_receipts"] as? Bool == true)
+                #expect(decoded?["allow_writes"] as? Bool == false)
+                #expect(decoded?["max_lookback_days"] is NSNull)
+                #expect(decoded?["knock_policy"] as? String == "knock")
+                payload = #"{"success":true,"data":{"policy":\#(policyJSON)}}"#
+            case ("POST", "/desktop/access/policies/cursor-agent/token"):
+                payload = #"{"success":true,"data":{"agent_id":"cursor-agent","token":"lv_agt_mock0001","policy":\#(policyJSON),"warning":"Store this token now. It will not be shown again."}}"#
+            case ("POST", "/desktop/access/policies/cursor-agent/revoke"):
+                let revokedJSON = #"{"agent_id":"cursor-agent","display_name":"Cursor Agent","has_token":false,"status":"revoked","allowed_domains":["work"],"allow_receipts":true,"allow_writes":false,"max_lookback_days":null,"knock_policy":"knock","expires_at":null,"last_used_at":null,"created_at":"2026-12-12T09:00:00Z","updated_at":"2026-12-12T12:10:00Z"}"#
+                payload = #"{"success":true,"data":{"policy":\#(revokedJSON)}}"#
+            case ("GET", "/desktop/access/knocks"):
+                payload = #"{"success":true,"data":{"pending":[\#(knockJSON)],"recent":[]}}"#
+            case ("POST", "/desktop/access/knocks/knock-1/decide"):
+                let body = try #require(requestBodyData(from: request))
+                let decoded = try JSONSerialization.jsonObject(with: body) as? [String: Any]
+                #expect(decoded?["decision"] as? String == "approved_domain")
+                let approvedJSON = #"{"id":"knock-1","agent_id":"cursor-agent","agent_name":"Cursor Agent","tool_name":"search","requested_domain":"health","query_preview":"Check sleep quality","status":"approved_domain","created_at":"2026-12-12T12:00:00Z","expires_at":"2026-12-12T12:01:00Z","decided_at":"2026-12-12T12:00:05Z","remaining_seconds":0.0}"#
+                payload = #"{"success":true,"data":{"knock":\#(approvedJSON)}}"#
+            case ("POST", "/desktop/access/knocks/demo"):
+                let body = try #require(requestBodyData(from: request))
+                let decoded = try JSONSerialization.jsonObject(with: body) as? [String: Any]
+                #expect(decoded?["agent_id"] as? String == "cursor-agent")
+                #expect(decoded?["requested_domain"] as? String == "health")
+                payload = #"{"success":true,"data":{"knock":\#(knockJSON)}}"#
+            case ("GET", "/desktop/access/audit"):
+                #expect(url.query == "limit=25")
+                payload = #"{"success":true,"data":{"entries":[{"id":1,"timestamp":"2026-12-12T12:00:05Z","agent_id":"cursor-agent","tool_name":"search","domain":"health","decision":"knock_approved_domain","knock_id":"knock-1","detail":"Approved domain"}]}}"#
+            case ("POST", "/desktop/portability/export-vault"):
+                let body = try #require(requestBodyData(from: request))
+                let decoded = try JSONSerialization.jsonObject(with: body) as? [String: Any]
+                #expect(decoded?["destination_path"] as? String == "/tmp/backup.lavania-vault")
+                #expect(decoded?["passphrase"] as? String == "passphrase-test-value")
+                payload = #"{"success":true,"data":{"bundle_path":"/tmp/backup.lavania-vault","bytes":2048,"sha256":"bbbbbbbb","file_count":5,"includes_vault_keys":true,"excluded_secrets":["env"],"created_at":"2026-12-12T16:00:00Z"}}"#
+            case ("POST", "/desktop/portability/export-folder"):
+                let body = try #require(requestBodyData(from: request))
+                let decoded = try JSONSerialization.jsonObject(with: body) as? [String: Any]
+                #expect(decoded?["destination_dir"] as? String == "/tmp/readable")
+                payload = #"{"success":true,"data":{"destination_dir":"/tmp/readable","file_count":8,"playbooks_exported":2,"redactions_applied":3,"message":"Exported 8 files."}}"#
+            case ("POST", "/desktop/portability/verify-vault"):
+                let body = try #require(requestBodyData(from: request))
+                let decoded = try JSONSerialization.jsonObject(with: body) as? [String: Any]
+                #expect(decoded?["bundle_path"] as? String == "/tmp/backup.lavania-vault")
+                payload = #"{"success":true,"data":{"valid":true,"bundle_path":"/tmp/backup.lavania-vault","schema_version":1,"lavania_version":"0.2.0","created_at":"2026-12-12T16:00:00Z","file_count":5,"includes_vault_keys":true,"verified_files":["HUMAN.md"]}}"#
+            case ("POST", "/desktop/portability/restore-vault"):
+                let body = try #require(requestBodyData(from: request))
+                let decoded = try JSONSerialization.jsonObject(with: body) as? [String: Any]
+                #expect(decoded?["confirm"] as? Bool == true)
+                #expect(decoded?["overwrite"] as? Bool == true)
+                payload = #"{"success":true,"data":{"restored":true,"target_root":"/Users/tester/.lavania","file_count":5,"vault_keys_restored":true,"pseudonym_rows_verified":4,"backup_path":"/Users/tester/.lavania.bak","message":"Restored 5 files."}}"#
+            default:
+                Issue.record("Unexpected Wave 2 request: \(request.httpMethod ?? "?") \(url.absoluteString)")
+                payload = #"{"success":false,"data":null}"#
+            }
+
+            let response = HTTPURLResponse(
+                url: url,
+                statusCode: 200,
+                httpVersion: "HTTP/1.1",
+                headerFields: ["Content-Type": "application/json"]
+            )!
+            return (response, Data(payload.utf8))
+        }
+
+        let client = LavaniaAPIClient(
+            baseURL: URL(string: "http://127.0.0.1:8742")!,
+            token: testToken,
+            session: session
+        )
+
+        let policies = try await client.fetchAccessPolicies()
+        #expect(policies.policies.count == 1)
+
+        let upserted = try await client.upsertAccessPolicy(
+            agentId: "cursor-agent",
+            displayName: "Cursor Agent",
+            allowedDomains: ["work", "calendar"],
+            allowReceipts: true,
+            allowWrites: false,
+            maxLookbackDays: nil,
+            knockPolicy: "knock",
+            status: "active"
+        )
+        #expect(upserted.policy.allowedDomains == ["work", "calendar"])
+
+        let issued = try await client.issueScopedToken(agentId: "cursor-agent")
+        #expect(issued.token == "lv_agt_mock0001")
+
+        let revoked = try await client.revokeAccessPolicy(agentId: "cursor-agent")
+        #expect(revoked.policy.status == "revoked")
+
+        let knocks = try await client.fetchKnocks()
+        #expect(knocks.pending.count == 1)
+
+        let decided = try await client.decideKnock(knockId: "knock-1", decision: "approved_domain")
+        #expect(decided.knock.status == "approved_domain")
+
+        let demo = try await client.triggerDemoKnock()
+        #expect(demo.knock.requestedDomain == "health")
+
+        let audit = try await client.fetchAccessAudit(limit: 25)
+        #expect(audit.entries.first?.decision == "knock_approved_domain")
+
+        let vaultExp = try await client.exportEncryptedVault(
+            destinationPath: "/tmp/backup.lavania-vault",
+            passphrase: "passphrase-test-value"
+        )
+        #expect(vaultExp.fileCount == 5)
+
+        let folderExp = try await client.exportReadableFolder(destinationDir: "/tmp/readable")
+        #expect(folderExp.playbooksExported == 2)
+
+        let verified = try await client.verifyEncryptedVault(
+            bundlePath: "/tmp/backup.lavania-vault",
+            passphrase: "passphrase-test-value"
+        )
+        #expect(verified.valid)
+
+        let restored = try await client.restoreEncryptedVault(
+            bundlePath: "/tmp/backup.lavania-vault",
+            passphrase: "passphrase-test-value"
+        )
+        #expect(restored.restored)
+        #expect(restored.pseudonymRowsVerified == 4)
+    }
+
+    @Test("Extracts middleware error string on 403 scoped visitor token rejection")
+    func http403ExtractsMiddlewareErrorMessage() async {
+        let handlerID = UUID().uuidString
+        defer { MockURLProtocol.unregister(id: handlerID) }
+
+        let session = makeMockSession(handlerID: handlerID) { request in
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 403,
+                httpVersion: "HTTP/1.1",
+                headerFields: ["Content-Type": "application/json"]
+            )!
+            let payload = #"{"success":false,"error":"scoped visitor tokens are forbidden on desktop management routes"}"#
+            return (response, Data(payload.utf8))
+        }
+
+        let client = LavaniaAPIClient(
+            baseURL: URL(string: "http://127.0.0.1:8742")!,
+            token: "lv_agt_visitor_token_sample",
+            session: session
+        )
+
+        do {
+            _ = try await client.fetchAccessPolicies()
+            Issue.record("Expected HTTP 403 error")
+        } catch let error as LavaniaAPIError {
+            #expect(
+                error
+                    == .httpError(
+                        statusCode: 403,
+                        detail: "scoped visitor tokens are forbidden on desktop management routes"
+                    )
+            )
+        } catch {
+            Issue.record("Unexpected error: \(error)")
+        }
+    }
 }

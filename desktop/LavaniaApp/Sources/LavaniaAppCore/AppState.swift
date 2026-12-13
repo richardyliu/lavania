@@ -29,6 +29,17 @@ public final class AppState {
     public var playbooks: [PlaybookItem] = []
     public var dataSources: DataSourcesPayload?
 
+    // MARK: - Wave 2 Sovereignty State
+
+    public var accessPolicies: [AgentAccessPolicy] = []
+    public var pendingKnocks: [KnockRequest] = []
+    public var recentKnocks: [KnockRequest] = []
+    public var accessAudit: [AccessAuditEntry] = []
+    public var lastIssuedToken: AgentTokenIssuePayload?
+    public var lastVaultVerify: VaultVerifyResult?
+    public var lastVaultExport: VaultExportResult?
+    public var lastFolderExport: ReadableFolderExportResult?
+
     // MARK: - Dependencies
 
     @ObservationIgnored
@@ -69,7 +80,7 @@ public final class AppState {
 
     // MARK: - Polling Lifecycle
 
-    public func startPolling(intervalSeconds: TimeInterval = 5.0) {
+    public func startPolling(intervalSeconds: TimeInterval = 3.0) {
         stopPolling()
         let clampedInterval = max(0.2, intervalSeconds)
         let nanoseconds = UInt64(clampedInterval * 1_000_000_000)
@@ -117,6 +128,8 @@ public final class AppState {
                 // Keep overview healthy even if optional MCP detection failed.
                 errorBanner = error.localizedDescription
             }
+
+            await refreshKnocksSilently()
         } catch {
             daemonReachable = false
             errorBanner = error.localizedDescription
@@ -479,6 +492,216 @@ public final class AppState {
         }
     }
 
+    // MARK: - Wave 2 Pillar 1: Scoped Access Control & Knock-to-Ask Actions
+
+    public func loadAccessControl() async {
+        errorBanner = nil
+        do {
+            let policiesPayload = try await client.fetchAccessPolicies()
+            let knocksPayload = try await client.fetchKnocks()
+            let auditPayload = try await client.fetchAccessAudit(limit: 50)
+            accessPolicies = policiesPayload.policies
+            pendingKnocks = knocksPayload.pending
+            recentKnocks = knocksPayload.recent
+            accessAudit = auditPayload.entries
+        } catch {
+            errorBanner = error.localizedDescription
+        }
+    }
+
+    public func refreshKnocks() async {
+        do {
+            let payload = try await client.fetchKnocks()
+            pendingKnocks = payload.pending
+            recentKnocks = payload.recent
+        } catch {
+            errorBanner = error.localizedDescription
+        }
+    }
+
+    public func saveAccessPolicy(
+        agentId: String,
+        displayName: String,
+        allowedDomains: [String],
+        allowReceipts: Bool,
+        allowWrites: Bool,
+        maxLookbackDays: Int?,
+        knockPolicy: String,
+        status: String
+    ) async {
+        await performAction { [self] in
+            let result = try await client.upsertAccessPolicy(
+                agentId: agentId,
+                displayName: displayName,
+                allowedDomains: allowedDomains,
+                allowReceipts: allowReceipts,
+                allowWrites: allowWrites,
+                maxLookbackDays: maxLookbackDays,
+                knockPolicy: knockPolicy,
+                status: status,
+                expiresAt: nil
+            )
+            upsertAccessPolicyItem(result.policy)
+            infoBanner = "Saved access policy for \(result.policy.displayName)."
+        }
+    }
+
+    public func issueScopedToken(agentId: String) async -> AgentTokenIssuePayload? {
+        isBusyAction = true
+        errorBanner = nil
+        defer { isBusyAction = false }
+
+        do {
+            let issued = try await client.issueScopedToken(agentId: agentId)
+            lastIssuedToken = issued
+            upsertAccessPolicyItem(issued.policy)
+            infoBanner = "Issued scoped token for \(issued.policy.displayName). Store it securely."
+            return issued
+        } catch {
+            errorBanner = error.localizedDescription
+            return nil
+        }
+    }
+
+    public func revokeAccessPolicy(agentId: String) async {
+        await performAction { [self] in
+            let result = try await client.revokeAccessPolicy(agentId: agentId)
+            upsertAccessPolicyItem(result.policy)
+            if lastIssuedToken?.agentId == agentId {
+                lastIssuedToken = nil
+            }
+            infoBanner = "Revoked access token for \(result.policy.displayName)."
+        }
+    }
+
+    public func decideKnock(knockId: String, decision: String) async {
+        await performAction { [self] in
+            let result = try await client.decideKnock(knockId: knockId, decision: decision)
+            switch result.knock.status {
+            case "approved_once":
+                infoBanner = "Approved one-time access for \(result.knock.agentName)."
+            case "approved_domain":
+                infoBanner =
+                    "Approved '\(result.knock.requestedDomain)' domain access for \(result.knock.agentName)."
+            case "denied":
+                infoBanner = "Denied access request from \(result.knock.agentName)."
+            default:
+                infoBanner = "Updated knock request for \(result.knock.agentName)."
+            }
+            await refreshKnocksSilently()
+            if let policiesPayload = try? await client.fetchAccessPolicies() {
+                accessPolicies = policiesPayload.policies
+            }
+            if let auditPayload = try? await client.fetchAccessAudit(limit: 50) {
+                accessAudit = auditPayload.entries
+            }
+        }
+    }
+
+    public func triggerDemoKnock(
+        agentId: String = "cursor-agent",
+        domain: String = "health"
+    ) async {
+        await performAction { [self] in
+            let result = try await client.triggerDemoKnock(
+                agentId: agentId,
+                requestedDomain: domain
+            )
+            infoBanner =
+                "Simulated knock from \(result.knock.agentName) requesting '\(result.knock.requestedDomain)'."
+            await refreshKnocksSilently()
+        }
+    }
+
+    // MARK: - Wave 2 Pillar 2: Portable Encrypted Vault & Folder Export Actions
+
+    public func exportEncryptedVault(
+        destinationPath: String,
+        passphrase: String
+    ) async -> VaultExportResult? {
+        isBusyAction = true
+        errorBanner = nil
+        defer { isBusyAction = false }
+
+        do {
+            let result = try await client.exportEncryptedVault(
+                destinationPath: destinationPath,
+                passphrase: passphrase
+            )
+            lastVaultExport = result
+            infoBanner = "Exported encrypted vault (\(result.fileCount) files)."
+            return result
+        } catch {
+            errorBanner = error.localizedDescription
+            return nil
+        }
+    }
+
+    public func exportReadableFolder(destinationDir: String) async -> ReadableFolderExportResult? {
+        isBusyAction = true
+        errorBanner = nil
+        defer { isBusyAction = false }
+
+        do {
+            let result = try await client.exportReadableFolder(destinationDir: destinationDir)
+            lastFolderExport = result
+            infoBanner = result.message
+            return result
+        } catch {
+            errorBanner = error.localizedDescription
+            return nil
+        }
+    }
+
+    public func verifyEncryptedVault(
+        bundlePath: String,
+        passphrase: String
+    ) async -> VaultVerifyResult? {
+        isBusyAction = true
+        errorBanner = nil
+        defer { isBusyAction = false }
+
+        do {
+            let result = try await client.verifyEncryptedVault(
+                bundlePath: bundlePath,
+                passphrase: passphrase
+            )
+            lastVaultVerify = result
+            infoBanner =
+                "Verified encrypted vault (\(result.fileCount) files, schema v\(result.schemaVersion))."
+            return result
+        } catch {
+            errorBanner = error.localizedDescription
+            return nil
+        }
+    }
+
+    public func restoreEncryptedVault(
+        bundlePath: String,
+        passphrase: String,
+        overwrite: Bool = true
+    ) async -> VaultRestoreResult? {
+        isBusyAction = true
+        errorBanner = nil
+        defer { isBusyAction = false }
+
+        do {
+            let result = try await client.restoreEncryptedVault(
+                bundlePath: bundlePath,
+                passphrase: passphrase,
+                confirm: true,
+                overwrite: overwrite
+            )
+            infoBanner = result.message
+            await refreshOverviewSilently()
+            await refreshKnocksSilently()
+            return result
+        } catch {
+            errorBanner = error.localizedDescription
+            return nil
+        }
+    }
+
     // MARK: - Private Helpers
 
     private func replaceAskTurn(_ turn: AskChatTurn) {
@@ -494,6 +717,21 @@ public final class AppState {
             playbooks[index] = item
         } else {
             playbooks.insert(item, at: 0)
+        }
+    }
+
+    private func upsertAccessPolicyItem(_ policy: AgentAccessPolicy) {
+        if let index = accessPolicies.firstIndex(where: { $0.agentId == policy.agentId }) {
+            accessPolicies[index] = policy
+        } else {
+            accessPolicies.append(policy)
+        }
+    }
+
+    private func refreshKnocksSilently() async {
+        if let payload = try? await client.fetchKnocks() {
+            pendingKnocks = payload.pending
+            recentKnocks = payload.recent
         }
     }
 

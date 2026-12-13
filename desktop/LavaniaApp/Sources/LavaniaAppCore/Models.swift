@@ -981,3 +981,296 @@ public struct CalendarSyncPayload: Codable, Sendable, Equatable {
         self.syncedAt = syncedAt
     }
 }
+
+// MARK: - Wave 2 Pillar 1: Scoped MCP Access Control & Knock-to-Ask Payloads
+
+public struct AgentAccessPolicy: Codable, Sendable, Equatable, Identifiable {
+    public let agentId: String
+    public let displayName: String
+    public let hasToken: Bool
+    public let status: String
+    public let allowedDomains: [String]
+    public let allowReceipts: Bool
+    public let allowWrites: Bool
+    public let maxLookbackDays: Int?
+    public let knockPolicy: String
+    public let expiresAt: String?
+    public let lastUsedAt: String?
+    public let createdAt: String
+    public let updatedAt: String
+
+    public var id: String { agentId }
+
+    public init(
+        agentId: String,
+        displayName: String,
+        hasToken: Bool,
+        status: String,
+        allowedDomains: [String],
+        allowReceipts: Bool,
+        allowWrites: Bool,
+        maxLookbackDays: Int? = nil,
+        knockPolicy: String,
+        expiresAt: String? = nil,
+        lastUsedAt: String? = nil,
+        createdAt: String,
+        updatedAt: String
+    ) {
+        self.agentId = agentId
+        self.displayName = displayName
+        self.hasToken = hasToken
+        self.status = status
+        self.allowedDomains = allowedDomains
+        self.allowReceipts = allowReceipts
+        self.allowWrites = allowWrites
+        self.maxLookbackDays = maxLookbackDays
+        self.knockPolicy = knockPolicy
+        self.expiresAt = expiresAt
+        self.lastUsedAt = lastUsedAt
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+    }
+}
+
+public struct AgentPoliciesPayload: Codable, Sendable, Equatable {
+    public let policies: [AgentAccessPolicy]
+
+    public init(policies: [AgentAccessPolicy]) {
+        self.policies = policies
+    }
+}
+
+public struct AgentPolicySinglePayload: Codable, Sendable, Equatable {
+    public let policy: AgentAccessPolicy
+
+    public init(policy: AgentAccessPolicy) {
+        self.policy = policy
+    }
+}
+
+public struct AgentTokenIssuePayload: Codable, Sendable, Equatable {
+    public let agentId: String
+    public let token: String
+    public let policy: AgentAccessPolicy
+    public let warning: String
+
+    public init(
+        agentId: String,
+        token: String,
+        policy: AgentAccessPolicy,
+        warning: String
+    ) {
+        self.agentId = agentId
+        self.token = token
+        self.policy = policy
+        self.warning = warning
+    }
+}
+
+public struct KnockRequest: Codable, Sendable, Equatable, Identifiable {
+    public let id: String
+    public let agentId: String
+    public let agentName: String
+    public let toolName: String
+    public let requestedDomain: String
+    public let queryPreview: String
+    public let status: String
+    public let createdAt: String
+    public let expiresAt: String
+    public let decidedAt: String?
+    public let remainingSeconds: Double
+
+    public init(
+        id: String,
+        agentId: String,
+        agentName: String,
+        toolName: String,
+        requestedDomain: String,
+        queryPreview: String,
+        status: String,
+        createdAt: String,
+        expiresAt: String,
+        decidedAt: String? = nil,
+        remainingSeconds: Double
+    ) {
+        self.id = id
+        self.agentId = agentId
+        self.agentName = agentName
+        self.toolName = toolName
+        self.requestedDomain = requestedDomain
+        self.queryPreview = queryPreview
+        self.status = status
+        self.createdAt = createdAt
+        self.expiresAt = expiresAt
+        self.decidedAt = decidedAt
+        self.remainingSeconds = remainingSeconds
+    }
+}
+
+public struct KnockSinglePayload: Codable, Sendable, Equatable {
+    public let knock: KnockRequest
+
+    public init(knock: KnockRequest) {
+        self.knock = knock
+    }
+}
+
+public struct KnocksPayload: Codable, Sendable, Equatable {
+    public let pending: [KnockRequest]
+    public let recent: [KnockRequest]
+
+    public init(pending: [KnockRequest], recent: [KnockRequest]) {
+        self.pending = pending
+        self.recent = recent
+    }
+}
+
+public struct AccessAuditEntry: Codable, Sendable, Equatable, Identifiable {
+    public let id: Int
+    public let timestamp: String
+    public let agentId: String
+    public let toolName: String
+    public let domain: String
+    public let decision: String
+    public let knockId: String?
+    public let detail: String?
+
+    public init(
+        id: Int,
+        timestamp: String,
+        agentId: String,
+        toolName: String,
+        domain: String,
+        decision: String,
+        knockId: String? = nil,
+        detail: String? = nil
+    ) {
+        self.id = id
+        self.timestamp = timestamp
+        self.agentId = agentId
+        self.toolName = toolName
+        self.domain = domain
+        self.decision = decision
+        self.knockId = knockId
+        self.detail = detail
+    }
+}
+
+public struct AccessAuditPayload: Codable, Sendable, Equatable {
+    public let entries: [AccessAuditEntry]
+
+    public init(entries: [AccessAuditEntry]) {
+        self.entries = entries
+    }
+}
+
+// MARK: - Wave 2 Pillar 2: Portable Encrypted Vault & Folder Export Payloads
+
+public struct VaultExportResult: Codable, Sendable, Equatable {
+    public let bundlePath: String
+    public let bytes: Int
+    public let sha256: String
+    public let fileCount: Int
+    public let includesVaultKeys: Bool
+    public let excludedSecrets: [String]
+    public let createdAt: String
+
+    public init(
+        bundlePath: String,
+        bytes: Int,
+        sha256: String,
+        fileCount: Int,
+        includesVaultKeys: Bool,
+        excludedSecrets: [String],
+        createdAt: String
+    ) {
+        self.bundlePath = bundlePath
+        self.bytes = bytes
+        self.sha256 = sha256
+        self.fileCount = fileCount
+        self.includesVaultKeys = includesVaultKeys
+        self.excludedSecrets = excludedSecrets
+        self.createdAt = createdAt
+    }
+}
+
+public struct ReadableFolderExportResult: Codable, Sendable, Equatable {
+    public let destinationDir: String
+    public let fileCount: Int
+    public let playbooksExported: Int
+    public let redactionsApplied: Int
+    public let message: String
+
+    public init(
+        destinationDir: String,
+        fileCount: Int,
+        playbooksExported: Int,
+        redactionsApplied: Int,
+        message: String
+    ) {
+        self.destinationDir = destinationDir
+        self.fileCount = fileCount
+        self.playbooksExported = playbooksExported
+        self.redactionsApplied = redactionsApplied
+        self.message = message
+    }
+}
+
+public struct VaultVerifyResult: Codable, Sendable, Equatable {
+    public let valid: Bool
+    public let bundlePath: String
+    public let schemaVersion: Int
+    public let lavaniaVersion: String
+    public let createdAt: String
+    public let fileCount: Int
+    public let includesVaultKeys: Bool
+    public let verifiedFiles: [String]
+
+    public init(
+        valid: Bool,
+        bundlePath: String,
+        schemaVersion: Int,
+        lavaniaVersion: String,
+        createdAt: String,
+        fileCount: Int,
+        includesVaultKeys: Bool,
+        verifiedFiles: [String]
+    ) {
+        self.valid = valid
+        self.bundlePath = bundlePath
+        self.schemaVersion = schemaVersion
+        self.lavaniaVersion = lavaniaVersion
+        self.createdAt = createdAt
+        self.fileCount = fileCount
+        self.includesVaultKeys = includesVaultKeys
+        self.verifiedFiles = verifiedFiles
+    }
+}
+
+public struct VaultRestoreResult: Codable, Sendable, Equatable {
+    public let restored: Bool
+    public let targetRoot: String
+    public let fileCount: Int
+    public let vaultKeysRestored: Bool
+    public let pseudonymRowsVerified: Int
+    public let backupPath: String?
+    public let message: String
+
+    public init(
+        restored: Bool,
+        targetRoot: String,
+        fileCount: Int,
+        vaultKeysRestored: Bool,
+        pseudonymRowsVerified: Int,
+        backupPath: String? = nil,
+        message: String
+    ) {
+        self.restored = restored
+        self.targetRoot = targetRoot
+        self.fileCount = fileCount
+        self.vaultKeysRestored = vaultKeysRestored
+        self.pseudonymRowsVerified = pseudonymRowsVerified
+        self.backupPath = backupPath
+        self.message = message
+    }
+}

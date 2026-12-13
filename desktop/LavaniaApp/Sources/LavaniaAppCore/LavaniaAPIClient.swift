@@ -87,6 +87,40 @@ public protocol LavaniaAPIClientProtocol: Sendable {
     func fetchDataSources() async throws -> DataSourcesPayload
     func importSourceFolder(path: String, sourceKind: String) async throws -> SourceImportPayload
     func syncCalendar(daysBack: Int, daysForward: Int) async throws -> CalendarSyncPayload
+
+    // Wave 2 Sovereignty API
+    func fetchAccessPolicies() async throws -> AgentPoliciesPayload
+    func upsertAccessPolicy(
+        agentId: String,
+        displayName: String,
+        allowedDomains: [String],
+        allowReceipts: Bool,
+        allowWrites: Bool,
+        maxLookbackDays: Int?,
+        knockPolicy: String,
+        status: String,
+        expiresAt: String?
+    ) async throws -> AgentPolicySinglePayload
+    func issueScopedToken(agentId: String) async throws -> AgentTokenIssuePayload
+    func revokeAccessPolicy(agentId: String) async throws -> AgentPolicySinglePayload
+    func fetchKnocks() async throws -> KnocksPayload
+    func decideKnock(knockId: String, decision: String) async throws -> KnockSinglePayload
+    func triggerDemoKnock(
+        agentId: String,
+        requestedDomain: String,
+        toolName: String,
+        queryPreview: String
+    ) async throws -> KnockSinglePayload
+    func fetchAccessAudit(limit: Int) async throws -> AccessAuditPayload
+    func exportEncryptedVault(destinationPath: String, passphrase: String) async throws -> VaultExportResult
+    func exportReadableFolder(destinationDir: String) async throws -> ReadableFolderExportResult
+    func verifyEncryptedVault(bundlePath: String, passphrase: String) async throws -> VaultVerifyResult
+    func restoreEncryptedVault(
+        bundlePath: String,
+        passphrase: String,
+        confirm: Bool,
+        overwrite: Bool
+    ) async throws -> VaultRestoreResult
 }
 
 public extension LavaniaAPIClientProtocol {
@@ -172,6 +206,62 @@ public extension LavaniaAPIClientProtocol {
         daysForward: Int = 14
     ) async throws -> CalendarSyncPayload {
         try await syncCalendar(daysBack: daysBack, daysForward: daysForward)
+    }
+
+    func upsertAccessPolicy(
+        agentId: String,
+        displayName: String,
+        allowedDomains: [String],
+        allowReceipts: Bool,
+        allowWrites: Bool,
+        maxLookbackDays: Int?,
+        knockPolicy: String,
+        status: String,
+        expiresAt: String? = nil
+    ) async throws -> AgentPolicySinglePayload {
+        try await upsertAccessPolicy(
+            agentId: agentId,
+            displayName: displayName,
+            allowedDomains: allowedDomains,
+            allowReceipts: allowReceipts,
+            allowWrites: allowWrites,
+            maxLookbackDays: maxLookbackDays,
+            knockPolicy: knockPolicy,
+            status: status,
+            expiresAt: expiresAt
+        )
+    }
+
+    func triggerDemoKnock(
+        agentId: String = "cursor-agent",
+        requestedDomain: String = "health",
+        toolName: String = "search",
+        queryPreview: String = "Check sleep quality and travel calendar correlation"
+    ) async throws -> KnockSinglePayload {
+        try await triggerDemoKnock(
+            agentId: agentId,
+            requestedDomain: requestedDomain,
+            toolName: toolName,
+            queryPreview: queryPreview
+        )
+    }
+
+    func fetchAccessAudit(limit: Int = 50) async throws -> AccessAuditPayload {
+        try await fetchAccessAudit(limit: limit)
+    }
+
+    func restoreEncryptedVault(
+        bundlePath: String,
+        passphrase: String,
+        confirm: Bool = true,
+        overwrite: Bool = true
+    ) async throws -> VaultRestoreResult {
+        try await restoreEncryptedVault(
+            bundlePath: bundlePath,
+            passphrase: passphrase,
+            confirm: confirm,
+            overwrite: overwrite
+        )
     }
 }
 
@@ -265,8 +355,107 @@ private struct CalendarSyncRequest: Encodable, Sendable {
     }
 }
 
+private struct AccessPolicyUpsertRequest: Encodable, Sendable {
+    let displayName: String
+    let allowedDomains: [String]
+    let allowReceipts: Bool
+    let allowWrites: Bool
+    let maxLookbackDays: Int?
+    let knockPolicy: String
+    let status: String
+    let expiresAt: String?
+
+    enum CodingKeys: String, CodingKey {
+        case displayName = "display_name"
+        case allowedDomains = "allowed_domains"
+        case allowReceipts = "allow_receipts"
+        case allowWrites = "allow_writes"
+        case maxLookbackDays = "max_lookback_days"
+        case knockPolicy = "knock_policy"
+        case status
+        case expiresAt = "expires_at"
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(displayName, forKey: .displayName)
+        try container.encode(allowedDomains, forKey: .allowedDomains)
+        try container.encode(allowReceipts, forKey: .allowReceipts)
+        try container.encode(allowWrites, forKey: .allowWrites)
+        if let maxLookbackDays {
+            try container.encode(maxLookbackDays, forKey: .maxLookbackDays)
+        } else {
+            try container.encodeNil(forKey: .maxLookbackDays)
+        }
+        try container.encode(knockPolicy, forKey: .knockPolicy)
+        try container.encode(status, forKey: .status)
+        try container.encodeIfPresent(expiresAt, forKey: .expiresAt)
+    }
+}
+
+private struct KnockDecideRequest: Encodable, Sendable {
+    let decision: String
+}
+
+private struct DemoKnockRequest: Encodable, Sendable {
+    let agentId: String
+    let requestedDomain: String
+    let toolName: String
+    let queryPreview: String
+
+    enum CodingKeys: String, CodingKey {
+        case agentId = "agent_id"
+        case requestedDomain = "requested_domain"
+        case toolName = "tool_name"
+        case queryPreview = "query_preview"
+    }
+}
+
+private struct VaultExportRequest: Encodable, Sendable {
+    let destinationPath: String
+    let passphrase: String
+
+    enum CodingKeys: String, CodingKey {
+        case destinationPath = "destination_path"
+        case passphrase
+    }
+}
+
+private struct ReadableFolderExportRequest: Encodable, Sendable {
+    let destinationDir: String
+
+    enum CodingKeys: String, CodingKey {
+        case destinationDir = "destination_dir"
+    }
+}
+
+private struct VaultVerifyRequest: Encodable, Sendable {
+    let bundlePath: String
+    let passphrase: String
+
+    enum CodingKeys: String, CodingKey {
+        case bundlePath = "bundle_path"
+        case passphrase
+    }
+}
+
+private struct VaultRestoreRequest: Encodable, Sendable {
+    let bundlePath: String
+    let passphrase: String
+    let confirm: Bool
+    let overwrite: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case bundlePath = "bundle_path"
+        case passphrase
+        case confirm
+        case overwrite
+    }
+}
+
 private struct FastAPIErrorPayload: Decodable {
     let detail: FastAPIErrorDetail?
+    let error: String?
 }
 
 private enum FastAPIErrorDetail: Decodable {
@@ -698,6 +887,137 @@ public final class LavaniaAPIClient: LavaniaAPIClientProtocol, Sendable {
         )
     }
 
+    // MARK: - Wave 2 Sovereignty API Methods
+
+    public func fetchAccessPolicies() async throws -> AgentPoliciesPayload {
+        try await send(method: "GET", path: "/desktop/access/policies")
+    }
+
+    public func upsertAccessPolicy(
+        agentId: String,
+        displayName: String,
+        allowedDomains: [String],
+        allowReceipts: Bool,
+        allowWrites: Bool,
+        maxLookbackDays: Int?,
+        knockPolicy: String,
+        status: String,
+        expiresAt: String?
+    ) async throws -> AgentPolicySinglePayload {
+        let encoded = try encodePathSegment(agentId, label: "agent")
+        return try await send(
+            method: "PUT",
+            path: "/desktop/access/policies/\(encoded)",
+            body: AccessPolicyUpsertRequest(
+                displayName: displayName,
+                allowedDomains: allowedDomains,
+                allowReceipts: allowReceipts,
+                allowWrites: allowWrites,
+                maxLookbackDays: maxLookbackDays,
+                knockPolicy: knockPolicy,
+                status: status,
+                expiresAt: expiresAt
+            )
+        )
+    }
+
+    public func issueScopedToken(agentId: String) async throws -> AgentTokenIssuePayload {
+        let encoded = try encodePathSegment(agentId, label: "agent")
+        return try await send(method: "POST", path: "/desktop/access/policies/\(encoded)/token")
+    }
+
+    public func revokeAccessPolicy(agentId: String) async throws -> AgentPolicySinglePayload {
+        let encoded = try encodePathSegment(agentId, label: "agent")
+        return try await send(method: "POST", path: "/desktop/access/policies/\(encoded)/revoke")
+    }
+
+    public func fetchKnocks() async throws -> KnocksPayload {
+        try await send(method: "GET", path: "/desktop/access/knocks")
+    }
+
+    public func decideKnock(knockId: String, decision: String) async throws -> KnockSinglePayload {
+        let encoded = try encodePathSegment(knockId, label: "knock")
+        return try await send(
+            method: "POST",
+            path: "/desktop/access/knocks/\(encoded)/decide",
+            body: KnockDecideRequest(decision: decision)
+        )
+    }
+
+    public func triggerDemoKnock(
+        agentId: String,
+        requestedDomain: String,
+        toolName: String,
+        queryPreview: String
+    ) async throws -> KnockSinglePayload {
+        try await send(
+            method: "POST",
+            path: "/desktop/access/knocks/demo",
+            body: DemoKnockRequest(
+                agentId: agentId,
+                requestedDomain: requestedDomain,
+                toolName: toolName,
+                queryPreview: queryPreview
+            )
+        )
+    }
+
+    public func fetchAccessAudit(limit: Int) async throws -> AccessAuditPayload {
+        try await send(
+            method: "GET",
+            path: "/desktop/access/audit",
+            queryItems: [URLQueryItem(name: "limit", value: String(limit))]
+        )
+    }
+
+    public func exportEncryptedVault(
+        destinationPath: String,
+        passphrase: String
+    ) async throws -> VaultExportResult {
+        try await send(
+            method: "POST",
+            path: "/desktop/portability/export-vault",
+            body: VaultExportRequest(destinationPath: destinationPath, passphrase: passphrase)
+        )
+    }
+
+    public func exportReadableFolder(destinationDir: String) async throws -> ReadableFolderExportResult {
+        try await send(
+            method: "POST",
+            path: "/desktop/portability/export-folder",
+            body: ReadableFolderExportRequest(destinationDir: destinationDir)
+        )
+    }
+
+    public func verifyEncryptedVault(
+        bundlePath: String,
+        passphrase: String
+    ) async throws -> VaultVerifyResult {
+        try await send(
+            method: "POST",
+            path: "/desktop/portability/verify-vault",
+            body: VaultVerifyRequest(bundlePath: bundlePath, passphrase: passphrase)
+        )
+    }
+
+    public func restoreEncryptedVault(
+        bundlePath: String,
+        passphrase: String,
+        confirm: Bool,
+        overwrite: Bool
+    ) async throws -> VaultRestoreResult {
+        try await send(
+            method: "POST",
+            path: "/desktop/portability/restore-vault",
+            body: VaultRestoreRequest(
+                bundlePath: bundlePath,
+                passphrase: passphrase,
+                confirm: confirm,
+                overwrite: overwrite
+            )
+        )
+    }
+
     private func encodePathSegment(_ identifier: String, label: String) throws -> String {
         let trimmed = identifier.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty,
@@ -831,11 +1151,15 @@ public final class LavaniaAPIClient: LavaniaAPIClientProtocol, Sendable {
 
     private static func extractErrorDetail(from data: Data) -> String {
         guard !data.isEmpty else { return "" }
-        if let parsed = try? JSONDecoder().decode(FastAPIErrorPayload.self, from: data),
-           let detail = parsed.detail?.summary,
-           !detail.isEmpty
-        {
-            return detail
+        if let parsed = try? JSONDecoder().decode(FastAPIErrorPayload.self, from: data) {
+            if let detail = parsed.detail?.summary, !detail.isEmpty {
+                return detail
+            }
+            if let errorText = parsed.error?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !errorText.isEmpty
+            {
+                return errorText
+            }
         }
         if let text = String(data: data, encoding: .utf8)?
             .trimmingCharacters(in: .whitespacesAndNewlines),

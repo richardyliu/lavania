@@ -186,6 +186,53 @@ private final class FakeAPIClient: LavaniaAPIClientProtocol, @unchecked Sendable
         iosCompanionConnected: false,
         iosCompanionEventsCount: 0
     )
+    private var _accessPolicies: [AgentAccessPolicy] = [
+        AgentAccessPolicy(
+            agentId: "cursor-agent",
+            displayName: "Cursor Agent",
+            hasToken: false,
+            status: "active",
+            allowedDomains: ["work", "playbooks"],
+            allowReceipts: true,
+            allowWrites: false,
+            maxLookbackDays: 30,
+            knockPolicy: "knock",
+            expiresAt: nil,
+            lastUsedAt: nil,
+            createdAt: "2026-12-12T09:00:00Z",
+            updatedAt: "2026-12-12T09:00:00Z"
+        ),
+    ]
+    private var _pendingKnocks: [KnockRequest] = [
+        KnockRequest(
+            id: "knock-1",
+            agentId: "cursor-agent",
+            agentName: "Cursor Agent",
+            toolName: "search",
+            requestedDomain: "health",
+            queryPreview: "Check sleep correlation",
+            status: "pending",
+            createdAt: "2026-12-12T12:00:00Z",
+            expiresAt: "2026-12-12T12:01:00Z",
+            decidedAt: nil,
+            remainingSeconds: 45.0
+        ),
+    ]
+    private var _recentKnocks: [KnockRequest] = []
+    private var _accessAudit: [AccessAuditEntry] = [
+        AccessAuditEntry(
+            id: 1,
+            timestamp: "2026-12-12T11:55:00Z",
+            agentId: "cursor-agent",
+            toolName: "search",
+            domain: "work",
+            decision: "allowed",
+            knockId: nil,
+            detail: "Within policy scope"
+        ),
+    ]
+    private var _lastRestoreConfirm: Bool?
+    private var _lastRestoreOverwrite: Bool?
 
     private func withLocked<T>(_ body: () -> T) -> T {
         lock.withLock(body)
@@ -213,6 +260,14 @@ private final class FakeAPIClient: LavaniaAPIClientProtocol, @unchecked Sendable
 
     var buildCalls: Int {
         withLocked { _buildCalls }
+    }
+
+    var lastRestoreConfirm: Bool? {
+        withLocked { _lastRestoreConfirm }
+    }
+
+    var lastRestoreOverwrite: Bool? {
+        withLocked { _lastRestoreOverwrite }
     }
 
     func setOverviewResult(_ result: Result<DesktopOverview, Error>) {
@@ -572,6 +627,277 @@ private final class FakeAPIClient: LavaniaAPIClientProtocol, @unchecked Sendable
             syncedAt: "2026-12-12T17:30:00Z"
         )
     }
+
+    // MARK: - Wave 2 Fake Methods
+
+    func fetchAccessPolicies() async throws -> AgentPoliciesPayload {
+        AgentPoliciesPayload(policies: withLocked { _accessPolicies })
+    }
+
+    func upsertAccessPolicy(
+        agentId: String,
+        displayName: String,
+        allowedDomains: [String],
+        allowReceipts: Bool,
+        allowWrites: Bool,
+        maxLookbackDays: Int?,
+        knockPolicy: String,
+        status: String,
+        expiresAt: String?
+    ) async throws -> AgentPolicySinglePayload {
+        let updated = withLocked { () -> AgentAccessPolicy in
+            let existing = _accessPolicies.first { $0.agentId == agentId }
+            let policy = AgentAccessPolicy(
+                agentId: agentId,
+                displayName: displayName,
+                hasToken: existing?.hasToken ?? false,
+                status: status,
+                allowedDomains: allowedDomains,
+                allowReceipts: allowReceipts,
+                allowWrites: allowWrites,
+                maxLookbackDays: maxLookbackDays,
+                knockPolicy: knockPolicy,
+                expiresAt: expiresAt,
+                lastUsedAt: existing?.lastUsedAt,
+                createdAt: existing?.createdAt ?? "2026-12-12T09:00:00Z",
+                updatedAt: "2026-12-12T18:00:00Z"
+            )
+            if let index = _accessPolicies.firstIndex(where: { $0.agentId == agentId }) {
+                _accessPolicies[index] = policy
+            } else {
+                _accessPolicies.append(policy)
+            }
+            return policy
+        }
+        return AgentPolicySinglePayload(policy: updated)
+    }
+
+    func issueScopedToken(agentId: String) async throws -> AgentTokenIssuePayload {
+        let updated = withLocked { () -> AgentAccessPolicy in
+            let current = _accessPolicies.first { $0.agentId == agentId } ?? _accessPolicies[0]
+            let policy = AgentAccessPolicy(
+                agentId: agentId,
+                displayName: current.displayName,
+                hasToken: true,
+                status: "active",
+                allowedDomains: current.allowedDomains,
+                allowReceipts: current.allowReceipts,
+                allowWrites: current.allowWrites,
+                maxLookbackDays: current.maxLookbackDays,
+                knockPolicy: current.knockPolicy,
+                expiresAt: current.expiresAt,
+                lastUsedAt: current.lastUsedAt,
+                createdAt: current.createdAt,
+                updatedAt: "2026-12-12T18:05:00Z"
+            )
+            if let index = _accessPolicies.firstIndex(where: { $0.agentId == agentId }) {
+                _accessPolicies[index] = policy
+            }
+            return policy
+        }
+        return AgentTokenIssuePayload(
+            agentId: agentId,
+            token: "lv_agt_fake_issued_token_0001",
+            policy: updated,
+            warning: "Store this token now. It will not be shown again."
+        )
+    }
+
+    func revokeAccessPolicy(agentId: String) async throws -> AgentPolicySinglePayload {
+        let updated = withLocked { () -> AgentAccessPolicy in
+            let current = _accessPolicies.first { $0.agentId == agentId } ?? _accessPolicies[0]
+            let policy = AgentAccessPolicy(
+                agentId: agentId,
+                displayName: current.displayName,
+                hasToken: false,
+                status: "revoked",
+                allowedDomains: current.allowedDomains,
+                allowReceipts: current.allowReceipts,
+                allowWrites: current.allowWrites,
+                maxLookbackDays: current.maxLookbackDays,
+                knockPolicy: current.knockPolicy,
+                expiresAt: current.expiresAt,
+                lastUsedAt: current.lastUsedAt,
+                createdAt: current.createdAt,
+                updatedAt: "2026-12-12T18:10:00Z"
+            )
+            if let index = _accessPolicies.firstIndex(where: { $0.agentId == agentId }) {
+                _accessPolicies[index] = policy
+            }
+            return policy
+        }
+        return AgentPolicySinglePayload(policy: updated)
+    }
+
+    func fetchKnocks() async throws -> KnocksPayload {
+        withLocked { KnocksPayload(pending: _pendingKnocks, recent: _recentKnocks) }
+    }
+
+    func decideKnock(knockId: String, decision: String) async throws -> KnockSinglePayload {
+        let resolved = withLocked { () -> KnockRequest in
+            let idx = _pendingKnocks.firstIndex { $0.id == knockId }
+            let base = idx.map { _pendingKnocks.remove(at: $0) }
+                ?? KnockRequest(
+                    id: knockId,
+                    agentId: "cursor-agent",
+                    agentName: "Cursor Agent",
+                    toolName: "search",
+                    requestedDomain: "health",
+                    queryPreview: "Check sleep correlation",
+                    status: "pending",
+                    createdAt: "2026-12-12T12:00:00Z",
+                    expiresAt: "2026-12-12T12:01:00Z",
+                    decidedAt: nil,
+                    remainingSeconds: 0.0
+                )
+            let updated = KnockRequest(
+                id: base.id,
+                agentId: base.agentId,
+                agentName: base.agentName,
+                toolName: base.toolName,
+                requestedDomain: base.requestedDomain,
+                queryPreview: base.queryPreview,
+                status: decision,
+                createdAt: base.createdAt,
+                expiresAt: base.expiresAt,
+                decidedAt: "2026-12-12T12:00:10Z",
+                remainingSeconds: 0.0
+            )
+            _recentKnocks.insert(updated, at: 0)
+            if decision == "approved_domain",
+               let pIdx = _accessPolicies.firstIndex(where: { $0.agentId == base.agentId })
+            {
+                let cur = _accessPolicies[pIdx]
+                var domains = cur.allowedDomains
+                if !domains.contains(base.requestedDomain) {
+                    domains.append(base.requestedDomain)
+                }
+                _accessPolicies[pIdx] = AgentAccessPolicy(
+                    agentId: cur.agentId,
+                    displayName: cur.displayName,
+                    hasToken: cur.hasToken,
+                    status: cur.status,
+                    allowedDomains: domains,
+                    allowReceipts: cur.allowReceipts,
+                    allowWrites: cur.allowWrites,
+                    maxLookbackDays: cur.maxLookbackDays,
+                    knockPolicy: cur.knockPolicy,
+                    expiresAt: cur.expiresAt,
+                    lastUsedAt: cur.lastUsedAt,
+                    createdAt: cur.createdAt,
+                    updatedAt: "2026-12-12T12:00:10Z"
+                )
+            }
+            _accessAudit.insert(
+                AccessAuditEntry(
+                    id: _accessAudit.count + 1,
+                    timestamp: "2026-12-12T12:00:10Z",
+                    agentId: base.agentId,
+                    toolName: base.toolName,
+                    domain: base.requestedDomain,
+                    decision: "knock_\(decision)",
+                    knockId: base.id,
+                    detail: "Owner decision"
+                ),
+                at: 0
+            )
+            return updated
+        }
+        return KnockSinglePayload(knock: resolved)
+    }
+
+    func triggerDemoKnock(
+        agentId: String,
+        requestedDomain: String,
+        toolName: String,
+        queryPreview: String
+    ) async throws -> KnockSinglePayload {
+        let created = withLocked { () -> KnockRequest in
+            let knock = KnockRequest(
+                id: "knock-demo-\(_pendingKnocks.count + 1)",
+                agentId: agentId,
+                agentName: "Cursor Agent",
+                toolName: toolName,
+                requestedDomain: requestedDomain,
+                queryPreview: queryPreview,
+                status: "pending",
+                createdAt: "2026-12-12T12:05:00Z",
+                expiresAt: "2026-12-12T12:06:00Z",
+                decidedAt: nil,
+                remainingSeconds: 60.0
+            )
+            _pendingKnocks.append(knock)
+            return knock
+        }
+        return KnockSinglePayload(knock: created)
+    }
+
+    func fetchAccessAudit(limit: Int) async throws -> AccessAuditPayload {
+        let entries = withLocked { Array(_accessAudit.prefix(limit)) }
+        return AccessAuditPayload(entries: entries)
+    }
+
+    func exportEncryptedVault(
+        destinationPath: String,
+        passphrase: String
+    ) async throws -> VaultExportResult {
+        VaultExportResult(
+            bundlePath: destinationPath,
+            bytes: 4096,
+            sha256: "sha256-sample-digest-001",
+            fileCount: 7,
+            includesVaultKeys: true,
+            excludedSecrets: ["env"],
+            createdAt: "2026-12-12T18:00:00Z"
+        )
+    }
+
+    func exportReadableFolder(destinationDir: String) async throws -> ReadableFolderExportResult {
+        ReadableFolderExportResult(
+            destinationDir: destinationDir,
+            fileCount: 11,
+            playbooksExported: 3,
+            redactionsApplied: 5,
+            message: "Exported 11 scrubbed files to portable folder."
+        )
+    }
+
+    func verifyEncryptedVault(
+        bundlePath: String,
+        passphrase: String
+    ) async throws -> VaultVerifyResult {
+        VaultVerifyResult(
+            valid: true,
+            bundlePath: bundlePath,
+            schemaVersion: 1,
+            lavaniaVersion: "0.2.0",
+            createdAt: "2026-12-12T18:00:00Z",
+            fileCount: 7,
+            includesVaultKeys: true,
+            verifiedFiles: ["HUMAN.md", "config.toml", "index.db"]
+        )
+    }
+
+    func restoreEncryptedVault(
+        bundlePath: String,
+        passphrase: String,
+        confirm: Bool,
+        overwrite: Bool
+    ) async throws -> VaultRestoreResult {
+        withLocked {
+            _lastRestoreConfirm = confirm
+            _lastRestoreOverwrite = overwrite
+        }
+        return VaultRestoreResult(
+            restored: true,
+            targetRoot: "/Users/tester/.lavania",
+            fileCount: 7,
+            vaultKeysRestored: true,
+            pseudonymRowsVerified: 9,
+            backupPath: "/Users/tester/.lavania.backup",
+            message: "Restored encrypted vault and verified 9 pseudonym entries."
+        )
+    }
 }
 
 // MARK: - AppState Tests
@@ -809,5 +1135,88 @@ struct AppStateTests {
         await state.syncCalendar(daysBack: 14, daysForward: 7)
         #expect(state.dataSources?.calendarEventsCount == 15)
         #expect(state.infoBanner?.contains("Synced 7 calendar events") == true)
+    }
+
+    @Test("Handles Wave 2 access policies, live knocks, audit log, and portable vault actions")
+    func wave2SovereigntyActionsUpdateAppState() async {
+        let client = FakeAPIClient()
+        let state = AppState(client: client, supervisor: makeSupervisor())
+
+        // refreshAll also populates live pending knocks for Menu Bar
+        await state.refreshAll()
+        #expect(state.pendingKnocks.count == 1)
+        #expect(state.pendingKnocks.first?.requestedDomain == "health")
+
+        // Load full Access Control Center data
+        await state.loadAccessControl()
+        #expect(state.accessPolicies.count == 1)
+        #expect(state.accessAudit.count == 1)
+
+        // Save policy update
+        await state.saveAccessPolicy(
+            agentId: "cursor-agent",
+            displayName: "Cursor IDE",
+            allowedDomains: ["work", "calendar"],
+            allowReceipts: true,
+            allowWrites: true,
+            maxLookbackDays: nil,
+            knockPolicy: "knock",
+            status: "active"
+        )
+        #expect(state.accessPolicies.first?.displayName == "Cursor IDE")
+        #expect(state.accessPolicies.first?.maxLookbackDays == nil)
+        #expect(state.accessPolicies.first?.allowWrites == true)
+
+        // Issue and revoke scoped token
+        let issued = await state.issueScopedToken(agentId: "cursor-agent")
+        #expect(issued?.token.hasPrefix("lv_agt_") == true)
+        #expect(state.lastIssuedToken?.agentId == "cursor-agent")
+        #expect(state.accessPolicies.first?.hasToken == true)
+
+        await state.revokeAccessPolicy(agentId: "cursor-agent")
+        #expect(state.accessPolicies.first?.status == "revoked")
+        #expect(state.accessPolicies.first?.hasToken == false)
+        #expect(state.lastIssuedToken == nil)
+
+        // Decide existing knock (approved_domain expands agent domains & refreshes audit)
+        await state.decideKnock(knockId: "knock-1", decision: "approved_domain")
+        #expect(state.pendingKnocks.isEmpty)
+        #expect(state.recentKnocks.first?.status == "approved_domain")
+        #expect(state.accessPolicies.first?.allowedDomains.contains("health") == true)
+        #expect(state.accessAudit.first?.decision == "knock_approved_domain")
+
+        // Trigger demo knock
+        await state.triggerDemoKnock()
+        #expect(state.pendingKnocks.count == 1)
+        #expect(state.pendingKnocks.first?.requestedDomain == "health")
+
+        // Portable Vault export, folder export, verify, and restore
+        let exported = await state.exportEncryptedVault(
+            destinationPath: "/tmp/lavania-backup.lavania-vault",
+            passphrase: "strong-passphrase-value"
+        )
+        #expect(exported?.includesVaultKeys == true)
+        #expect(state.lastVaultExport?.fileCount == 7)
+
+        let folder = await state.exportReadableFolder(destinationDir: "/tmp/lavania-folder")
+        #expect(folder?.playbooksExported == 3)
+        #expect(state.lastFolderExport?.redactionsApplied == 5)
+
+        let verified = await state.verifyEncryptedVault(
+            bundlePath: "/tmp/lavania-backup.lavania-vault",
+            passphrase: "strong-passphrase-value"
+        )
+        #expect(verified?.valid == true)
+        #expect(state.lastVaultVerify?.schemaVersion == 1)
+
+        let restored = await state.restoreEncryptedVault(
+            bundlePath: "/tmp/lavania-backup.lavania-vault",
+            passphrase: "strong-passphrase-value",
+            overwrite: true
+        )
+        #expect(restored?.restored == true)
+        #expect(restored?.pseudonymRowsVerified == 9)
+        #expect(client.lastRestoreConfirm == true)
+        #expect(client.lastRestoreOverwrite == true)
     }
 }

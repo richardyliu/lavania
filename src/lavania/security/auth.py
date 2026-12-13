@@ -26,6 +26,7 @@ BROWSER_BOOTSTRAP_PATH = "/auth/browser-bootstrap"
 BROWSER_SESSION_COOKIE = "lavania_model_session"
 BROWSER_BOOTSTRAP_TTL_SECONDS = 60
 BROWSER_SESSION_TTL_SECONDS = 8 * 60 * 60
+SCOPED_VISITOR_TOKEN_PREFIX = "lv_agt_"
 _MAX_BROWSER_BOOTSTRAP_NONCES = 64
 _MAX_BROWSER_SESSIONS = 64
 
@@ -128,14 +129,26 @@ def validate_bind_host(host: str) -> None:
     )
 
 
-def _has_valid_bearer(headers: Headers, expected: str) -> bool:
+def _extract_bearer_token(headers: Headers) -> str | None:
     values = headers.getlist("authorization")
     if len(values) != 1:
-        return False
+        return None
     scheme, separator, supplied = values[0].partition(" ")
     if not separator or scheme.lower() != "bearer" or not supplied:
+        return None
+    return supplied
+
+
+def _has_valid_bearer(headers: Headers, expected: str) -> bool:
+    supplied = _extract_bearer_token(headers)
+    if supplied is None:
         return False
     return hmac.compare_digest(supplied.encode("utf-8"), expected.encode("utf-8"))
+
+
+def _is_scoped_visitor_token(headers: Headers) -> bool:
+    supplied = _extract_bearer_token(headers)
+    return supplied is not None and supplied.startswith(SCOPED_VISITOR_TOKEN_PREFIX)
 
 
 def _exact_raw_path(scope: Scope, expected: str) -> bool:
@@ -338,6 +351,15 @@ class LocalAPIAuthMiddleware:
         headers = Headers(scope=scope)
         browser_rewrite = _browser_session_rewrite(scope, headers) if scope_type == "http" else None
         if not (_has_valid_bearer(headers, token) or browser_rewrite is not None):
+            if scope_type == "http" and _is_scoped_visitor_token(headers):
+                await self._reject(
+                    scope,
+                    receive,
+                    send,
+                    status_code=403,
+                    error="scoped visitor tokens are forbidden on desktop management routes",
+                )
+                return
             await self._reject(
                 scope,
                 receive,
