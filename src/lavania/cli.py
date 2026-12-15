@@ -37,6 +37,7 @@ from . import __version__, index_health, integrity, paths, runtime_pid
 from . import config as config_mod
 from . import env_file as env_file_mod
 from . import logger as logger_mod
+from .agent_cli import commands as agent_cli_commands
 from .capture.timestamps import newest_capture_path, parse_capture_timestamp
 from .edge.cli import edge_app
 from .hardware.cli import hardware_app
@@ -55,6 +56,9 @@ app.add_typer(hardware_app, name="hardware")
 app.add_typer(edge_app, name="edge")
 app.add_typer(privacy_app, name="privacy")
 app.add_typer(vault_app, name="vault")
+app.command("query")(agent_cli_commands.query)
+app.command("evidence")(agent_cli_commands.evidence)
+app.add_typer(agent_cli_commands.agent_cli_app, name="agent-cli")
 console = Console()
 
 _DAEMON_STARTUP_TIMEOUT_SECONDS = 15.0
@@ -3427,8 +3431,72 @@ def uninstall_claude_desktop(
     _restart_reminder("finalize the removal")
 
 
-timeline_app = typer.Typer(help="Timeline (short-window activity blocks) subcommands.")
+timeline_app = typer.Typer(
+    help=(
+        "List chronological local activity across captures, timeline blocks, calendar, and audio.\n\n"
+        "Examples (LLM tool-use):\n"
+        "  lavania timeline --since 2h --json\n"
+        '  lavania timeline --since 4h --app "VS Code" --source capture --json\n'
+        "  LAVANIA_AGENT_TOKEN=lv_agt_... lavania timeline --since 24h --limit 20 --json\n\n"
+        "Exit codes: 0 = ok, 1 = error, 2 = policy denied, 3 = knock timeout."
+    ),
+)
 app.add_typer(timeline_app, name="timeline")
+
+
+@timeline_app.callback(invoke_without_command=True)
+def timeline_callback(
+    ctx: typer.Context,
+    since: str = typer.Option(
+        "4h",
+        "--since",
+        help="Lookback duration (e.g. 30m, 2h, 4h, 7d) or ISO date/timestamp.",
+    ),
+    limit: int = typer.Option(
+        30,
+        "--limit",
+        min=1,
+        max=200,
+        help="Maximum number of chronological items (default 30, max 200).",
+    ),
+    app_name: str | None = typer.Option(
+        None,
+        "--app",
+        help="Filter items by application name (case-insensitive substring match).",
+    ),
+    source: str = typer.Option(
+        "all",
+        "--source",
+        help="Filter by source: all, capture, block, calendar, or audio.",
+    ),
+    json_output: bool = typer.Option(
+        False,
+        "--json",
+        help="Emit strict machine-readable JSON on stdout; diagnostics go to stderr only.",
+    ),
+    agent_id: str | None = typer.Option(
+        None,
+        "--agent-id",
+        help="Agent policy identifier to enforce in local CLI mode (fail-closed if revoked/paused).",
+    ),
+    token: str | None = typer.Option(
+        None,
+        "--token",
+        help="Scoped lv_agt_* bearer token (also reads LAVANIA_AGENT_TOKEN env var).",
+    ),
+) -> None:
+    """List chronological local activity or invoke a timeline maintenance subcommand."""
+    if ctx.invoked_subcommand is not None:
+        return
+    agent_cli_commands.timeline(
+        since=since,
+        limit=limit,
+        app=app_name,
+        source=source,
+        json_output=json_output,
+        agent_id=agent_id,
+        token=token,
+    )
 
 
 @timeline_app.command("tick")

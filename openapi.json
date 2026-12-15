@@ -2156,6 +2156,513 @@
           }
         }
       }
+    },
+    "/desktop/onboarding/state": {
+      "get": {
+        "tags": [
+          "desktop-wave3"
+        ],
+        "summary": "Fetch zero-account onboarding progress and local readiness state",
+        "description": "Return persisted onboarding flags combined with live local readiness signals.",
+        "operationId": "desktop_get_onboarding_state_desktop_onboarding_state_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/desktop/onboarding/complete": {
+      "post": {
+        "tags": [
+          "desktop-wave3"
+        ],
+        "summary": "Mark zero-account local onboarding complete",
+        "description": "Persist onboarding completion locally in 0600 onboarding_state.json (zero cloud sync).",
+        "operationId": "desktop_complete_onboarding_desktop_onboarding_complete_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/OnboardingCompleteRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/desktop/onboarding/reset": {
+      "post": {
+        "tags": [
+          "desktop-wave3"
+        ],
+        "summary": "Reset onboarding state so Quick Setup can be run again",
+        "description": "Reset the completed flag in local onboarding_state.json.",
+        "operationId": "desktop_reset_onboarding_desktop_onboarding_reset_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/desktop/agent-cli/install-shim": {
+      "post": {
+        "tags": [
+          "desktop-wave3"
+        ],
+        "summary": "Install executable ~/.local/bin/lavania shim and return agent integration snippets",
+        "description": "Install the executable agent-CLI shim and mark shim_installed=True locally.",
+        "operationId": "desktop_install_agent_cli_shim_desktop_agent_cli_install_shim_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/AgentCliInstallShimRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/desktop/privacy-guard": {
+      "get": {
+        "tags": [
+          "desktop-wave3"
+        ],
+        "summary": "Fetch privacy-by-default capture guardrails, skip counters, and storage usage",
+        "description": "Return active [privacy_guard] settings, preset counts, skipped stats, and disk usage.",
+        "operationId": "desktop_get_privacy_guard_desktop_privacy_guard_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "desktop-wave3"
+        ],
+        "summary": "Atomically update [privacy_guard] toggles, exclusions, and storage quota in config.toml",
+        "description": "Persist [privacy_guard] settings atomically and return the updated state.",
+        "operationId": "desktop_update_privacy_guard_desktop_privacy_guard_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrivacyGuardUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/desktop/privacy-guard/prune": {
+      "post": {
+        "tags": [
+          "desktop-wave3"
+        ],
+        "summary": "Preview or execute local storage retention and quota pruning",
+        "description": "Run StorageQuotaManager.prune_to_policy with optional dry-run preview.",
+        "operationId": "desktop_prune_privacy_guard_storage_desktop_privacy_guard_prune_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/PrivacyGuardPruneRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/desktop/evidence/{evidence_id}": {
+      "get": {
+        "tags": [
+          "desktop-wave3"
+        ],
+        "summary": "Inspect a verifiable citation source and its surrounding timeline context",
+        "description": "Resolve an evidence ID and return the L0-scrubbed record plus surrounding events.",
+        "operationId": "desktop_get_evidence_desktop_evidence__evidence_id__get",
+        "parameters": [
+          {
+            "name": "evidence_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Evidence Id"
+            }
+          },
+          {
+            "name": "window_minutes",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 120,
+              "minimum": 1,
+              "description": "Context window in minutes before and after the evidence timestamp.",
+              "default": 5,
+              "title": "Window Minutes"
+            },
+            "description": "Context window in minutes before and after the evidence timestamp."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/desktop/audio/status": {
+      "get": {
+        "tags": [
+          "desktop-wave3"
+        ],
+        "summary": "Fetch opt-in local audio status, recommended ASR model, and transcript stats",
+        "description": "Return local audio capture opt-in status, available engines, and transcript metrics.",
+        "operationId": "desktop_get_audio_status_desktop_audio_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/desktop/audio/toggle": {
+      "post": {
+        "tags": [
+          "desktop-wave3"
+        ],
+        "summary": "Enable or disable opt-in local audio capture and choose preferred ASR engine",
+        "description": "Persist opt-in local audio capture settings in config.toml and return updated status.",
+        "operationId": "desktop_toggle_audio_desktop_audio_toggle_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AudioToggleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/desktop/audio/import": {
+      "post": {
+        "tags": [
+          "desktop-wave3"
+        ],
+        "summary": "Transcribe a local audio recording offline, scrub via L0, and store locally",
+        "description": "Import a local audio file (or deterministic mock segments) with mandatory L0 scrubbing.",
+        "operationId": "desktop_import_audio_desktop_audio_import_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AudioImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/desktop/audio/transcripts": {
+      "get": {
+        "tags": [
+          "desktop-wave3"
+        ],
+        "summary": "List recent L0-scrubbed local audio transcripts",
+        "description": "Return recent local audio transcripts sorted newest first.",
+        "operationId": "desktop_list_audio_transcripts_desktop_audio_transcripts_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "description": "Maximum number of recent transcripts to return.",
+              "default": 30,
+              "title": "Limit"
+            },
+            "description": "Maximum number of recent transcripts to return."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/desktop/audio/transcripts/{transcript_id}": {
+      "delete": {
+        "tags": [
+          "desktop-wave3"
+        ],
+        "summary": "Delete a specific local audio transcript immediately",
+        "description": "Delete an audio transcript by ID; return HTTP 404 when not found.",
+        "operationId": "desktop_delete_audio_transcript_desktop_audio_transcripts__transcript_id__delete",
+        "parameters": [
+          {
+            "name": "transcript_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Transcript Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2273,6 +2780,26 @@
         "title": "AccessPolicyUpsertRequest",
         "description": "Request body for creating or updating a scoped MCP agent access policy."
       },
+      "AgentCliInstallShimRequest": {
+        "properties": {
+          "target_dir": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2048
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Dir",
+            "description": "Optional override directory for the executable shim (defaults to ~/.local/bin)."
+          }
+        },
+        "type": "object",
+        "title": "AgentCliInstallShimRequest",
+        "description": "Optional request body for installing the ~/.local/bin/lavania agent CLI shim."
+      },
       "ApiResponse": {
         "properties": {
           "success": {
@@ -2358,6 +2885,85 @@
         ],
         "title": "AskLavaniaRequest",
         "description": "Request body for grounded memory Q&A."
+      },
+      "AudioImportRequest": {
+        "properties": {
+          "file_path": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2048
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Path",
+            "description": "Local audio file path (.wav, .m4a, .mp3, etc.) to transcribe offline."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 256,
+            "title": "Title",
+            "description": "Optional display title for the imported meeting or voice memo.",
+            "default": ""
+          },
+          "source_kind": {
+            "type": "string",
+            "maxLength": 32,
+            "title": "Source Kind",
+            "description": "Audio source kind: file_import, meeting_system, or microphone.",
+            "default": "file_import"
+          },
+          "mock_segments": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array",
+                "maxItems": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mock Segments",
+            "description": "Deterministic segments accepted only when LAVANIA_AUDIO_MOCK=1."
+          }
+        },
+        "type": "object",
+        "title": "AudioImportRequest",
+        "description": "Request body for importing and locally transcribing an audio recording."
+      },
+      "AudioToggleRequest": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "Whether opt-in local audio capture is enabled."
+          },
+          "engine": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine",
+            "description": "Optional preferred local ASR engine: auto, apple_speech, sherpa_onnx, or mock."
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "title": "AudioToggleRequest",
+        "description": "Request body for opting in/out of local audio capture and choosing an ASR engine."
       },
       "AutoListRefreshRequest": {
         "properties": {
@@ -3011,6 +3617,25 @@
         "title": "OcrToggleRequest",
         "description": "Request body for enabling or disabling local on-device OCR fallback."
       },
+      "OnboardingCompleteRequest": {
+        "properties": {
+          "skipped_cloud_setup": {
+            "type": "boolean",
+            "title": "Skipped Cloud Setup",
+            "description": "Whether the user completed setup purely locally without a cloud API key.",
+            "default": true
+          },
+          "first_ask_completed": {
+            "type": "boolean",
+            "title": "First Ask Completed",
+            "description": "Whether the user already ran their first Ask Lavania query during onboarding.",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "OnboardingCompleteRequest",
+        "description": "Request body for marking zero-account onboarding complete."
+      },
       "PlaybookToggleRequest": {
         "properties": {
           "enabled": {
@@ -3139,6 +3764,126 @@
         "type": "object",
         "title": "PlaybookUpdateRequest",
         "description": "Request body for updating editable fields on a local playbook."
+      },
+      "PrivacyGuardPruneRequest": {
+        "properties": {
+          "dry_run": {
+            "type": "boolean",
+            "title": "Dry Run",
+            "description": "When true, preview deletable raw files and reclaimable bytes without deleting.",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "PrivacyGuardPruneRequest",
+        "description": "Request body for running a dry-run or live storage quota/retention prune."
+      },
+      "PrivacyGuardUpdateRequest": {
+        "properties": {
+          "exclude_private_browsing": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exclude Private Browsing"
+          },
+          "exclude_password_managers": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exclude Password Managers"
+          },
+          "exclude_banking_finance": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exclude Banking Finance"
+          },
+          "excluded_apps": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excluded Apps"
+          },
+          "excluded_domains": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excluded Domains"
+          },
+          "max_storage_gb": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 250.0,
+                "minimum": 0.5
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Storage Gb"
+          },
+          "retention_days": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3650.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retention Days"
+          },
+          "auto_prune_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Prune Enabled"
+          }
+        },
+        "type": "object",
+        "title": "PrivacyGuardUpdateRequest",
+        "description": "Request body for atomically updating [privacy_guard] settings in config.toml."
       },
       "PrivacyPurgeVaultRequest": {
         "properties": {

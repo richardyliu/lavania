@@ -1001,10 +1001,12 @@ def connect(db_path: Path | None = None) -> sqlite3.Connection:
     vault_mod.ensure_schema(conn)
     from ..access import policies as access_policies_mod
     from ..assistant import brief as brief_mod
+    from ..connectors import audio as audio_mod
     from ..connectors import calendar as calendar_mod
 
     brief_mod.ensure_schema(conn)
     calendar_mod.ensure_schema(conn)
+    audio_mod.ensure_schema(conn)
     access_policies_mod.ensure_schema(conn)
     if not had_entries_fts and has_entry_sources:
         # An interrupted derived-index recovery can leave entries absent after

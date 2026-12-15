@@ -187,6 +187,42 @@ async def _mcp_loop(cfg: Config) -> None:
             delay = min(delay * 2, 60.0)
 
 
+async def _storage_quota_prune_loop(
+    cfg: Config,
+    *,
+    interval_seconds: float = 3600.0,
+    initial_delay_seconds: float = 60.0,
+) -> None:
+    """Periodically enforce disk-quota and retention-days pruning off the event loop."""
+    if not cfg.privacy_guard.auto_prune_enabled:
+        return
+
+    from .privacy.capture_guard import StorageQuotaManager
+
+    try:
+        if initial_delay_seconds > 0:
+            await asyncio.sleep(initial_delay_seconds)
+        while True:
+            try:
+                result = await asyncio.to_thread(
+                    StorageQuotaManager.prune_to_policy,
+                    paths.root(),
+                    cfg,
+                    False,
+                )
+                if result.deleted_files > 0:
+                    logger.info(
+                        "storage quota prune removed %d file(s), freed %d bytes",
+                        result.deleted_files,
+                        result.freed_bytes,
+                    )
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("storage quota prune tick failed: %s", exc)
+            await asyncio.sleep(interval_seconds)
+    except asyncio.CancelledError:
+        raise
+
+
 async def _edge_sidecar_loop(
     cfg: Config,
     *,
@@ -400,6 +436,11 @@ def _build_task_registry(
             name="wal-checkpoint",
             enabled=lambda cfg, capture_only: True,
             create=lambda cfg, sm: session_tick.run_wal_checkpoint_tick(),
+        ),
+        TaskDefinition(
+            name="storage-quota-prune",
+            enabled=lambda cfg, capture_only: cfg.privacy_guard.auto_prune_enabled,
+            create=lambda cfg, sm: _storage_quota_prune_loop(cfg),
         ),
         TaskDefinition(
             name="timeline",

@@ -1099,11 +1099,13 @@ def _node_tree(root: str) -> dict[str, Any]:
         return {"id": root, "edges": []}
 
 
-# Mount the desktop control-plane, Wave 1 productivity, and Wave 2 sovereignty sub-routers at root.
+# Mount the desktop control-plane, Wave 1 productivity, Wave 2 sovereignty, and Wave 3 polish sub-routers at root.
 from .desktop import desktop_router as _desktop_router  # noqa: E402
 from .wave1 import wave1_router as _wave1_router  # noqa: E402
 from .wave2_sovereignty import wave2_sovereignty_router as _wave2_sovereignty_router  # noqa: E402
+from .wave3_polish import wave3_polish_router as _wave3_polish_router  # noqa: E402
 
 router.include_router(_desktop_router)
 router.include_router(_wave1_router)
 router.include_router(_wave2_sovereignty_router)
+router.include_router(_wave3_polish_router)

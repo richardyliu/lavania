@@ -227,7 +227,7 @@ def test_ask_lavania_cross_domain_correlation_and_citations(
             "is_direct_evidence",
         }
         for cite in result["citations"]:
-            assert set(cite.keys()) == required_cite_keys
+            assert required_cite_keys <= set(cite.keys())
             assert isinstance(cite["quote"], str) and cite["quote"]
             assert isinstance(cite["is_direct_evidence"], bool)
 

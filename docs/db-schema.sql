@@ -40,6 +40,22 @@ CREATE TABLE agent_access_policies (
     updated_at TEXT NOT NULL
 );
 
+CREATE TABLE audio_transcripts (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    started_at TEXT NOT NULL,
+    ended_at TEXT NOT NULL,
+    source_kind TEXT NOT NULL,
+    title TEXT NOT NULL DEFAULT '',
+    speaker TEXT NOT NULL DEFAULT 'Speaker 1',
+    language TEXT NOT NULL DEFAULT 'auto',
+    transcript_text TEXT NOT NULL,
+    engine TEXT NOT NULL,
+    confidence REAL NOT NULL DEFAULT 0.0,
+    duration_seconds REAL NOT NULL DEFAULT 0.0,
+    created_at TEXT NOT NULL
+);
+
 CREATE TABLE autolist_items (
     id TEXT PRIMARY KEY,
     title TEXT NOT NULL,
@@ -250,6 +266,9 @@ CREATE TABLE vector_queue (
         );
 
 CREATE INDEX idx_agent_access_audit_ts ON agent_access_audit(timestamp DESC);
+
+CREATE INDEX idx_audio_transcripts_started_at
+    ON audio_transcripts(started_at DESC);
 
 CREATE INDEX idx_calendar_events_start_at
     ON calendar_events(start_at DESC);
