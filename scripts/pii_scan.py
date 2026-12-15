@@ -107,6 +107,7 @@ _TEXT_SUFFIXES = {
     ".json",
     ".md",
     ".py",
+    ".rs",
     ".sh",
     ".spec",
     ".sql",
@@ -128,6 +129,7 @@ _SKIP_PARTS = {
     "__pycache__",
     "build",
     "dist",
+    "target",
 }
 
 

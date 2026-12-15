@@ -40,11 +40,26 @@ public enum RuntimeBinarySource: Sendable, Equatable {
     case uvDev(uvURL: URL, workingDirectory: URL?)
     case unavailable
 
+    public var isNativeRust: Bool {
+        switch self {
+        case let .bundled(url), let .pathExecutable(url):
+            return url.lastPathComponent == RuntimeSupervisor.nativeRustBinaryName
+        case .uvDev, .unavailable:
+            return false
+        }
+    }
+
     public var description: String {
         switch self {
         case let .bundled(url):
+            if url.lastPathComponent == RuntimeSupervisor.nativeRustBinaryName {
+                return "Native Rust Runtime (lavania-rs)"
+            }
             return "Bundled Runtime (\(url.lastPathComponent))"
         case let .pathExecutable(url):
+            if url.lastPathComponent == RuntimeSupervisor.nativeRustBinaryName {
+                return "Native Rust Runtime (\(url.path))"
+            }
             return "System CLI (\(url.path))"
         case let .uvDev(_, workingDirectory):
             if let workingDirectory {
@@ -60,6 +75,9 @@ public enum RuntimeBinarySource: Sendable, Equatable {
 // MARK: - Runtime Supervisor
 
 public final class RuntimeSupervisor: Sendable {
+    public static let nativeRustBinaryName = "lavania-rs"
+    public static let dataDirEnvKey = "LAVANIA_DATA_DIR"
+
     public typealias CommandRunner = @Sendable (
         _ executableURL: URL,
         _ arguments: [String],
@@ -136,6 +154,7 @@ public final class RuntimeSupervisor: Sendable {
         if let resourceURL = bundleResourceURL {
             let runtimeDir = resourceURL.appendingPathComponent("runtime", isDirectory: true)
             let bundledCandidates = [
+                runtimeDir.appendingPathComponent(nativeRustBinaryName),
                 runtimeDir.appendingPathComponent("Lavania Backend"),
                 runtimeDir.appendingPathComponent("lavania"),
                 runtimeDir
@@ -148,6 +167,13 @@ public final class RuntimeSupervisor: Sendable {
         }
 
         let searchDirectories = executableSearchDirectories(environment: environment)
+        if let rustURL = findExecutable(
+            named: nativeRustBinaryName,
+            in: searchDirectories,
+            fileManager: fm
+        ) {
+            return .pathExecutable(rustURL)
+        }
         if let lavaniaURL = findExecutable(named: "lavania", in: searchDirectories, fileManager: fm) {
             return .pathExecutable(lavaniaURL)
         }
@@ -184,7 +210,17 @@ public final class RuntimeSupervisor: Sendable {
             throw RuntimeSupervisorError.runtimeUnavailable
         }
 
-        let result = try await commandRunner(executableURL, arguments, workingDirectory, environment)
+        var childEnvironment = environment
+        if executableURL.lastPathComponent == Self.nativeRustBinaryName,
+           let rootOverride = childEnvironment[LavaniaAPIClient.rootEnvKey]?
+               .trimmingCharacters(in: .whitespacesAndNewlines),
+           !rootOverride.isEmpty,
+           (childEnvironment[Self.dataDirEnvKey]?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+        {
+            childEnvironment[Self.dataDirEnvKey] = (rootOverride as NSString).expandingTildeInPath
+        }
+
+        let result = try await commandRunner(executableURL, arguments, workingDirectory, childEnvironment)
         guard result.exitCode == 0 else {
             let combined = [result.stderr, result.stdout]
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }

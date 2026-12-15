@@ -1,0 +1,31 @@
+[package]
+name = "lavania-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Native <15ms Agent-First CLI binary (`lavania-rs`) for Lavania Rust Core."
+
+[[bin]]
+name = "lavania-rs"
+path = "src/main.rs"
+
+[dependencies]
+chrono.workspace = true
+clap.workspace = true
+lavania-access.workspace = true
+lavania-capture.workspace = true
+lavania-edge.workspace = true
+lavania-memory.workspace = true
+lavania-privacy.workspace = true
+lavania-server.workspace = true
+lavania-store.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+reqwest.workspace = true
+rusqlite.workspace = true
+tempfile.workspace = true

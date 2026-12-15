@@ -78,35 +78,68 @@ if [[ ! -d "${APP_BUNDLE}" ]]; then
   exit 1
 fi
 
-for tool in /usr/bin/hdiutil ditto shasum; do
+for tool in /usr/bin/hdiutil ditto shasum plutil; do
   if ! command -v "${tool}" >/dev/null 2>&1; then
     echo "[build_dmg] Required tool not found: ${tool}" >&2
     exit 1
   fi
 done
 
-read_project_version() {
-  local pyproject="${REPO_ROOT}/pyproject.toml"
-  if command -v uv >/dev/null 2>&1; then
-    uv run --no-project python -c '
-import sys, tomllib
-with open(sys.argv[1], "rb") as fh:
-    print(tomllib.load(fh)["project"]["version"])
-' "${pyproject}"
+read_plist_string() {
+  local plist_path="$1"
+  local key="$2"
+  if [[ ! -f "${plist_path}" ]]; then
+    return 1
+  fi
+  if plutil -extract "${key}" raw -o - "${plist_path}" 2>/dev/null; then
+    return 0
+  fi
+  if [[ -x /usr/libexec/PlistBuddy ]]; then
+    /usr/libexec/PlistBuddy -c "Print :${key}" "${plist_path}" 2>/dev/null && return 0
+  fi
+  return 1
+}
+
+read_bundle_version() {
+  local plist="${APP_BUNDLE}/Contents/Info.plist"
+  local plist_version
+  plist_version="$(read_plist_string "${plist}" "CFBundleShortVersionString" || true)"
+  if [[ -n "${plist_version}" ]]; then
+    printf '%s\n' "${plist_version}"
     return
   fi
 
-  python3 -c '
-import re, sys
-text = open(sys.argv[1], encoding="utf-8").read()
-match = re.search(r"^version\s*=\s*\"([^\"]+)\"", text, re.MULTILINE)
-if not match:
-    raise SystemExit("Could not parse version from pyproject.toml")
-print(match.group(1))
-' "${pyproject}"
+  local pyproject="${REPO_ROOT}/pyproject.toml"
+  if [[ ! -f "${pyproject}" ]]; then
+    echo "[build_dmg] Could not determine version from ${plist} or ${pyproject}" >&2
+    exit 1
+  fi
+
+  local parsed
+  parsed="$(awk '
+    /^\[project\]/ { in_project = 1; next }
+    /^\[/ { in_project = 0 }
+    in_project && /^[[:space:]]*version[[:space:]]*=/ {
+      line = $0
+      sub(/^[^"]*"/, "", line)
+      sub(/".*$/, "", line)
+      print line
+      exit
+    }
+  ' "${pyproject}")"
+
+  if [[ -z "${parsed}" ]]; then
+    echo "[build_dmg] Could not parse project version from ${pyproject}" >&2
+    exit 1
+  fi
+  printf '%s\n' "${parsed}"
 }
 
-VERSION="$(read_project_version)"
+PLIST_PATH="${APP_BUNDLE}/Contents/Info.plist"
+VERSION="$(read_bundle_version)"
+BUNDLE_ID="$(read_plist_string "${PLIST_PATH}" "CFBundleIdentifier" || printf 'io.lavania.desktop')"
+MIN_MACOS="$(read_plist_string "${PLIST_PATH}" "LSMinimumSystemVersion" || printf '14.0')"
+
 DMG_NAME="Lavania-${VERSION}-${ARCH}.dmg"
 DMG_PATH="${OUT_DIR}/${DMG_NAME}"
 mkdir -p "${OUT_DIR}"
@@ -149,25 +182,19 @@ CHECKSUM_FILE="${OUT_DIR}/SHA256SUMS.txt"
 printf '%s  %s\n' "${SHA256}" "${DMG_NAME}" > "${CHECKSUM_FILE}"
 
 RELEASES_JSON="${OUT_DIR}/RELEASES.json"
-python3 - "${RELEASES_JSON}" "${VERSION}" "${ARCH}" "${DMG_NAME}" "${SHA256}" "${BYTES}" "${BUILT_AT}" <<'PY'
-import json
-import sys
-from pathlib import Path
-
-out_path, version, arch, filename, sha256, byte_count, built_at = sys.argv[1:8]
-payload = {
-    "name": "Lavania",
-    "bundle_id": "io.lavania.desktop",
-    "version": version,
-    "arch": arch,
-    "min_macos": "14.0",
-    "filename": filename,
-    "sha256": sha256,
-    "bytes": int(byte_count),
-    "built_at": built_at,
+cat > "${RELEASES_JSON}" <<EOF
+{
+  "name": "Lavania",
+  "bundle_id": "${BUNDLE_ID}",
+  "version": "${VERSION}",
+  "arch": "${ARCH}",
+  "min_macos": "${MIN_MACOS}",
+  "filename": "${DMG_NAME}",
+  "sha256": "${SHA256}",
+  "bytes": ${BYTES},
+  "built_at": "${BUILT_AT}"
 }
-Path(out_path).write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-PY
+EOF
 
 echo "[build_dmg] Created ${DMG_PATH} (${BYTES} bytes)"
 echo "[build_dmg] Wrote ${CHECKSUM_FILE} and ${RELEASES_JSON}"

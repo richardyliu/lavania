@@ -22,6 +22,7 @@ TEXT_SUFFIXES = {
     ".json",
     ".md",
     ".py",
+    ".rs",
     ".sh",
     ".spec",
     ".sql",
@@ -44,6 +45,7 @@ SKIP_PARTS = {
     "build",
     "dist",
     "ocr_models",
+    "target",
 }
 
 

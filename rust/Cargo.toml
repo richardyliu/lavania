@@ -1,0 +1,64 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/lavania-privacy",
+    "crates/lavania-store",
+    "crates/lavania-edge",
+    "crates/lavania-access",
+    "crates/lavania-capture",
+    "crates/lavania-memory",
+    "crates/lavania-server",
+    "crates/lavania-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+
+[workspace.dependencies]
+# Internal workspace crates
+lavania-privacy = { path = "crates/lavania-privacy" }
+lavania-store = { path = "crates/lavania-store" }
+lavania-edge = { path = "crates/lavania-edge" }
+lavania-access = { path = "crates/lavania-access" }
+lavania-capture = { path = "crates/lavania-capture" }
+lavania-memory = { path = "crates/lavania-memory" }
+lavania-server = { path = "crates/lavania-server" }
+
+# Shared runtime & ecosystem dependencies (MIT/Apache-2.0/BSD/ISC only)
+tokio = { version = "1", features = ["full"] }
+axum = "0.8"
+tower = "0.5"
+tower-http = { version = "0.6", features = ["limit", "trace"] }
+http = "1"
+rand = "0.10"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ulid = "3"
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+clap = { version = "4", features = ["derive"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+async-trait = "0.1"
+parking_lot = "0.12"
+tempfile = "3"
+
+# Security, crypto, storage, and time dependencies (MIT/Apache-2.0 only)
+aes-gcm = "0.10"
+hmac = "0.12"
+sha2 = "0.10"
+scrypt = "0.11"
+subtle = "2"
+zeroize = { version = "1", features = ["derive"] }
+secrecy = "0.10"
+regex = "1"
+chrono = { version = "0.4", features = ["serde"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+url = "2"
+hex = "0.4"
+base64 = "0.22"
+tar = "0.4"
+flate2 = "1"
+trybuild = "1"

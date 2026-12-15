@@ -1,0 +1,31 @@
+error[E0308]: mismatched types
+ --> tests/ui/raw_text_rejected.rs:7:30
+  |
+7 |     let _ = client.send_chat(&raw, "gpt-4o-mini").await;
+  |                    --------- ^^^^ expected `&ScrubbedPayload`, found `&RawText`
+  |                    |
+  |                    arguments to this method are incorrect
+  |
+  = note: expected reference `&ScrubbedPayload`
+             found reference `&RawText`
+note: method defined here
+ --> src/cloud.rs
+  |
+  |     pub async fn send_chat(
+  |                  ^^^^^^^^^
+
+error[E0308]: mismatched types
+ --> tests/ui/raw_text_rejected.rs:8:36
+  |
+8 |     let _ = send_to_cloud(&client, &raw, "gpt-4o-mini").await;
+  |             -------------          ^^^^ expected `&ScrubbedPayload`, found `&RawText`
+  |             |
+  |             arguments to this function are incorrect
+  |
+  = note: expected reference `&ScrubbedPayload`
+             found reference `&RawText`
+note: function defined here
+ --> src/cloud.rs
+  |
+  | pub async fn send_to_cloud(
+  |              ^^^^^^^^^^^^^

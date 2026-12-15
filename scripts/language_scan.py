@@ -22,6 +22,7 @@ TEXT_SUFFIXES = {
     ".md",
     ".plist",
     ".py",
+    ".rs",
     ".sh",
     ".spec",
     ".sql",
@@ -48,6 +49,7 @@ SKIP_PARTS = {
     "__pycache__",
     "build",
     "dist",
+    "target",
 }
 
 

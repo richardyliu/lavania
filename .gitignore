@@ -48,3 +48,6 @@ scripts/pii_names.local.txt
 
 # Local-only agent handoff docs & scratch specs (never commit)
 .agent-docs/
+
+# Rust workspace build artifacts
+rust/target/

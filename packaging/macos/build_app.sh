@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # Build, assemble, and code-sign dist/Lavania.app on Apple Silicon macOS
-# using Apple Command Line Tools (SwiftPM, codesign, iconutil — zero Xcode).
+# using Cargo, Apple Command Line Tools (SwiftPM, codesign, iconutil — zero Xcode).
+# Default runtime mode embeds the Native Rust Runtime (lavania-rs) with zero Python
+# or PyInstaller dependency.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 
-SKIP_PYTHON_BUNDLE=false
+RUNTIME_MODE="rust"
+SKIP_RUST_BUILD=false
 SKIP_HELPERS=false
 ARCH="$(uname -m)"
 APP_BUNDLE="${REPO_ROOT}/dist/Lavania.app"
@@ -15,13 +18,18 @@ usage() {
   cat <<'EOF'
 Usage: build_app.sh [OPTIONS]
 
-Builds desktop/LavaniaApp via Swift Package Manager, compiles native helpers,
-generates AppIcon.icns, assembles dist/Lavania.app, and signs the bundle
-inside-out.
+Builds the Native Rust Runtime (lavania-rs), compiles the 5 native Swift helpers,
+builds desktop/LavaniaApp via Swift Package Manager, bundles model_assets and
+legal notices, generates AppIcon.icns, assembles dist/Lavania.app, and signs
+every Mach-O binary inside-out.
 
 Options:
-  --skip-python-bundle   Fast dev mode: skip PyInstaller runtime while still
-                         compiling the 5 Swift helpers and SwiftUI desktop app
+  --rust-runtime         Default mode: embed Native Rust Runtime (lavania-rs)
+                         with zero Python / PyInstaller required
+  --skip-rust-build      Reuse pre-built rust/target/release/lavania-rs instead
+                         of invoking cargo build
+  --python-bundle        Legacy mode: build and embed the PyInstaller Python runtime
+  --skip-python-bundle   Compatibility alias for --rust-runtime (skips PyInstaller)
   --skip-helpers         Skip compiling Swift helpers (uses existing build/helpers/ if present)
   --arch <arch>          Target architecture: arm64 (default on Apple Silicon) or x86_64
   --out <path>           Output .app bundle path (default: dist/Lavania.app)
@@ -37,8 +45,20 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --rust-runtime)
+      RUNTIME_MODE="rust"
+      shift
+      ;;
+    --skip-rust-build)
+      SKIP_RUST_BUILD=true
+      shift
+      ;;
+    --python-bundle)
+      RUNTIME_MODE="python"
+      shift
+      ;;
     --skip-python-bundle)
-      SKIP_PYTHON_BUNDLE=true
+      RUNTIME_MODE="rust"
       shift
       ;;
     --skip-helpers)
@@ -92,36 +112,67 @@ read_project_version() {
     exit 1
   fi
 
-  if command -v uv >/dev/null 2>&1; then
-    uv run --no-project python -c '
-import sys, tomllib
-with open(sys.argv[1], "rb") as fh:
-    print(tomllib.load(fh)["project"]["version"])
-' "${pyproject}"
+  local parsed
+  parsed="$(awk '
+    /^\[project\]/ { in_project = 1; next }
+    /^\[/ { in_project = 0 }
+    in_project && /^[[:space:]]*version[[:space:]]*=/ {
+      line = $0
+      sub(/^[^"]*"/, "", line)
+      sub(/".*$/, "", line)
+      print line
+      exit
+    }
+  ' "${pyproject}")"
+
+  if [[ -z "${parsed}" ]]; then
+    echo "[build_app] Could not parse project version from ${pyproject}" >&2
+    exit 1
+  fi
+  printf '%s\n' "${parsed}"
+}
+
+resolve_cargo() {
+  if command -v cargo >/dev/null 2>&1; then
+    command -v cargo
     return
   fi
-
-  python3 -c '
-import re, sys
-text = open(sys.argv[1], encoding="utf-8").read()
-match = re.search(r"^version\s*=\s*\"([^\"]+)\"", text, re.MULTILINE)
-if not match:
-    raise SystemExit("Could not parse version from pyproject.toml")
-print(match.group(1))
-' "${pyproject}"
+  if [[ -x "${HOME}/.cargo/bin/cargo" ]]; then
+    printf '%s\n' "${HOME}/.cargo/bin/cargo"
+    return
+  fi
+  echo "[build_app] cargo not found on PATH or in ~/.cargo/bin; install Rust toolchain to build lavania-rs." >&2
+  exit 1
 }
 
 VERSION="$(read_project_version)"
-echo "[build_app] Building Lavania Desktop v${VERSION} (${ARCH})..."
+echo "[build_app] Building Lavania Desktop v${VERSION} (${ARCH}, runtime=${RUNTIME_MODE})..."
 
-# 1. Build native Swift helpers and optional standalone Python runtime.
-if [[ "${SKIP_HELPERS}" == false && "${SKIP_PYTHON_BUNDLE}" == true ]]; then
-  bash "${SCRIPT_DIR}/build_python_bundle.sh" --helpers-only --arch "${ARCH}"
-elif [[ "${SKIP_HELPERS}" == false && "${SKIP_PYTHON_BUNDLE}" == false ]]; then
-  bash "${SCRIPT_DIR}/build_python_bundle.sh" --arch "${ARCH}"
-elif [[ "${SKIP_HELPERS}" == true && "${SKIP_PYTHON_BUNDLE}" == false ]]; then
-  if [[ ! -d "${REPO_ROOT}/build/python-bundle/runtime" ]]; then
-    echo "[build_app] --skip-helpers set without an existing Python bundle; running PyInstaller..."
+# 1. Build runtime and native Swift helpers.
+RUST_BIN_SRC="${REPO_ROOT}/rust/target/release/lavania-rs"
+if [[ "${RUNTIME_MODE}" == "rust" ]]; then
+  if [[ "${SKIP_RUST_BUILD}" == false ]]; then
+    CARGO_BIN="$(resolve_cargo)"
+    echo "[build_app] Building Native Rust Runtime (lavania-rs) via cargo build --release..."
+    "${CARGO_BIN}" build --release --manifest-path "${REPO_ROOT}/rust/Cargo.toml" -p lavania-cli
+  else
+    echo "[build_app] --skip-rust-build set; reusing ${RUST_BIN_SRC}"
+  fi
+
+  if [[ ! -x "${RUST_BIN_SRC}" ]]; then
+    echo "[build_app] Compiled Native Rust Runtime not found at ${RUST_BIN_SRC}" >&2
+    echo "[build_app] Run without --skip-rust-build or compile with: cargo build --release --manifest-path rust/Cargo.toml -p lavania-cli" >&2
+    exit 1
+  fi
+
+  if [[ "${SKIP_HELPERS}" == false ]]; then
+    bash "${SCRIPT_DIR}/build_python_bundle.sh" --helpers-only --arch "${ARCH}"
+  fi
+else
+  if [[ "${SKIP_HELPERS}" == false ]]; then
+    bash "${SCRIPT_DIR}/build_python_bundle.sh" --arch "${ARCH}"
+  elif [[ ! -d "${REPO_ROOT}/build/python-bundle/runtime" ]]; then
+    echo "[build_app] --python-bundle and --skip-helpers set without an existing Python bundle; running PyInstaller..."
     mkdir -p "${REPO_ROOT}/build/python-bundle"
     (
       cd "${REPO_ROOT}"
@@ -139,7 +190,7 @@ elif [[ "${SKIP_HELPERS}" == true && "${SKIP_PYTHON_BUNDLE}" == false ]]; then
   fi
 fi
 
-# 2. Compile the native SwiftUI macOS application via SwiftPM.
+# 2. Compile the native SwiftUI macOS application via SwiftPM (zero xcodebuild).
 DESKTOP_DIR="${REPO_ROOT}/desktop/LavaniaApp"
 if [[ ! -f "${DESKTOP_DIR}/Package.swift" ]]; then
   echo "[build_app] Missing Swift package manifest: ${DESKTOP_DIR}/Package.swift" >&2
@@ -159,10 +210,21 @@ if [[ ! -x "${APP_EXEC_SRC}" ]]; then
   exit 1
 fi
 
-# 3. Generate AppIcon.icns.
+# 3. Generate or reuse AppIcon.icns.
 ICON_OUT="${REPO_ROOT}/build/AppIcon.icns"
-echo "[build_app] Generating AppIcon.icns..."
-uv run python "${SCRIPT_DIR}/generate_icon.py" --out "${ICON_OUT}"
+if [[ -s "${ICON_OUT}" && "${ICON_OUT}" -nt "${SCRIPT_DIR}/generate_icon.py" ]]; then
+  echo "[build_app] Using cached AppIcon.icns at ${ICON_OUT}"
+elif command -v uv >/dev/null 2>&1; then
+  echo "[build_app] Generating AppIcon.icns..."
+  uv run python "${SCRIPT_DIR}/generate_icon.py" --out "${ICON_OUT}"
+elif command -v python3 >/dev/null 2>&1 && python3 -c "import PIL" >/dev/null 2>&1; then
+  echo "[build_app] Generating AppIcon.icns via python3..."
+  python3 "${SCRIPT_DIR}/generate_icon.py" --out "${ICON_OUT}"
+elif [[ -s "${ICON_OUT}" ]]; then
+  echo "[build_app] Reusing existing AppIcon.icns at ${ICON_OUT}"
+else
+  echo "[build_app] Warning: Pillow/uv not available and no cached AppIcon.icns found; skipping icon generation." >&2
+fi
 
 # 4. Assemble Lavania.app bundle layout.
 echo "[build_app] Assembling bundle at ${APP_BUNDLE}..."
@@ -172,6 +234,8 @@ MACOS_DIR="${CONTENTS_DIR}/MacOS"
 HELPERS_DEST="${CONTENTS_DIR}/Helpers"
 RESOURCES_DIR="${CONTENTS_DIR}/Resources"
 LICENSES_DIR="${RESOURCES_DIR}/licenses"
+MODEL_ASSETS_DEST="${RESOURCES_DIR}/model_assets"
+RUNTIME_DEST="${RESOURCES_DIR}/runtime"
 
 mkdir -p "${MACOS_DIR}" "${HELPERS_DEST}" "${RESOURCES_DIR}" "${LICENSES_DIR}"
 
@@ -213,8 +277,19 @@ for helper in "${HELPERS[@]}"; do
   fi
 done
 
+# Constellation 3D viewer static assets
+MODEL_ASSETS_SRC="${REPO_ROOT}/resources/model_assets"
+if [[ ! -d "${MODEL_ASSETS_SRC}" ]]; then
+  echo "[build_app] Missing Constellation assets directory: ${MODEL_ASSETS_SRC}" >&2
+  exit 1
+fi
+mkdir -p "${MODEL_ASSETS_DEST}"
+ditto "${MODEL_ASSETS_SRC}" "${MODEL_ASSETS_DEST}"
+
 # App icon
-cp "${ICON_OUT}" "${RESOURCES_DIR}/AppIcon.icns"
+if [[ -f "${ICON_OUT}" ]]; then
+  cp "${ICON_OUT}" "${RESOURCES_DIR}/AppIcon.icns"
+fi
 
 # Required legal and commercial compliance notices
 for legal_file in LICENSE NOTICE THIRD_PARTY_NOTICES; do
@@ -226,11 +301,19 @@ for legal_file in LICENSE NOTICE THIRD_PARTY_NOTICES; do
   cp "${legal_src}" "${LICENSES_DIR}/${legal_file}"
 done
 
-# Standalone PyInstaller runtime (when full bundle is enabled)
-RUNTIME_SRC="${REPO_ROOT}/build/python-bundle/runtime"
-RUNTIME_DEST="${RESOURCES_DIR}/runtime"
-if [[ "${SKIP_PYTHON_BUNDLE}" == false && -d "${RUNTIME_SRC}" ]]; then
-  echo "[build_app] Embedding standalone Python runtime into Contents/Resources/runtime/..."
+# Embedded runtime binary (Native Rust Runtime by default, or legacy PyInstaller bundle)
+if [[ "${RUNTIME_MODE}" == "rust" ]]; then
+  echo "[build_app] Embedding Native Rust Runtime into Contents/Resources/runtime/lavania-rs..."
+  mkdir -p "${RUNTIME_DEST}"
+  cp "${RUST_BIN_SRC}" "${RUNTIME_DEST}/lavania-rs"
+  chmod 755 "${RUNTIME_DEST}/lavania-rs"
+else
+  RUNTIME_SRC="${REPO_ROOT}/build/python-bundle/runtime"
+  if [[ ! -d "${RUNTIME_SRC}" ]]; then
+    echo "[build_app] Missing legacy PyInstaller runtime directory: ${RUNTIME_SRC}" >&2
+    exit 1
+  fi
+  echo "[build_app] Embedding legacy standalone Python runtime into Contents/Resources/runtime/..."
   mkdir -p "${RUNTIME_DEST}"
   ditto "${RUNTIME_SRC}" "${RUNTIME_DEST}"
   if [[ -x "${RUNTIME_DEST}/Lavania Backend" && ! -e "${RUNTIME_DEST}/lavania" ]]; then
@@ -238,7 +321,7 @@ if [[ "${SKIP_PYTHON_BUNDLE}" == false && -d "${RUNTIME_SRC}" ]]; then
   fi
 fi
 
-# 5. Inside-out code signing.
+# 5. Inside-out code signing of every Mach-O binary.
 ENTITLEMENTS="${SCRIPT_DIR}/Lavania.entitlements"
 CODESIGN_IDENTITY="${LAVANIA_CODESIGN_IDENTITY:-}"
 
@@ -269,31 +352,41 @@ else
   echo "[build_app] LAVANIA_CODESIGN_IDENTITY is unset; signing ad-hoc for local development."
 fi
 
-# 5a. Sign embedded Python runtime dylibs, shared objects, and Mach-O executables first.
-if [[ -d "${RUNTIME_DEST}" ]]; then
-  echo "[build_app] Signing embedded Python runtime binaries..."
-  while IFS= read -r -d '' lib_path; do
-    sign_target "${lib_path}" false
-  done < <(find "${RUNTIME_DEST}" -type f \( -name "*.dylib" -o -name "*.so" \) -print0)
-
-  while IFS= read -r -d '' bin_path; do
-    if file -b "${bin_path}" | grep -q "Mach-O"; then
-      sign_target "${bin_path}" true
-    fi
-  done < <(find "${RUNTIME_DEST}" -type f -perm -111 ! -name "*.dylib" ! -name "*.so" -print0)
-fi
-
-# 5b. Sign native Swift helpers.
+# 5a. Sign native Swift helpers.
 for helper_bin in "${HELPERS_DEST}"/*; do
   if [[ -f "${helper_bin}" && ! -L "${helper_bin}" ]]; then
     sign_target "${helper_bin}" true
   fi
 done
 
-# 5c. Sign the top-level .app bundle.
+# 5b. Sign embedded runtime binaries (lavania-rs and/or legacy Python Mach-O libs & executables).
+if [[ -d "${RUNTIME_DEST}" ]]; then
+  echo "[build_app] Signing embedded runtime binaries..."
+  while IFS= read -r -d '' lib_path; do
+    sign_target "${lib_path}" false
+  done < <(find "${RUNTIME_DEST}" -type f \( -name "*.dylib" -o -name "*.so" \) -print0)
+
+  if [[ -f "${RUNTIME_DEST}/lavania-rs" && ! -L "${RUNTIME_DEST}/lavania-rs" ]]; then
+    sign_target "${RUNTIME_DEST}/lavania-rs" true
+  fi
+
+  while IFS= read -r -d '' bin_path; do
+    if [[ "${bin_path}" == "${RUNTIME_DEST}/lavania-rs" ]]; then
+      continue
+    fi
+    if file -b "${bin_path}" | grep -q "Mach-O"; then
+      sign_target "${bin_path}" true
+    fi
+  done < <(find "${RUNTIME_DEST}" -type f -perm -111 ! -name "*.dylib" ! -name "*.so" -print0)
+fi
+
+# 5c. Sign the main SwiftUI executable explicitly.
+sign_target "${MACOS_DIR}/Lavania" true
+
+# 5d. Sign the top-level .app bundle.
 sign_target "${APP_BUNDLE}" true
 
 # 6. Verify signature integrity.
 echo "[build_app] Verifying code signature..."
 codesign --verify --deep --strict --verbose=2 "${APP_BUNDLE}"
-echo "[build_app] Built and verified ${APP_BUNDLE} (v${VERSION})"
+echo "[build_app] Built and verified ${APP_BUNDLE} (v${VERSION}, runtime=${RUNTIME_MODE})"
