@@ -20,14 +20,17 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, TypeVar
 
+from .. import config as config_mod
 from .. import index_health, paths
-from ..config import CaptureConfig, Config
+from ..config import CaptureConfig, Config, PrivacyGuardConfig
 from ..logger import get
+from ..privacy.capture_guard import CaptureGuard
 from ..store import capture_content_receipts as content_receipt_store
 from ..store import fts as fts_store
 from ..store import mobile_events as mobile_event_store
 from . import (
     ax_capture,
+    browser_detect,
     cmux_source,
     ocr_local,
     ocr_structure,
@@ -61,6 +64,92 @@ TIER1_OCR_STRUCTURE_TIMEOUT_S = 2.5
 
 _T = TypeVar("_T")
 _TIER1_EDGE_TLS = threading.local()
+_GUARD_CONFIG_CACHE_LOCK = threading.Lock()
+_GUARD_CONFIG_CACHE: tuple[Path, int, int, PrivacyGuardConfig] | None = None
+
+
+def _load_cached_privacy_guard_config() -> PrivacyGuardConfig:
+    """Load ``[privacy_guard]`` from ``config.toml`` with mtime/size caching."""
+    global _GUARD_CONFIG_CACHE
+    cfg_path = paths.config_file()
+    try:
+        if not cfg_path.exists() or cfg_path.is_symlink():
+            return PrivacyGuardConfig()
+        st = cfg_path.stat()
+        key = (cfg_path.resolve(), st.st_mtime_ns, st.st_size)
+    except OSError:
+        return PrivacyGuardConfig()
+
+    with _GUARD_CONFIG_CACHE_LOCK:
+        if _GUARD_CONFIG_CACHE is not None and _GUARD_CONFIG_CACHE[:3] == key:
+            return _GUARD_CONFIG_CACHE[3]
+
+    try:
+        loaded = config_mod.load(cfg_path).privacy_guard
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Failed to load privacy_guard config; using safe defaults: %s", exc)
+        return PrivacyGuardConfig()
+
+    with _GUARD_CONFIG_CACHE_LOCK:
+        _GUARD_CONFIG_CACHE = (*key, loaded)
+    return loaded
+
+
+def _resolve_capture_guard(
+    cfg: Any,
+    explicit: CaptureGuard | None = None,
+) -> CaptureGuard:
+    if explicit is not None:
+        return explicit
+    embedded = getattr(cfg, "privacy_guard", None)
+    if isinstance(embedded, PrivacyGuardConfig):
+        return CaptureGuard(cfg=embedded, root_dir=paths.root())
+    return CaptureGuard(cfg=_load_cached_privacy_guard_config(), root_dir=paths.root())
+
+
+def _extract_ax_guard_signals(
+    ax_tree: dict[str, Any] | None,
+    ax_metadata: dict[str, Any] | None,
+    bundle_id: str,
+) -> tuple[str, str, bool]:
+    """Extract ``(window_title, url_domain, is_private_window)`` from AX payloads."""
+    title = ""
+    url_domain = ""
+    is_private = False
+
+    if isinstance(ax_metadata, dict):
+        is_private = bool(
+            ax_metadata.get("is_private_window") or ax_metadata.get("private_browsing")
+        )
+        url_domain = str(ax_metadata.get("url") or ax_metadata.get("url_domain") or "")
+
+    if isinstance(ax_tree, dict):
+        if not url_domain:
+            detected_url = browser_detect.address_bar_url(ax_tree, bundle_id)
+            if detected_url:
+                url_domain = detected_url
+        apps = ax_tree.get("apps")
+        if isinstance(apps, list):
+            for app in apps:
+                if not isinstance(app, dict):
+                    continue
+                if bundle_id and app.get("bundle_id") and app.get("bundle_id") != bundle_id:
+                    continue
+                windows = app.get("windows")
+                if not isinstance(windows, list):
+                    continue
+                for win in windows:
+                    if not isinstance(win, dict):
+                        continue
+                    if win.get("is_private_window") or win.get("private_browsing"):
+                        is_private = True
+                    if not title and win.get("title"):
+                        title = str(win.get("title") or "")
+                    if win.get("focused"):
+                        if win.get("title"):
+                            title = str(win.get("title") or "")
+                        break
+    return title, url_domain, is_private
 
 
 @contextlib.contextmanager
@@ -616,6 +705,7 @@ def _build_capture(
     *,
     edge_enabled: bool | None = None,
     edge_provider: Any | None = None,
+    capture_guard: CaptureGuard | None = None,
 ) -> dict[str, Any] | None:
     """Build an enriched capture dict in memory. Returns None if capturing is paused."""
     if _should_skip_capture(cfg):
@@ -634,11 +724,70 @@ def _build_capture(
         "bundle_id": meta.bundle_id,
     }
 
+    # Privacy-by-default guard (Wave 3 Pillar 3): drop private/incognito windows,
+    # password managers, banking/finance windows, and custom exclusions BEFORE
+    # any AX capture, screenshot grab, OCR, or capture-buffer disk write.
+    guard = _resolve_capture_guard(cfg, capture_guard)
+    trigger_dict = out["trigger"] if isinstance(out["trigger"], dict) else {}
+    pre_url = str(trigger_dict.get("url") or trigger_dict.get("url_domain") or "")
+    pre_private = bool(
+        trigger_dict.get("is_private_window")
+        or trigger_dict.get("private_browsing")
+        or getattr(meta, "is_private_window", False)
+    )
+    pre_decision = guard.evaluate(
+        app_name=meta.app_name,
+        bundle_id=meta.bundle_id,
+        window_title=meta.title,
+        url_domain=pre_url,
+        is_private_window=pre_private,
+    )
+    if not pre_decision.allowed:
+        logger.info(
+            "capture skipped by privacy guard (%s): app=%r bundle_id=%r reason=%s",
+            pre_decision.category,
+            meta.app_name,
+            meta.bundle_id,
+            pre_decision.reason,
+        )
+        return None
+
     if provider.available:
         result = provider.capture_frontmost(focused_window_only=True)
         if result is not None:
             out["ax_tree"] = result.raw_json
             out["ax_metadata"] = result.metadata
+            # Re-evaluate against browser URL / AX window attributes discovered in
+            # the AX tree BEFORE any screenshot grab, OCR, or buffer write.
+            ax_title, ax_url, ax_private = _extract_ax_guard_signals(
+                result.raw_json,
+                result.metadata if isinstance(result.metadata, dict) else None,
+                meta.bundle_id,
+            )
+            effective_title = ax_title or meta.title
+            effective_url = ax_url or pre_url
+            effective_private = pre_private or ax_private
+            if (
+                (effective_url and effective_url != pre_url)
+                or (effective_title and effective_title != meta.title)
+                or (effective_private and not pre_private)
+            ):
+                post_decision = guard.evaluate(
+                    app_name=meta.app_name,
+                    bundle_id=meta.bundle_id,
+                    window_title=effective_title,
+                    url_domain=effective_url,
+                    is_private_window=effective_private,
+                )
+                if not post_decision.allowed:
+                    logger.info(
+                        "capture skipped by privacy guard (%s): app=%r bundle_id=%r reason=%s",
+                        post_decision.category,
+                        meta.app_name,
+                        meta.bundle_id,
+                        post_decision.reason,
+                    )
+                    return None
     else:
         out["ax_unavailable"] = True
 
@@ -774,6 +923,7 @@ def build_ingest_capture(
     payload: dict[str, Any],
     *,
     respect_screen_lock: bool = True,
+    capture_guard: CaptureGuard | None = None,
 ) -> dict[str, Any] | None:
     """Build a capture dict from a Swift-pushed ingest payload (no OS capture).
 
@@ -789,23 +939,71 @@ def build_ingest_capture(
             logger.info("capture skipped (paused)")
             return None
 
+    wm = payload.get("window_meta") or {}
+    trigger = payload.get("trigger") or {"event_type": "ingest"}
+    ax_tree = payload.get("ax_tree") if isinstance(payload.get("ax_tree"), dict) else None
+    ax_metadata = (
+        payload.get("ax_metadata") if isinstance(payload.get("ax_metadata"), dict) else None
+    )
+    app_name = str(wm.get("app_name") or "")
+    title = str(wm.get("title") or "")
+    bundle_id = str(wm.get("bundle_id") or "")
+
+    ax_title, ax_url, ax_private = _extract_ax_guard_signals(ax_tree, ax_metadata, bundle_id)
+    url_domain = str(
+        payload.get("url")
+        or payload.get("url_domain")
+        or wm.get("url")
+        or wm.get("url_domain")
+        or (trigger.get("url") if isinstance(trigger, dict) else "")
+        or (trigger.get("url_domain") if isinstance(trigger, dict) else "")
+        or ax_url
+        or ""
+    )
+    is_private_window = bool(
+        payload.get("is_private_window")
+        or payload.get("private_browsing")
+        or wm.get("is_private_window")
+        or wm.get("private_browsing")
+        or (
+            isinstance(trigger, dict)
+            and (trigger.get("is_private_window") or trigger.get("private_browsing"))
+        )
+        or ax_private
+    )
+    guard = _resolve_capture_guard(cfg, capture_guard)
+    decision = guard.evaluate(
+        app_name=app_name,
+        bundle_id=bundle_id,
+        window_title=title or ax_title,
+        url_domain=url_domain,
+        is_private_window=is_private_window,
+    )
+    if not decision.allowed:
+        logger.info(
+            "ingested capture skipped by privacy guard (%s): app=%r bundle_id=%r reason=%s",
+            decision.category,
+            app_name,
+            bundle_id,
+            decision.reason,
+        )
+        return None
+
     out: dict[str, Any] = {
         "timestamp": _sanitize_ingest_timestamp(payload.get("timestamp")),
         "schema_version": 2,
-        "trigger": payload.get("trigger") or {"event_type": "ingest"},
+        "trigger": trigger,
         "capture_source": "ingest",
     }
-    wm = payload.get("window_meta") or {}
     out["window_meta"] = {
-        "app_name": wm.get("app_name", ""),
-        "title": wm.get("title", ""),
-        "bundle_id": wm.get("bundle_id", ""),
+        "app_name": app_name,
+        "title": title,
+        "bundle_id": bundle_id,
     }
-    ax_tree = payload.get("ax_tree")
-    if isinstance(ax_tree, dict):
+    if ax_tree is not None:
         out["ax_tree"] = ax_tree
-        if isinstance(payload.get("ax_metadata"), dict):
-            out["ax_metadata"] = payload["ax_metadata"]
+        if ax_metadata is not None:
+            out["ax_metadata"] = ax_metadata
     else:
         out["ax_unavailable"] = True
 
@@ -833,7 +1031,12 @@ def ingest_capture(cfg: Config, payload: dict[str, Any]) -> dict[str, Any]:
     Falls back to a direct, hookless write when no
     capture task is up (CLI one-shots / tests). Returns ``{id, deduped, skipped}``.
     """
-    out = build_ingest_capture(cfg.capture, payload)
+    guard = (
+        CaptureGuard(cfg=cfg.privacy_guard, root_dir=paths.root())
+        if isinstance(getattr(cfg, "privacy_guard", None), PrivacyGuardConfig)
+        else None
+    )
+    out = build_ingest_capture(cfg.capture, payload, capture_guard=guard)
     if out is None:
         return {"id": None, "deduped": False, "skipped": True}
     runner = _active_runner

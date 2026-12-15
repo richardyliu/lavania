@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -9,6 +10,12 @@ from typing import Any, cast
 
 from . import paths
 from . import providers as provider_mod
+
+MIN_STORAGE_GB = 0.5
+MAX_STORAGE_GB = 250.0
+MIN_RETENTION_DAYS = 1
+MAX_RETENTION_DAYS = 3650
+_VALID_AUDIO_ENGINES = frozenset({"auto", "apple_speech", "sherpa_onnx", "mock"})
 
 
 @dataclass
@@ -486,6 +493,48 @@ class PrivacyConfig:
 
 
 @dataclass
+class PrivacyGuardConfig:
+    """Capture-time privacy guardrails and local storage quota policy."""
+
+    exclude_private_browsing: bool = True
+    exclude_password_managers: bool = True
+    exclude_banking_finance: bool = True
+    excluded_apps: list[str] = field(default_factory=list)
+    excluded_domains: list[str] = field(default_factory=list)
+    max_storage_gb: float = 10.0
+    retention_days: int = 30
+    auto_prune_enabled: bool = True
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "exclude_private_browsing": bool(self.exclude_private_browsing),
+            "exclude_password_managers": bool(self.exclude_password_managers),
+            "exclude_banking_finance": bool(self.exclude_banking_finance),
+            "excluded_apps": list(self.excluded_apps),
+            "excluded_domains": list(self.excluded_domains),
+            "max_storage_gb": float(self.max_storage_gb),
+            "retention_days": int(self.retention_days),
+            "auto_prune_enabled": bool(self.auto_prune_enabled),
+        }
+
+
+@dataclass
+class AudioConfig:
+    """Optional local audio and meeting transcription settings (strictly opt-in)."""
+
+    enabled: bool = False
+    engine: str = "auto"  # auto | apple_speech | sherpa_onnx
+
+    @property
+    def audio_capture_enabled(self) -> bool:
+        return self.enabled
+
+    @property
+    def audio_engine(self) -> str:
+        return self.engine
+
+
+@dataclass
 class Config:
     models: dict[str, ModelConfig] = field(default_factory=dict)
     capture: CaptureConfig = field(default_factory=CaptureConfig)
@@ -501,6 +550,8 @@ class Config:
     hardware: HardwareConfig = field(default_factory=HardwareConfig)
     edge: EdgeConfig = field(default_factory=EdgeConfig)
     privacy: PrivacyConfig = field(default_factory=PrivacyConfig)
+    privacy_guard: PrivacyGuardConfig = field(default_factory=PrivacyGuardConfig)
+    audio: AudioConfig = field(default_factory=AudioConfig)
     pattern_detector: PatternDetectorConfig = field(default_factory=PatternDetectorConfig)
     memory_delta: MemoryDeltaConfig = field(default_factory=MemoryDeltaConfig)
     memory_decay: MemoryDecayConfig = field(default_factory=MemoryDecayConfig)
@@ -522,12 +573,18 @@ class Config:
     # This is a compatibility enrichment beside the primary memory-delta writer. Keep
     # it opt-in; promotion runs in the same build and may activate proven history.
     relation_extraction_enabled: bool = False
+    # Optional local audio capture (strictly opt-in, mirrored from [audio]).
+    audio_capture_enabled: bool = False
+    audio_engine: str = "auto"
 
     edge_promote_fanout: int = 20
 
     def model_for(self, stage: str) -> ModelConfig:
         """Return stage config (already inherited from default at build time)."""
         return self.models.get(stage) or self.models.get("default") or ModelConfig()
+
+
+LavaniaConfig = Config
 
 
 def infer_provider(model: str) -> str:
@@ -646,6 +703,167 @@ def _build_privacy(raw: dict) -> PrivacyConfig:
     return privacy
 
 
+def _normalize_string_list(raw_items: Any) -> list[str]:
+    if not isinstance(raw_items, (list, tuple)):
+        return []
+    result: list[str] = []
+    seen: set[str] = set()
+    for item in raw_items:
+        text = str(item or "").strip()
+        if not text:
+            continue
+        key = text.lower()
+        if key not in seen:
+            seen.add(key)
+            result.append(text)
+    return result
+
+
+def normalize_privacy_guard_config(guard: PrivacyGuardConfig) -> PrivacyGuardConfig:
+    """Validate and clamp a ``PrivacyGuardConfig`` for config.toml persistence."""
+    try:
+        storage_gb = float(guard.max_storage_gb)
+    except (TypeError, ValueError) as exc:
+        raise RuntimeError(
+            f"privacy_guard.max_storage_gb must be a number, got {guard.max_storage_gb!r}"
+        ) from exc
+    if not math.isfinite(storage_gb):
+        raise RuntimeError(
+            f"privacy_guard.max_storage_gb must be finite, got {guard.max_storage_gb!r}"
+        )
+    storage_gb = min(MAX_STORAGE_GB, max(MIN_STORAGE_GB, storage_gb))
+
+    try:
+        retention_days = int(guard.retention_days)
+    except (TypeError, ValueError) as exc:
+        raise RuntimeError(
+            f"privacy_guard.retention_days must be an integer, got {guard.retention_days!r}"
+        ) from exc
+    retention_days = min(MAX_RETENTION_DAYS, max(MIN_RETENTION_DAYS, retention_days))
+
+    return PrivacyGuardConfig(
+        exclude_private_browsing=bool(guard.exclude_private_browsing),
+        exclude_password_managers=bool(guard.exclude_password_managers),
+        exclude_banking_finance=bool(guard.exclude_banking_finance),
+        excluded_apps=_normalize_string_list(guard.excluded_apps),
+        excluded_domains=_normalize_string_list(guard.excluded_domains),
+        max_storage_gb=storage_gb,
+        retention_days=retention_days,
+        auto_prune_enabled=bool(guard.auto_prune_enabled),
+    )
+
+
+def _build_privacy_guard(raw: dict) -> PrivacyGuardConfig:
+    """Build and clamp ``[privacy_guard]``."""
+    section = _as_dict(raw.get("privacy_guard"))
+    guard = cast(PrivacyGuardConfig, _build_dataclass(PrivacyGuardConfig, section))
+    return normalize_privacy_guard_config(guard)
+
+
+def _normalize_audio_engine(raw_engine: Any) -> str:
+    cleaned = str(raw_engine or "auto").strip().lower() or "auto"
+    if cleaned not in _VALID_AUDIO_ENGINES:
+        raise RuntimeError(
+            f"audio.engine must be 'auto', 'apple_speech', or 'sherpa_onnx', got {raw_engine!r}"
+        )
+    return cleaned
+
+
+def _build_audio(raw: dict) -> AudioConfig:
+    """Build and validate ``[audio]`` (strictly opt-in; disabled by default)."""
+    section = _as_dict(raw.get("audio"))
+    if "enabled" in section:
+        enabled = bool(section["enabled"])
+    elif "audio_capture_enabled" in section:
+        enabled = bool(section["audio_capture_enabled"])
+    elif "audio_capture_enabled" in raw:
+        enabled = bool(raw["audio_capture_enabled"])
+    else:
+        enabled = False
+
+    if "engine" in section:
+        engine = _normalize_audio_engine(section["engine"])
+    elif "audio_engine" in section:
+        engine = _normalize_audio_engine(section["audio_engine"])
+    elif "audio_engine" in raw:
+        engine = _normalize_audio_engine(raw["audio_engine"])
+    else:
+        engine = "auto"
+
+    return AudioConfig(enabled=enabled, engine=engine)
+
+
+def save_privacy_guard_config(
+    guard: PrivacyGuardConfig,
+    path: Path | None = None,
+) -> PrivacyGuardConfig:
+    """Atomically persist ``[privacy_guard]`` in ``config.toml`` preserving comments."""
+    import tomlkit
+    from tomlkit.items import Table
+
+    normalized = normalize_privacy_guard_config(guard)
+    target = path or paths.config_file()
+    if target.is_symlink():
+        raise RuntimeError(f"config file must not be a symlink: {target}")
+
+    if target.exists():
+        document = tomlkit.parse(target.read_text(encoding="utf-8"))
+    else:
+        document = tomlkit.document()
+
+    table = document.get("privacy_guard")
+    if not isinstance(table, Table):
+        table = tomlkit.table()
+        document["privacy_guard"] = table
+
+    table["exclude_private_browsing"] = normalized.exclude_private_browsing
+    table["exclude_password_managers"] = normalized.exclude_password_managers
+    table["exclude_banking_finance"] = normalized.exclude_banking_finance
+    table["excluded_apps"] = list(normalized.excluded_apps)
+    table["excluded_domains"] = list(normalized.excluded_domains)
+    table["max_storage_gb"] = normalized.max_storage_gb
+    table["retention_days"] = normalized.retention_days
+    table["auto_prune_enabled"] = normalized.auto_prune_enabled
+
+    paths.atomic_write_private_text(target, tomlkit.dumps(document))
+    return normalized
+
+
+def save_audio_config(
+    *,
+    enabled: bool | None = None,
+    engine: str | None = None,
+    path: Path | None = None,
+) -> AudioConfig:
+    """Atomically persist ``[audio]`` settings in ``config.toml`` preserving comments."""
+    import tomlkit
+    from tomlkit.items import Table
+
+    target = path or paths.config_file()
+    if target.is_symlink():
+        raise RuntimeError(f"config file must not be a symlink: {target}")
+
+    current = load(target).audio
+    next_enabled = current.enabled if enabled is None else bool(enabled)
+    next_engine = current.engine if engine is None else _normalize_audio_engine(engine)
+
+    if target.exists():
+        document = tomlkit.parse(target.read_text(encoding="utf-8"))
+    else:
+        document = tomlkit.document()
+
+    table = document.get("audio")
+    if not isinstance(table, Table):
+        table = tomlkit.table()
+        document["audio"] = table
+
+    table["enabled"] = next_enabled
+    table["engine"] = next_engine
+
+    paths.atomic_write_private_text(target, tomlkit.dumps(document))
+    return AudioConfig(enabled=next_enabled, engine=next_engine)
+
+
 def load(path: Path | None = None) -> Config:
     path = path or paths.config_file()
     if path.is_symlink():
@@ -656,6 +874,7 @@ def load(path: Path | None = None) -> Config:
             raw = tomllib.load(f)
 
     models = _build_models(_as_dict(raw.get("models")))
+    audio = _build_audio(raw)
     return Config(
         models=models,
         capture=_build_capture(raw),
@@ -671,6 +890,8 @@ def load(path: Path | None = None) -> Config:
         hardware=_build_hardware(raw),
         edge=_build_edge(raw),
         privacy=_build_privacy(raw),
+        privacy_guard=_build_privacy_guard(raw),
+        audio=audio,
         pattern_detector=_build_dataclass(
             PatternDetectorConfig, _as_dict(raw.get("pattern_detector"))
         ),
@@ -687,6 +908,8 @@ def load(path: Path | None = None) -> Config:
         case_extraction_enabled=bool(raw.get("case_extraction_enabled", True)),
         attention_digest_enabled=bool(raw.get("attention_digest_enabled", False)),
         relation_extraction_enabled=bool(raw.get("relation_extraction_enabled", False)),
+        audio_capture_enabled=audio.enabled,
+        audio_engine=audio.engine,
         edge_promote_fanout=int(raw.get("edge_promote_fanout", 20)),
     )
 
@@ -898,6 +1121,20 @@ idle_evict_seconds = 60            # Tier S automatic idle eviction window
 fail_closed = true                 # block non-loopback Tier 2 calls if L1/L2 privacy protection fails
 l1_pii_enabled = true              # run local L1 exact-span PII extraction before cloud routing
 rehydrate_high_sensitivity = false # keep high-sensitivity vault tokens protected during local rehydration
+
+[privacy_guard]
+exclude_private_browsing = true    # drop private/incognito browser windows before disk/OCR
+exclude_password_managers = true   # skip password managers (1Password, Bitwarden, Apple Passwords, Keychain, etc.)
+exclude_banking_finance = true     # skip banking and finance domains/windows
+excluded_apps = []                 # custom excluded app names, bundle IDs, or globs
+excluded_domains = []              # custom excluded domains (supports *.internal.corp wildcards)
+max_storage_gb = 10.0              # managed local storage cap in GB (0.5..250.0; excludes models/)
+retention_days = 30                # delete raw captures, screenshots, and audio older than N days (1..3650)
+auto_prune_enabled = true          # automatically enforce retention and storage quota
+
+[audio]
+enabled = false                    # strictly opt-in local audio/meeting transcription
+engine = "auto"                    # "auto" | "apple_speech" | "sherpa_onnx"
 
 """
 
