@@ -211,7 +211,7 @@ struct OnboardingSheetView: View {
 
             SurfaceCard(
                 title: "Your Mac Is Ready for Sovereign Local Memory",
-                subtitle: "Lavania automatically profiles your Apple Silicon hardware to select the optimal on-device Arod/LFM tier",
+                subtitle: "Lavania automatically profiles your Apple Silicon hardware to select the optimal on-device Liquid AI LFM tier",
                 systemImage: "cpu.fill"
             ) {
                 if let hw = appState.overview?.hardware {
@@ -233,7 +233,7 @@ struct OnboardingSheetView: View {
                         )
                         Divider()
                         KeyValueRow(
-                            label: "Recommended Arod / LFM Tier",
+                            label: "Recommended On-Device LFM Tier",
                             value: "\(hw.tierLabel) · \(hw.edgeModel)",
                             monospaced: true
                         )
