@@ -9,13 +9,16 @@ import sqlite3
 import time
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 from .. import config as config_mod
 from .. import paths as paths_mod
 from .. import prompts as prompts_mod
 from ..evomem import identity as identity_mod
 from ..logger import get
+from ..privacy import scrub as scrub_mod
 from ..providers import resolve_profile
 from ..retrieval import associative as associative_mod
 from ..retrieval import chains as chains_mod
@@ -202,6 +205,40 @@ _TRAVEL_KEYWORDS = frozenset(
 
 _TOKEN_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
 _DATE_PREFIX_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})")
+_PRIVATE_KEY_BLOCK_RE = re.compile(
+    r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----"
+)
+_PRIVATE_KEY_HEADER_RE = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")
+_US_SSN_RE = re.compile(r"\b(?!000|666|9\d\d)\d{3}-(?!00)\d{2}-(?!0000)\d{4}\b")
+
+
+def _scrub_l0_text(text: str | None) -> str:
+    if not text:
+        return ""
+    cleaned = str(text)
+    if _PRIVATE_KEY_BLOCK_RE.search(cleaned):
+        cleaned = _PRIVATE_KEY_BLOCK_RE.sub(scrub_mod.SECRET_MASK, cleaned)
+    if _PRIVATE_KEY_HEADER_RE.search(cleaned):
+        cleaned = _PRIVATE_KEY_HEADER_RE.sub(scrub_mod.SECRET_MASK, cleaned)
+    if _US_SSN_RE.search(cleaned):
+        cleaned = _US_SSN_RE.sub(scrub_mod.SECRET_MASK, cleaned)
+    res = scrub_mod.scan(cleaned, mask=scrub_mod.SECRET_MASK)
+    return res.redacted if not res.clean else cleaned
+
+
+def _extract_url_domain(url: str | None) -> str | None:
+    raw = (url or "").strip()
+    if not raw:
+        return None
+    candidate = raw if "://" in raw else f"https://{raw}"
+    try:
+        parsed = urlparse(candidate)
+    except ValueError:
+        return None
+    host = (parsed.hostname or "").strip().lower()
+    if not host or "." not in host:
+        return None
+    return host
 
 
 @dataclass
@@ -215,15 +252,29 @@ class _CandidateCitation:
     is_direct_evidence: bool
     score: float = 1.0
     full_text: str = ""
+    evidence_id: str | None = None
+    window_title: str | None = None
+    url_domain: str | None = None
+    speaker: str | None = None
+    excerpt: str | None = None
 
     def to_public_dict(self) -> dict[str, Any]:
+        scrubbed_quote = _scrub_l0_text(self.quote)
+        scrubbed_excerpt = _scrub_l0_text(self.excerpt if self.excerpt is not None else self.quote)
+        scrubbed_title = _scrub_l0_text(self.title)
+        scrubbed_window = _scrub_l0_text(self.window_title) if self.window_title else None
         return {
             "id": self.id,
+            "evidence_id": self.evidence_id or self.id,
             "source_type": self.source_type,
             "app_name": self.app_name,
+            "window_title": scrubbed_window,
+            "url_domain": self.url_domain,
+            "speaker": self.speaker,
             "timestamp": self.timestamp,
-            "title": self.title,
-            "quote": self.quote,
+            "title": scrubbed_title,
+            "quote": scrubbed_quote,
+            "excerpt": scrubbed_excerpt,
             "is_direct_evidence": self.is_direct_evidence,
         }
 
@@ -485,6 +536,7 @@ def _search_entries_and_chains(
         candidates.append(
             _CandidateCitation(
                 id=f"entry:{hit.id}",
+                evidence_id=f"memory:{hit.path}" if hit.path else f"entry:{hit.id}",
                 source_type=src_type,
                 app_name=app_name,
                 timestamp=hit.timestamp or None,
@@ -556,6 +608,7 @@ def _search_evo_nodes(
         results.append(
             _CandidateCitation(
                 id=f"evo:{node_id}",
+                evidence_id=f"memory:{file_name}" if file_name else f"evo:{node_id}",
                 source_type=src_type,
                 app_name=app_name,
                 timestamp=ts,
@@ -635,6 +688,7 @@ def _search_documents_table(
         results.append(
             _CandidateCitation(
                 id=f"{src_type}:{row.get('_id')}",
+                evidence_id=f"memory:{path_val}" if path_val else f"{src_type}:{row.get('_id')}",
                 source_type=src_type,
                 app_name=app_name,
                 timestamp=ts,
@@ -754,8 +808,10 @@ def _search_timeline_blocks(
         results.append(
             _CandidateCitation(
                 id=f"{src_type}:{row.get('id')}",
+                evidence_id=f"block:{row.get('id')}",
                 source_type=src_type,
                 app_name=app_name,
+                window_title=attention_surface or None,
                 timestamp=ts,
                 title=_clip(title, 90),
                 quote=_best_excerpt(quote_src, keywords),
@@ -807,8 +863,11 @@ def _search_captures(
         results.append(
             _CandidateCitation(
                 id=f"capture:{row.get('id')}",
+                evidence_id=f"capture:{row.get('id')}",
                 source_type="capture",
                 app_name=app_name,
+                window_title=window_title or None,
+                url_domain=_extract_url_domain(url),
                 timestamp=ts,
                 title=_clip(window_title or (app_name or "Screen Capture"), 90),
                 quote=_best_excerpt(quote_src, keywords),
@@ -819,6 +878,73 @@ def _search_captures(
         )
     results.sort(key=lambda c: c.score, reverse=True)
     return results[:4]
+
+
+def _search_audio_transcripts(
+    conn: sqlite3.Connection,
+    *,
+    keywords: list[str],
+    since_date: date | None,
+    filters: set[str] | None,
+) -> list[_CandidateCitation]:
+    if not _table_exists(conn, "audio_transcripts"):
+        return []
+    if not _source_enabled(
+        filters,
+        "audio",
+        "audio_transcripts",
+        "meeting",
+        "meetings",
+        "transcript",
+        "transcripts",
+    ):
+        return []
+
+    cur = conn.execute(
+        """
+        SELECT id, session_id, started_at, ended_at, source_kind, title,
+               speaker, language, transcript_text, engine, confidence, duration_seconds
+        FROM audio_transcripts
+        ORDER BY started_at DESC
+        LIMIT 300
+        """
+    )
+    rows = _rows_as_dicts(cur)
+    results: list[_CandidateCitation] = []
+    for row in rows:
+        ts = str(row.get("started_at") or "") or None
+        if not _within_since(ts, since_date):
+            continue
+        tid = str(row.get("id") or "")
+        title = str(row.get("title") or "").strip()
+        speaker = str(row.get("speaker") or "Speaker 1").strip() or "Speaker 1"
+        transcript_text = str(row.get("transcript_text") or "")
+        source_kind = str(row.get("source_kind") or "file_import")
+        combined = f"{title} {speaker} {source_kind} {transcript_text}"
+        matched, ratio = _keyword_score(combined, keywords)
+        if matched == 0:
+            continue
+        excerpt = _best_excerpt(transcript_text, keywords)
+        display_title = title or f"Audio Recording ({speaker})"
+        results.append(
+            _CandidateCitation(
+                id=f"audio:{tid}",
+                evidence_id=f"audio:{tid}",
+                source_type="audio",
+                app_name="Local Audio",
+                window_title=title or None,
+                speaker=speaker,
+                timestamp=ts,
+                title=_clip(display_title, 90),
+                quote=excerpt,
+                excerpt=excerpt,
+                is_direct_evidence=True,
+                score=2.5 + ratio + (0.25 * min(matched, 5)),
+                full_text=combined,
+            )
+        )
+    results.sort(key=lambda c: c.score, reverse=True)
+    return results[:5]
 
 
 def _search_calendar_events(
@@ -888,6 +1014,7 @@ def _search_calendar_events(
         results.append(
             _CandidateCitation(
                 id=f"calendar:{row.get('id')}",
+                evidence_id=f"calendar:{row.get('id')}",
                 source_type="calendar",
                 app_name="Calendar",
                 timestamp=start_at or None,
@@ -972,6 +1099,7 @@ def _search_health_events(
         results.append(
             _CandidateCitation(
                 id=f"health:{row.get('external_id') or row.get('id')}",
+                evidence_id=f"health:{row.get('external_id') or row.get('id')}",
                 source_type="health",
                 app_name=app_name,
                 timestamp=started_at or None,
@@ -1012,7 +1140,8 @@ def _build_cross_domain_links(
     note_items = [
         (i, c)
         for i, c in indexed
-        if c.source_type in {"notion", "obsidian", "document", "memory", "timeline", "capture"}
+        if c.source_type
+        in {"notion", "obsidian", "document", "memory", "timeline", "capture", "audio"}
     ]
 
     # 1. Calendar <-> Health temporal correlation (e.g., business travel vs sleep/weight)
@@ -1286,10 +1415,16 @@ def _run_ask(
         since_date=since_date,
         filters=filters,
     )
+    audio_cands = _search_audio_transcripts(
+        conn,
+        keywords=keywords,
+        since_date=since_date,
+        filters=filters,
+    )
 
     # Collect anchor dates from notes/memories for temporal cross-domain correlation.
     anchor_dates: set[date] = set()
-    for c in (*entry_cands, *evo_cands, *doc_cands, *tl_cands, *cap_cands):
+    for c in (*entry_cands, *evo_cands, *doc_cands, *tl_cands, *cap_cands, *audio_cands):
         d = _parse_date(c.timestamp)
         if d is not None:
             anchor_dates.add(d)
@@ -1336,6 +1471,7 @@ def _run_ask(
         *doc_cands,
         *tl_cands,
         *cap_cands,
+        *audio_cands,
         *cal_cands,
         *health_cands,
     ]
@@ -1407,4 +1543,583 @@ def ask_lavania(
             days=days,
             sources=sources,
             include_chains=include_chains,
+        )
+
+
+# ── Verifiable Evidence Context Inspector (Wave 3, WP-10) ──────────────────
+
+
+def _parse_iso_datetime(ts: str | None) -> datetime | None:
+    if not ts:
+        return None
+    cleaned = ts.strip()
+    if not cleaned:
+        return None
+    if cleaned.endswith("Z"):
+        cleaned = cleaned[:-1] + "+00:00"
+    try:
+        dt = datetime.fromisoformat(cleaned)
+    except ValueError:
+        parsed_date = _parse_date(cleaned)
+        if parsed_date is None:
+            return None
+        return datetime(parsed_date.year, parsed_date.month, parsed_date.day, tzinfo=UTC)
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC)
+
+
+def _resolve_capture_evidence(conn: sqlite3.Connection, raw_id: str) -> dict[str, Any] | None:
+    if not _table_exists(conn, "captures"):
+        return None
+    cur = conn.execute(
+        """
+        SELECT id, timestamp, app_name, window_title, focused_value, visible_text, url
+        FROM captures
+        WHERE id = ?
+        LIMIT 1
+        """,
+        (raw_id,),
+    )
+    rows = _rows_as_dicts(cur)
+    if not rows:
+        return None
+    row = rows[0]
+    app_name = str(row.get("app_name") or "") or None
+    window_title = str(row.get("window_title") or "")
+    focused = str(row.get("focused_value") or "")
+    visible = str(row.get("visible_text") or "")
+    url = str(row.get("url") or "")
+    body = focused or visible or window_title or (app_name or "Screen Capture")
+    return {
+        "evidence_id": f"capture:{row.get('id')}",
+        "source_type": "capture",
+        "timestamp": str(row.get("timestamp") or "") or None,
+        "app_name": app_name,
+        "window_title": _scrub_l0_text(window_title) if window_title else None,
+        "url_domain": _extract_url_domain(url),
+        "speaker": None,
+        "title": _scrub_l0_text(_clip(window_title or (app_name or "Screen Capture"), 120)),
+        "excerpt": _scrub_l0_text(_clip(body, 600)),
+    }
+
+
+def _resolve_block_evidence(conn: sqlite3.Connection, raw_id: str) -> dict[str, Any] | None:
+    if not _table_exists(conn, "timeline_blocks"):
+        return None
+    cur = conn.execute(
+        """
+        SELECT id, start_time, end_time, entries, apps_used, focus_excerpt,
+               focus_structured, attention_surface, normalization_status
+        FROM timeline_blocks
+        WHERE id = ?
+        LIMIT 1
+        """,
+        (raw_id,),
+    )
+    rows = _rows_as_dicts(cur)
+    if not rows:
+        return None
+    row = rows[0]
+    try:
+        entries_list = json.loads(row.get("entries") or "[]")
+        if not isinstance(entries_list, list):
+            entries_list = [str(entries_list)]
+    except (TypeError, ValueError):
+        entries_list = [str(row.get("entries") or "")]
+    try:
+        apps_list = json.loads(row.get("apps_used") or "[]")
+        if not isinstance(apps_list, list):
+            apps_list = [str(apps_list)]
+    except (TypeError, ValueError):
+        apps_list = []
+
+    focus_excerpt = str(row.get("focus_excerpt") or "")
+    focus_structured = str(row.get("focus_structured") or "")
+    attention_surface = str(row.get("attention_surface") or "")
+    imported_src, imported_path, clean_body = _parse_imported_excerpt(focus_excerpt)
+    app_name = str(apps_list[0]) if apps_list else None
+    title = (
+        imported_path
+        or attention_surface
+        or (str(entries_list[0]) if entries_list else "Timeline Activity")
+    )
+    excerpt_src = (
+        clean_body
+        if imported_src is not None
+        else (focus_structured or " ".join(str(e) for e in entries_list) or focus_excerpt)
+    )
+    return {
+        "evidence_id": f"block:{row.get('id')}",
+        "source_type": "block",
+        "timestamp": str(row.get("start_time") or "") or None,
+        "app_name": app_name,
+        "window_title": _scrub_l0_text(attention_surface) if attention_surface else None,
+        "url_domain": None,
+        "speaker": None,
+        "title": _scrub_l0_text(_clip(title, 120)),
+        "excerpt": _scrub_l0_text(_clip(excerpt_src or title, 600)),
+    }
+
+
+def _resolve_calendar_evidence(conn: sqlite3.Connection, raw_id: str) -> dict[str, Any] | None:
+    if not _table_exists(conn, "calendar_events"):
+        return None
+    cur = conn.execute(
+        """
+        SELECT id, calendar_name, title, start_at, end_at, location, notes
+        FROM calendar_events
+        WHERE id = ?
+        LIMIT 1
+        """,
+        (raw_id,),
+    )
+    rows = _rows_as_dicts(cur)
+    if not rows:
+        return None
+    row = rows[0]
+    title = str(row.get("title") or "Calendar Event")
+    start_at = str(row.get("start_at") or "")
+    end_at = str(row.get("end_at") or "")
+    location = str(row.get("location") or "")
+    notes = str(row.get("notes") or "")
+    parts = [title]
+    if start_at:
+        window = f"{start_at} to {end_at}" if end_at and end_at != start_at else start_at
+        parts.append(f"({window})")
+    if location:
+        parts.append(f"at {location}")
+    if notes:
+        parts.append(f"- {notes}")
+    return {
+        "evidence_id": f"calendar:{row.get('id')}",
+        "source_type": "calendar",
+        "timestamp": start_at or None,
+        "app_name": "Calendar",
+        "window_title": _scrub_l0_text(str(row.get("calendar_name") or "")) or None,
+        "url_domain": None,
+        "speaker": None,
+        "title": _scrub_l0_text(_clip(title, 120)),
+        "excerpt": _scrub_l0_text(_clip(" ".join(parts), 600)),
+    }
+
+
+def _resolve_audio_evidence(conn: sqlite3.Connection, raw_id: str) -> dict[str, Any] | None:
+    if not _table_exists(conn, "audio_transcripts"):
+        return None
+    cur = conn.execute(
+        """
+        SELECT id, started_at, ended_at, source_kind, title, speaker, transcript_text
+        FROM audio_transcripts
+        WHERE id = ?
+        LIMIT 1
+        """,
+        (raw_id,),
+    )
+    rows = _rows_as_dicts(cur)
+    if not rows:
+        return None
+    row = rows[0]
+    title = str(row.get("title") or "").strip()
+    speaker = str(row.get("speaker") or "Speaker 1").strip() or "Speaker 1"
+    transcript_text = str(row.get("transcript_text") or "")
+    return {
+        "evidence_id": f"audio:{row.get('id')}",
+        "source_type": "audio",
+        "timestamp": str(row.get("started_at") or "") or None,
+        "app_name": "Local Audio",
+        "window_title": _scrub_l0_text(title) if title else None,
+        "url_domain": None,
+        "speaker": _scrub_l0_text(speaker),
+        "title": _scrub_l0_text(_clip(title or f"Audio Recording ({speaker})", 120)),
+        "excerpt": _scrub_l0_text(_clip(transcript_text, 600)),
+    }
+
+
+def _resolve_health_evidence(conn: sqlite3.Connection, raw_id: str) -> dict[str, Any] | None:
+    if not _table_exists(conn, "health_events"):
+        return None
+    cur = conn.execute(
+        """
+        SELECT id, provider, external_id, metric, value_json, unit, started_at, metadata_json
+        FROM health_events
+        WHERE external_id = ? OR CAST(id AS TEXT) = ?
+        LIMIT 1
+        """,
+        (raw_id, raw_id),
+    )
+    rows = _rows_as_dicts(cur)
+    if not rows:
+        return None
+    row = rows[0]
+    metric_label = _format_metric_label(str(row.get("metric") or ""))
+    value_str = _format_health_value(str(row.get("value_json") or ""), str(row.get("unit") or ""))
+    started_at = str(row.get("started_at") or "")
+    title = f"{metric_label}: {value_str}"
+    return {
+        "evidence_id": f"health:{row.get('external_id') or row.get('id')}",
+        "source_type": "health",
+        "timestamp": started_at or None,
+        "app_name": _format_provider_app(str(row.get("provider") or "health")),
+        "window_title": None,
+        "url_domain": None,
+        "speaker": None,
+        "title": _scrub_l0_text(_clip(title, 120)),
+        "excerpt": _scrub_l0_text(_clip(f"{metric_label} recorded as {value_str}", 600)),
+    }
+
+
+def _resolve_memory_evidence(
+    conn: sqlite3.Connection,
+    raw_ref: str,
+    *,
+    root_dir: Path,
+) -> dict[str, Any] | None:
+    cleaned_ref = raw_ref.strip()
+    if not cleaned_ref or "\x00" in cleaned_ref or ".." in Path(cleaned_ref).parts:
+        return None
+
+    # 1. Check entries table by path or id
+    if _table_exists(conn, "entries"):
+        cur = conn.execute(
+            """
+            SELECT id, path, timestamp, content
+            FROM entries
+            WHERE path = ? OR id = ?
+            ORDER BY timestamp DESC
+            LIMIT 1
+            """,
+            (cleaned_ref, cleaned_ref),
+        )
+        rows = _rows_as_dicts(cur)
+        if rows:
+            row = rows[0]
+            rel_path = str(row.get("path") or cleaned_ref)
+            content = str(row.get("content") or "")
+            return {
+                "evidence_id": f"memory:{rel_path}",
+                "source_type": "memory",
+                "timestamp": str(row.get("timestamp") or "") or None,
+                "app_name": "Lavania Memory",
+                "window_title": _scrub_l0_text(rel_path),
+                "url_domain": None,
+                "speaker": None,
+                "title": _scrub_l0_text(_title_from_memory(rel_path, content)),
+                "excerpt": _scrub_l0_text(_clip(content, 600)),
+            }
+
+    # 2. Check evo_nodes by file_name or node_id
+    if _table_exists(conn, "evo_nodes"):
+        cur = conn.execute(
+            """
+            SELECT node_id, file_name, content, occurred_at, memory_at, gmt_created
+            FROM evo_nodes
+            WHERE file_name = ? OR node_id = ?
+            ORDER BY COALESCE(occurred_at, memory_at, gmt_created, '') DESC
+            LIMIT 1
+            """,
+            (cleaned_ref, cleaned_ref),
+        )
+        rows = _rows_as_dicts(cur)
+        if rows:
+            row = rows[0]
+            file_name = str(row.get("file_name") or cleaned_ref)
+            content = str(row.get("content") or "")
+            ts = (
+                str(row.get("occurred_at") or row.get("memory_at") or row.get("gmt_created") or "")
+                or None
+            )
+            return {
+                "evidence_id": f"memory:{file_name}",
+                "source_type": "memory",
+                "timestamp": ts,
+                "app_name": "Lavania Memory",
+                "window_title": _scrub_l0_text(file_name),
+                "url_domain": None,
+                "speaker": None,
+                "title": _scrub_l0_text(_title_from_memory(file_name, content)),
+                "excerpt": _scrub_l0_text(_clip(content, 600)),
+            }
+
+    # 3. Check on-disk markdown files under root_dir/memory (and HUMAN.md) safely
+    if cleaned_ref.startswith("/") or cleaned_ref.startswith("\\"):
+        return None
+    resolved_root = root_dir.resolve()
+    candidates = [
+        (resolved_root / "memory" / cleaned_ref, resolved_root / "memory"),
+    ]
+    if cleaned_ref == "HUMAN.md":
+        candidates.append((resolved_root / "HUMAN.md", resolved_root))
+    for candidate_path, allowed_base in candidates:
+        if candidate_path.is_symlink() or not candidate_path.is_file():
+            continue
+        try:
+            resolved_file = candidate_path.resolve()
+            resolved_file.relative_to(allowed_base.resolve())
+        except (OSError, ValueError):
+            continue
+        try:
+            content = resolved_file.read_text(encoding="utf-8")
+            mtime = datetime.fromtimestamp(resolved_file.stat().st_mtime, tz=UTC).isoformat(
+                timespec="seconds"
+            )
+        except OSError:
+            continue
+        return {
+            "evidence_id": f"memory:{cleaned_ref}",
+            "source_type": "memory",
+            "timestamp": mtime,
+            "app_name": "Lavania Memory",
+            "window_title": _scrub_l0_text(cleaned_ref),
+            "url_domain": None,
+            "speaker": None,
+            "title": _scrub_l0_text(_title_from_memory(cleaned_ref, content)),
+            "excerpt": _scrub_l0_text(_clip(content, 600)),
+        }
+    return None
+
+
+def _collect_surrounding_events(
+    conn: sqlite3.Connection,
+    *,
+    anchor_dt: datetime,
+    window_minutes: int,
+    exclude_evidence_id: str,
+    max_events: int = 10,
+) -> list[dict[str, Any]]:
+    window = timedelta(minutes=max(1, int(window_minutes)))
+    lower = anchor_dt - window
+    upper = anchor_dt + window
+    collected: list[tuple[float, str, dict[str, Any]]] = []
+
+    def _add_candidate(
+        *,
+        ev_id: str,
+        source_type: str,
+        ts_raw: str | None,
+        app_name: str | None,
+        window_title: str | None,
+        url_domain: str | None,
+        summary: str,
+        excerpt: str,
+    ) -> None:
+        if ev_id == exclude_evidence_id:
+            return
+        dt = _parse_iso_datetime(ts_raw)
+        if dt is None or not (lower <= dt <= upper):
+            return
+        delta_s = abs((dt - anchor_dt).total_seconds())
+        clean_summary = _scrub_l0_text(_clip(summary, 160))
+        clean_excerpt = _scrub_l0_text(_clip(excerpt or summary, 260))
+        collected.append(
+            (
+                delta_s,
+                dt.isoformat(timespec="seconds"),
+                {
+                    "evidence_id": ev_id,
+                    "source_type": source_type,
+                    "timestamp": str(ts_raw or dt.isoformat(timespec="seconds")),
+                    "app_name": app_name,
+                    "window_title": _scrub_l0_text(window_title) if window_title else None,
+                    "url_domain": url_domain,
+                    "summary": clean_summary,
+                    "excerpt": clean_excerpt,
+                },
+            )
+        )
+
+    if _table_exists(conn, "captures"):
+        cur = conn.execute(
+            """
+            SELECT id, timestamp, app_name, window_title, focused_value, visible_text, url
+            FROM captures
+            ORDER BY timestamp DESC
+            LIMIT 400
+            """
+        )
+        for row in _rows_as_dicts(cur):
+            app_name = str(row.get("app_name") or "") or None
+            win_title = str(row.get("window_title") or "")
+            excerpt_body = str(row.get("focused_value") or row.get("visible_text") or win_title)
+            _add_candidate(
+                ev_id=f"capture:{row.get('id')}",
+                source_type="capture",
+                ts_raw=str(row.get("timestamp") or ""),
+                app_name=app_name,
+                window_title=win_title or None,
+                url_domain=_extract_url_domain(str(row.get("url") or "")),
+                summary=win_title or (app_name or "Screen Capture"),
+                excerpt=excerpt_body,
+            )
+
+    if _table_exists(conn, "timeline_blocks"):
+        cur = conn.execute(
+            """
+            SELECT id, start_time, entries, apps_used, focus_excerpt,
+                   focus_structured, attention_surface
+            FROM timeline_blocks
+            ORDER BY start_time DESC
+            LIMIT 300
+            """
+        )
+        for row in _rows_as_dicts(cur):
+            try:
+                apps_list = json.loads(row.get("apps_used") or "[]")
+                if not isinstance(apps_list, list):
+                    apps_list = [str(apps_list)]
+            except (TypeError, ValueError):
+                apps_list = []
+            try:
+                entries_list = json.loads(row.get("entries") or "[]")
+                if not isinstance(entries_list, list):
+                    entries_list = [str(entries_list)]
+            except (TypeError, ValueError):
+                entries_list = []
+            surface = str(row.get("attention_surface") or "")
+            summary = surface or (str(entries_list[0]) if entries_list else "Timeline Activity")
+            excerpt_body = (
+                str(row.get("focus_structured") or "")
+                or " ".join(str(e) for e in entries_list)
+                or str(row.get("focus_excerpt") or "")
+            )
+            _add_candidate(
+                ev_id=f"block:{row.get('id')}",
+                source_type="block",
+                ts_raw=str(row.get("start_time") or ""),
+                app_name=str(apps_list[0]) if apps_list else None,
+                window_title=surface or None,
+                url_domain=None,
+                summary=summary,
+                excerpt=excerpt_body,
+            )
+
+    if _table_exists(conn, "calendar_events"):
+        cur = conn.execute(
+            """
+            SELECT id, calendar_name, title, start_at, location, notes
+            FROM calendar_events
+            ORDER BY start_at DESC
+            LIMIT 200
+            """
+        )
+        for row in _rows_as_dicts(cur):
+            title = str(row.get("title") or "Calendar Event")
+            notes = str(row.get("notes") or "")
+            location = str(row.get("location") or "")
+            excerpt_body = " ".join(p for p in (title, location, notes) if p)
+            _add_candidate(
+                ev_id=f"calendar:{row.get('id')}",
+                source_type="calendar",
+                ts_raw=str(row.get("start_at") or ""),
+                app_name="Calendar",
+                window_title=str(row.get("calendar_name") or "") or None,
+                url_domain=None,
+                summary=title,
+                excerpt=excerpt_body,
+            )
+
+    if _table_exists(conn, "audio_transcripts"):
+        cur = conn.execute(
+            """
+            SELECT id, started_at, title, speaker, transcript_text
+            FROM audio_transcripts
+            ORDER BY started_at DESC
+            LIMIT 200
+            """
+        )
+        for row in _rows_as_dicts(cur):
+            title = str(row.get("title") or "").strip()
+            speaker = str(row.get("speaker") or "Speaker 1").strip()
+            text = str(row.get("transcript_text") or "")
+            summary = f"{title or 'Audio'} ({speaker})"
+            _add_candidate(
+                ev_id=f"audio:{row.get('id')}",
+                source_type="audio",
+                ts_raw=str(row.get("started_at") or ""),
+                app_name="Local Audio",
+                window_title=title or None,
+                url_domain=None,
+                summary=summary,
+                excerpt=text,
+            )
+
+    # Choose the closest events to the evidence timestamp, then return in chronological order.
+    collected.sort(key=lambda item: (item[0], item[1]))
+    nearest = collected[:max_events]
+    nearest.sort(key=lambda item: item[1])
+    return [item[2] for item in nearest]
+
+
+def _lookup_evidence_in_conn(
+    conn: sqlite3.Connection,
+    *,
+    evidence_id: str,
+    window_minutes: int,
+    root_dir: Path,
+) -> dict[str, Any] | None:
+    cleaned = (evidence_id or "").strip()
+    if not cleaned or "\x00" in cleaned or ":" not in cleaned:
+        return None
+    prefix, raw_id = cleaned.split(":", 1)
+    prefix = prefix.strip().lower()
+    raw_id = raw_id.strip()
+    if not prefix or not raw_id:
+        return None
+
+    record: dict[str, Any] | None = None
+    if prefix == "capture":
+        record = _resolve_capture_evidence(conn, raw_id)
+    elif prefix in {"block", "timeline", "notion", "obsidian", "document"}:
+        record = _resolve_block_evidence(conn, raw_id)
+    elif prefix == "calendar":
+        record = _resolve_calendar_evidence(conn, raw_id)
+    elif prefix == "audio":
+        record = _resolve_audio_evidence(conn, raw_id)
+    elif prefix in {"memory", "entry", "evo"}:
+        record = _resolve_memory_evidence(conn, raw_id, root_dir=root_dir)
+    elif prefix == "health":
+        record = _resolve_health_evidence(conn, raw_id)
+    else:
+        return None
+
+    if record is None:
+        return None
+
+    surrounding: list[dict[str, Any]] = []
+    anchor_dt = _parse_iso_datetime(record.get("timestamp"))
+    if anchor_dt is not None:
+        surrounding = _collect_surrounding_events(
+            conn,
+            anchor_dt=anchor_dt,
+            window_minutes=window_minutes,
+            exclude_evidence_id=str(record["evidence_id"]),
+            max_events=10,
+        )
+    record["surrounding_events"] = surrounding
+    return record
+
+
+def get_evidence_context(
+    evidence_id: str,
+    window_minutes: int = 5,
+    *,
+    root_dir: Path | None = None,
+    conn: sqlite3.Connection | None = None,
+) -> dict[str, Any] | None:
+    """Resolve an evidence reference and return its L0-scrubbed record plus surrounding events."""
+    resolved_root = Path(root_dir).expanduser() if root_dir is not None else paths_mod.root()
+    bounded_window = max(1, min(int(window_minutes), 120))
+    if conn is not None:
+        return _lookup_evidence_in_conn(
+            conn,
+            evidence_id=evidence_id,
+            window_minutes=bounded_window,
+            root_dir=resolved_root,
+        )
+    with fts_store.cursor() as owned_conn:
+        return _lookup_evidence_in_conn(
+            owned_conn,
+            evidence_id=evidence_id,
+            window_minutes=bounded_window,
+            root_dir=resolved_root,
         )
