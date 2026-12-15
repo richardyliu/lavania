@@ -2,7 +2,7 @@
 set -euo pipefail
 umask 077
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 
 INSTALL_HOME="${LAVANIA_INSTALL_HOME:-$HOME/.lavania}"
 VENV_DIR="${INSTALL_HOME}/venv"

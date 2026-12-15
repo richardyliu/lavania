@@ -988,21 +988,26 @@ def test_mounted_build_api_app_zero_mock_wave2_sovereignty_end_to_end(
 
 def test_wave2_cli_vault_and_mcp_agent_id(monkeypatch: pytest.MonkeyPatch) -> None:
     """Verify mounted `lavania vault` subcommands and `lavania mcp --agent-id` wiring."""
+    import re
+
     from typer.testing import CliRunner
 
     from lavania import cli as cli_mod
     from lavania.mcp import server as mcp_server
 
+    ansi_re = re.compile(r"\x1b\[[0-9;]*m")
+    no_color_env = {"NO_COLOR": "1", "TERM": "dumb"}
     runner = CliRunner()
 
-    vault_help = runner.invoke(cli_mod.app, ["vault", "--help"])
+    vault_help = runner.invoke(cli_mod.app, ["vault", "--help"], env=no_color_env)
     assert vault_help.exit_code == 0
+    vault_out = ansi_re.sub("", vault_help.output)
     for subcommand in ("export", "verify", "restore", "export-folder"):
-        assert subcommand in vault_help.output
+        assert subcommand in vault_out
 
-    mcp_help = runner.invoke(cli_mod.app, ["mcp", "--help"])
+    mcp_help = runner.invoke(cli_mod.app, ["mcp", "--help"], env=no_color_env)
     assert mcp_help.exit_code == 0
-    assert "--agent-id" in mcp_help.output
+    assert "--agent-id" in ansi_re.sub("", mcp_help.output)
 
     recorded_calls: list[dict[str, Any]] = []
     monkeypatch.setattr(cli_mod, "_init", lambda **kwargs: None)

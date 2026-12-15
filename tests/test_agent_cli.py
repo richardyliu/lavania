@@ -692,27 +692,34 @@ def test_install_shim_and_templates_isolated_target_dir(tmp_path: Path) -> None:
 
 
 def test_self_describing_help_examples_and_exit_codes() -> None:
+    import re
+
+    ansi_re = re.compile(r"\x1b\[[0-9;]*m")
+    no_color_env = {"NO_COLOR": "1", "TERM": "dumb"}
     app = _make_cli_app()
 
-    q_help = runner.invoke(app, ["query", "--help"])
+    q_help = runner.invoke(app, ["query", "--help"], env=no_color_env)
     assert q_help.exit_code == EXIT_OK
-    assert "--json" in q_help.stdout
-    assert "--since 2h" in q_help.stdout
-    assert "0 = ok" in q_help.stdout
-    assert "2 = policy denied" in q_help.stdout
-    assert "3 = knock timeout" in q_help.stdout
+    q_out = ansi_re.sub("", q_help.stdout)
+    assert "--json" in q_out
+    assert "--since 2h" in q_out
+    assert "0 = ok" in q_out
+    assert "2 = policy denied" in q_out
+    assert "3 = knock timeout" in q_out
 
-    t_help = runner.invoke(app, ["timeline", "--help"])
+    t_help = runner.invoke(app, ["timeline", "--help"], env=no_color_env)
     assert t_help.exit_code == EXIT_OK
-    assert "--json" in t_help.stdout
-    assert "--since 2h" in t_help.stdout
-    assert "0 = ok" in t_help.stdout
-    assert "2 = policy denied" in t_help.stdout
-    assert "3 = knock timeout" in t_help.stdout
+    t_out = ansi_re.sub("", t_help.stdout)
+    assert "--json" in t_out
+    assert "--since 2h" in t_out
+    assert "0 = ok" in t_out
+    assert "2 = policy denied" in t_out
+    assert "3 = knock timeout" in t_out
 
-    e_help = runner.invoke(app, ["evidence", "--help"])
+    e_help = runner.invoke(app, ["evidence", "--help"], env=no_color_env)
     assert e_help.exit_code == EXIT_OK
-    assert "--json" in e_help.stdout
+    e_out = ansi_re.sub("", e_help.stdout)
+    assert "--json" in e_out
     assert "--window-minutes" in e_help.stdout
     assert "2 = policy denied" in e_help.stdout
     assert "3 = knock timeout" in e_help.stdout

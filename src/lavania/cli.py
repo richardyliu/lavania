@@ -180,13 +180,21 @@ def _spawn_background_runtime(daemon_lock, *, capture_only: bool) -> int:  # typ
             (os.POSIX_SPAWN_DUP2, 0, 2),
         ]
     )
-    return os.posix_spawn(
-        command[0],
-        command,
-        env,
-        file_actions=file_actions,
-        setsid=True,
-    )
+    try:
+        return os.posix_spawn(
+            command[0],
+            command,
+            env,
+            file_actions=file_actions,
+            setsid=True,
+        )
+    except NotImplementedError:
+        return os.posix_spawn(
+            command[0],
+            command,
+            env,
+            file_actions=file_actions,
+        )
 
 
 def _inherited_background_lock_fd() -> int | None:

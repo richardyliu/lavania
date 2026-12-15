@@ -495,6 +495,7 @@ import os
 import signal
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from socketserver import TCPServer
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--host", default="127.0.0.1")
@@ -552,7 +553,14 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-server = ThreadingHTTPServer((args.host, args.port), Handler)
+class _FastThreadingHTTPServer(ThreadingHTTPServer):
+    def server_bind(self):
+        TCPServer.server_bind(self)
+        host, port = self.server_address[:2]
+        self.server_name = host
+        self.server_port = port
+
+server = _FastThreadingHTTPServer((args.host, args.port), Handler)
 def _stop(signum, frame):
     raise SystemExit(0)
 signal.signal(signal.SIGTERM, _stop)
@@ -584,7 +592,7 @@ except (KeyboardInterrupt, SystemExit):
             edge_backend="auto",
             edge_model=str(fake_gguf),
             edge_url=f"http://127.0.0.1:{port}/v1",
-            startup_timeout_s=10.0,
+            startup_timeout_s=20.0,
             request_timeout_s=10.0,
         ),
     )
