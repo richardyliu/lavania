@@ -1,6 +1,7 @@
 import AppKit
 import LavaniaAppCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct SourcesView: View {
     @Bindable var appState: AppState
@@ -19,10 +20,13 @@ struct SourcesView: View {
             VStack(alignment: .leading, spacing: LavaniaTheme.sectionSpacing) {
                 SectionHeader(
                     title: "Data Sources",
-                    subtitle: "Connect local Obsidian vaults, Notion exports, folders, Apple Calendar, Apple Health, and iOS Companion"
+                    subtitle: "Connect local Obsidian vaults, Notion exports, folders, Apple Calendar, Apple Health, local audio, and iOS Companion"
                 ) {
                     Button {
-                        Task { await appState.loadDataSources() }
+                        Task {
+                            await appState.loadDataSources()
+                            await appState.loadAudioState()
+                        }
                     } label: {
                         Label("Refresh Sources", systemImage: "arrow.clockwise")
                     }
@@ -62,6 +66,7 @@ struct SourcesView: View {
                         obsidianCard(vaults: sources.obsidianVaults)
                         notionCard(sources: sources)
                         localFolderCard(totalImportedDocs: sources.totalImportedDocs)
+                        localAudioCard
                         calendarCard(sources: sources)
                         healthCard(healthEventsCount: sources.healthEventsCount)
                         iosCompanionCard(sources: sources)
@@ -90,6 +95,7 @@ struct SourcesView: View {
                                 await appState.refreshAll()
                                 if appState.daemonReachable {
                                     await appState.loadDataSources()
+                                    await appState.loadAudioState()
                                 }
                             }
                         }
@@ -101,6 +107,7 @@ struct SourcesView: View {
         .task {
             if appState.daemonReachable {
                 await appState.loadDataSources()
+                await appState.loadAudioState()
             }
         }
     }
@@ -283,6 +290,266 @@ struct SourcesView: View {
                     .foregroundStyle(.secondary)
             }
         }
+    }
+
+    // MARK: - Wave 3: Opt-In Local Audio & Meetings
+
+    private var localAudioCard: some View {
+        SurfaceCard(
+            title: "Local Audio & Meetings (Opt-In)",
+            subtitle: "Strictly on-device speech transcription via Apple SpeechAnalyzer or sherpa-onnx + Silero VAD",
+            systemImage: "waveform"
+        ) {
+            HStack(spacing: 8) {
+                if let audio = appState.audioStatus {
+                    StatusBadge(
+                        text: audio.enabled ? "Enabled" : "Opt-In Off",
+                        level: audio.enabled ? .active : .neutral,
+                        systemImage: audio.enabled ? "mic.fill" : "mic.slash"
+                    )
+                }
+
+                Button {
+                    chooseAudioFileAndImport()
+                } label: {
+                    Label("Import Audio File", systemImage: "waveform.badge.plus")
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(appState.isBusyAction)
+            }
+        } content: {
+            if let audio = appState.audioStatus {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(alignment: .center, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Enable Local Audio & Meeting Capture")
+                                .font(.subheadline.weight(.medium))
+                            Text("Zero microphone or system audio access until explicitly enabled. All transcripts pass L0 secret scrubbing locally.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Toggle(
+                            "Enable Local Audio & Meeting Capture",
+                            isOn: Binding(
+                                get: { audio.enabled },
+                                set: { newValue in
+                                    Task {
+                                        await appState.toggleAudio(enabled: newValue)
+                                        lastActionSummary = newValue
+                                            ? "Enabled local audio transcription (\(audioEngineDisplayName(audio.activeEngine)))."
+                                            : "Disabled local audio transcription."
+                                    }
+                                }
+                            )
+                        )
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .disabled(appState.isBusyAction)
+                    }
+                    .padding(10)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(LavaniaTheme.subtleSurface)
+                    )
+
+                    HStack(spacing: 8) {
+                        PillTag(
+                            text: "Engine: \(audioEngineDisplayName(audio.activeEngine))",
+                            systemImage: "cpu",
+                            tint: .accentColor
+                        )
+                        PillTag(
+                            text: audio.vadEnabled ? "Silero VAD Active" : "VAD Off",
+                            systemImage: "waveform.path.ecg",
+                            tint: audio.vadEnabled ? .green : .secondary
+                        )
+                        PillTag(
+                            text: "\(audio.transcriptCount) Transcripts",
+                            systemImage: "text.quote",
+                            tint: .purple
+                        )
+                        PillTag(
+                            text: formatDuration(audio.totalDurationSeconds),
+                            systemImage: "clock",
+                            tint: .secondary
+                        )
+                        Spacer()
+                    }
+
+                    VStack(spacing: 6) {
+                        KeyValueRow(
+                            label: "Recommended Local ASR Model",
+                            value: audio.recommendedModel.isEmpty ? "Apple SpeechAnalyzer / SenseVoice-Small" : audio.recommendedModel,
+                            monospaced: true
+                        )
+                        if !audio.availableEngines.isEmpty {
+                            Divider()
+                            KeyValueRow(
+                                label: "Available Local Engines",
+                                value: audio.availableEngines.map(audioEngineDisplayName).joined(separator: ", ")
+                            )
+                        }
+                    }
+
+                    Divider()
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("Recent Audio Transcripts")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Text("\(appState.audioTranscripts.count) shown")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+
+                        if appState.audioTranscripts.isEmpty {
+                            Text("No local audio transcripts stored yet. Click Import Audio File (.wav, .m4a, .mp3) to transcribe an offline recording locally.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .padding(.vertical, 4)
+                        } else {
+                            VStack(spacing: 8) {
+                                ForEach(appState.audioTranscripts) { transcript in
+                                    audioTranscriptRow(transcript)
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                HStack(spacing: 10) {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text("Loading local audio engine status...")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 4)
+            }
+        }
+    }
+
+    private func audioTranscriptRow(_ transcript: AudioTranscriptDTO) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .center, spacing: 8) {
+                Text(transcript.title.isEmpty ? "Audio Recording" : transcript.title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+
+                PillTag(text: transcript.speaker, systemImage: "person.wave.2", tint: .purple)
+                PillTag(text: audioEngineDisplayName(transcript.engine), tint: .secondary)
+                PillTag(text: formatDuration(transcript.durationSeconds), tint: .secondary)
+
+                Spacer(minLength: 6)
+
+                Button(role: .destructive) {
+                    Task {
+                        await appState.deleteAudioTranscript(id: transcript.id)
+                        lastActionSummary = "Deleted audio transcript '\(transcript.title.isEmpty ? transcript.id : transcript.title)'."
+                    }
+                } label: {
+                    Image(systemName: "trash")
+                        .font(.caption)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .tint(.red)
+                .disabled(appState.isBusyAction)
+                .help("Delete this audio transcript immediately")
+            }
+
+            Text(transcript.transcriptText)
+                .font(.caption)
+                .foregroundStyle(.primary)
+                .textSelection(.enabled)
+                .lineLimit(3)
+
+            HStack(spacing: 10) {
+                Text(transcript.startedAt)
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                Text("Source: \(transcript.sourceKind.replacingOccurrences(of: "_", with: " "))")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                Spacer()
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(LavaniaTheme.subtleSurface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(LavaniaTheme.cardBorder, lineWidth: 1)
+        )
+    }
+
+    private func chooseAudioFileAndImport() {
+        let panel = NSOpenPanel()
+        panel.title = "Import Local Audio Recording"
+        panel.message = "Select a local .wav, .m4a, or .mp3 recording to transcribe offline and store in your local Lavania database."
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [
+            .wav,
+            .mpeg4Audio,
+            .mp3,
+            .audio
+        ]
+
+        let response = panel.runModal()
+        guard response == .OK, let fileURL = panel.url else {
+            return
+        }
+
+        let title = fileURL.deletingPathExtension().lastPathComponent
+        let path = fileURL.path
+        Task {
+            if let result = await appState.importAudioFile(
+                filePath: path,
+                title: title,
+                sourceKind: "file_import"
+            ) {
+                lastActionSummary = "Transcribed '\(title)' (\(result.insertedCount) segment(s) via \(audioEngineDisplayName(result.engine)))."
+            }
+        }
+    }
+
+    private func audioEngineDisplayName(_ engine: String) -> String {
+        switch engine.lowercased() {
+        case "apple_speech":
+            return "Apple SpeechAnalyzer"
+        case "sherpa_onnx":
+            return "sherpa-onnx"
+        case "mock":
+            return "Mock Local ASR"
+        case "auto":
+            return "Auto (Local)"
+        default:
+            return engine.isEmpty ? "Local ASR" : engine
+        }
+    }
+
+    private func formatDuration(_ seconds: Double) -> String {
+        let total = Int(max(0, seconds.rounded()))
+        let minutes = total / 60
+        let remainder = total % 60
+        if minutes >= 60 {
+            let hours = minutes / 60
+            let mins = minutes % 60
+            return "\(hours)h \(mins)m"
+        }
+        if minutes > 0 {
+            return "\(minutes)m \(remainder)s"
+        }
+        return "\(remainder)s"
     }
 
     private func calendarCard(sources: DataSourcesPayload) -> some View {

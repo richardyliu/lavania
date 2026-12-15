@@ -7,6 +7,12 @@ struct AskLavaniaView: View {
     @State private var questionInput: String = ""
     @State private var selectedRange: AskTimeRange = .allTime
     @State private var copiedTurnId: String?
+    @State private var inspectedCitation: InspectedCitationItem?
+
+    private struct InspectedCitationItem: Identifiable {
+        let id = UUID()
+        let citation: AskCitation
+    }
 
     private enum AskTimeRange: String, CaseIterable, Identifiable {
         case allTime = "All Time"
@@ -89,6 +95,14 @@ struct AskLavaniaView: View {
                     )
                     .padding(LavaniaTheme.pagePadding)
                 }
+            }
+        }
+        .sheet(item: $inspectedCitation) { item in
+            EvidenceInspectorSheet(
+                appState: appState,
+                citation: item.citation
+            ) {
+                inspectedCitation = nil
             }
         }
     }
@@ -298,7 +312,13 @@ struct AskLavaniaView: View {
                         }
 
                         if !response.citations.isEmpty {
-                            EvidenceReceiptsDisclosure(citations: response.citations)
+                            citationProvenanceChips(citations: response.citations)
+                            EvidenceReceiptsDisclosure(
+                                citations: response.citations,
+                                onInspect: { citation in
+                                    inspectedCitation = InspectedCitationItem(citation: citation)
+                                }
+                            )
                         }
                     }
                 }
@@ -329,6 +349,55 @@ struct AskLavaniaView: View {
                 }
             }
         }
+    }
+
+    private func citationProvenanceChips(citations: [AskCitation]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "checkmark.shield")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.green)
+                Text("Verifiable Sources (click to inspect timeline context)")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(Array(citations.enumerated()), id: \.offset) { _, citation in
+                        Button {
+                            inspectedCitation = InspectedCitationItem(citation: citation)
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: EvidenceFormatting.sourceIcon(for: citation.sourceType))
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(EvidenceFormatting.sourceTint(for: citation.sourceType))
+                                Text(EvidenceFormatting.chipLabel(for: citation))
+                                    .font(.caption.weight(.semibold).monospacedDigit())
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(
+                                Capsule(style: .continuous)
+                                    .fill(EvidenceFormatting.sourceTint(for: citation.sourceType).opacity(0.11))
+                            )
+                            .overlay(
+                                Capsule(style: .continuous)
+                                    .strokeBorder(
+                                        EvidenceFormatting.sourceTint(for: citation.sourceType).opacity(0.30),
+                                        lineWidth: 1
+                                    )
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .help("Inspect exact source provenance and surrounding timeline context")
+                    }
+                }
+            }
+        }
+        .padding(.top, 2)
     }
 
     private func crossDomainLinksStrip(links: [CrossDomainLink]) -> some View {
@@ -434,6 +503,7 @@ struct AskLavaniaView: View {
 
 private struct EvidenceReceiptsDisclosure: View {
     let citations: [AskCitation]
+    let onInspect: (AskCitation) -> Void
     @State private var isExpanded: Bool = false
 
     var body: some View {
@@ -489,6 +559,15 @@ private struct EvidenceReceiptsDisclosure: View {
                 if citation.isDirectEvidence {
                     PillTag(text: "Direct", systemImage: "checkmark.seal", tint: .green)
                 }
+
+                Button {
+                    onInspect(citation)
+                } label: {
+                    Label("Inspect", systemImage: "magnifyingglass")
+                        .font(.caption2.weight(.medium))
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
             }
 
             if let timestamp = nonEmpty(citation.timestamp) {
@@ -520,6 +599,377 @@ private struct EvidenceReceiptsDisclosure: View {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .strokeBorder(LavaniaTheme.cardBorder, lineWidth: 1)
         )
+    }
+
+    private func nonEmpty(_ value: String?) -> String? {
+        guard let value else { return nil }
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+}
+
+// MARK: - Wave 3: Evidence Provenance Formatting & Inspector Sheet
+
+private enum EvidenceFormatting {
+    static func sourceLabel(sourceType: String, appName: String?) -> String {
+        switch sourceType.lowercased() {
+        case "audio":
+            return "Audio"
+        case "calendar":
+            return "Calendar"
+        case "health":
+            return "Health"
+        default:
+            if let app = appName?.trimmingCharacters(in: .whitespacesAndNewlines), !app.isEmpty {
+                return app
+            }
+            let cleaned = sourceType.replacingOccurrences(of: "_", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+            return cleaned.isEmpty ? "Source" : cleaned.capitalized
+        }
+    }
+
+    static func shortTime(_ isoTimestamp: String?) -> String? {
+        guard let raw = isoTimestamp?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+            return nil
+        }
+
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = fractional.date(from: raw) {
+            return formatHHMM(date)
+        }
+
+        let standard = ISO8601DateFormatter()
+        standard.formatOptions = [.withInternetDateTime]
+        if let date = standard.date(from: raw) {
+            return formatHHMM(date)
+        }
+
+        if let tIndex = raw.firstIndex(of: "T") {
+            let afterT = raw[raw.index(after: tIndex)...]
+            if afterT.count >= 5 {
+                let slice = String(afterT.prefix(5))
+                if slice.contains(":") {
+                    return slice
+                }
+            }
+        }
+        return nil
+    }
+
+    static func chipLabel(for citation: AskCitation) -> String {
+        let label = sourceLabel(sourceType: citation.sourceType, appName: citation.appName)
+        if let time = shortTime(citation.timestamp) {
+            return "[\(label) · \(time)]"
+        }
+        return "[\(label)]"
+    }
+
+    static func sourceIcon(for sourceType: String) -> String {
+        switch sourceType.lowercased() {
+        case "audio":
+            return "waveform"
+        case "calendar":
+            return "calendar"
+        case "health":
+            return "heart.fill"
+        case "memory":
+            return "doc.text"
+        case "block":
+            return "square.stack.3d.up"
+        default:
+            return "macwindow"
+        }
+    }
+
+    static func sourceTint(for sourceType: String) -> Color {
+        switch sourceType.lowercased() {
+        case "audio":
+            return .purple
+        case "calendar":
+            return .orange
+        case "health":
+            return .red
+        case "memory":
+            return .teal
+        default:
+            return .accentColor
+        }
+    }
+
+    private static func formatHHMM(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm"
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        return formatter.string(from: date)
+    }
+}
+
+private struct EvidenceInspectorSheet: View {
+    let appState: AppState
+    let citation: AskCitation
+    let onClose: () -> Void
+
+    @State private var context: EvidenceContextDTO?
+    @State private var isLoading: Bool = false
+    @State private var loadError: String?
+
+    private var resolvedTitle: String {
+        if let ctxTitle = nonEmpty(context?.title) {
+            return ctxTitle
+        }
+        return nonEmpty(citation.title) ?? "Evidence Receipt"
+    }
+
+    private var resolvedSourceType: String {
+        nonEmpty(context?.sourceType) ?? citation.sourceType
+    }
+
+    private var resolvedTimestamp: String? {
+        nonEmpty(context?.timestamp) ?? nonEmpty(citation.timestamp)
+    }
+
+    private var resolvedAppName: String? {
+        nonEmpty(context?.appName) ?? nonEmpty(citation.appName)
+    }
+
+    private var resolvedWindowTitle: String? {
+        nonEmpty(context?.windowTitle) ?? nonEmpty(citation.windowTitle)
+    }
+
+    private var resolvedUrlDomain: String? {
+        nonEmpty(context?.urlDomain) ?? nonEmpty(citation.urlDomain)
+    }
+
+    private var resolvedSpeaker: String? {
+        nonEmpty(context?.speaker) ?? nonEmpty(citation.speaker)
+    }
+
+    private var resolvedExcerpt: String {
+        if let ctxExcerpt = nonEmpty(context?.excerpt) {
+            return ctxExcerpt
+        }
+        return citation.resolvedExcerpt
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .center, spacing: 10) {
+                Image(systemName: EvidenceFormatting.sourceIcon(for: resolvedSourceType))
+                    .font(.title2)
+                    .foregroundStyle(EvidenceFormatting.sourceTint(for: resolvedSourceType))
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Evidence Inspector")
+                        .font(.title3.weight(.semibold))
+                    Text(resolvedTitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+
+                Spacer()
+
+                if let evidenceId = context?.evidenceId ?? citation.resolvedEvidenceId {
+                    PillTag(text: evidenceId, systemImage: "number", tint: .secondary)
+                }
+
+                Button("Close") {
+                    onClose()
+                }
+                .buttonStyle(.bordered)
+                .keyboardShortcut(.cancelAction)
+            }
+            .padding(18)
+            .background(LavaniaTheme.cardBackground)
+
+            Divider()
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    metadataCard
+                    excerptCard
+                    timelineContextCard
+                }
+                .padding(20)
+            }
+        }
+        .frame(width: 640, height: 540)
+        .background(LavaniaTheme.subtleSurface)
+        .task {
+            await loadEvidenceContext()
+        }
+    }
+
+    private var metadataCard: some View {
+        SurfaceCard(
+            title: "Source Provenance",
+            subtitle: "Verified local source metadata backing this citation",
+            systemImage: "checkmark.seal.fill"
+        ) {
+            PillTag(
+                text: resolvedSourceType.replacingOccurrences(of: "_", with: " ").capitalized,
+                systemImage: EvidenceFormatting.sourceIcon(for: resolvedSourceType),
+                tint: EvidenceFormatting.sourceTint(for: resolvedSourceType)
+            )
+        } content: {
+            VStack(spacing: 8) {
+                if let timestamp = resolvedTimestamp {
+                    KeyValueRow(label: "Timestamp", value: timestamp, monospaced: true)
+                    Divider()
+                }
+                if let appName = resolvedAppName {
+                    KeyValueRow(label: "Application", value: appName)
+                    Divider()
+                }
+                if let windowTitle = resolvedWindowTitle {
+                    KeyValueRow(label: "Window Title", value: windowTitle)
+                    Divider()
+                }
+                if let domain = resolvedUrlDomain {
+                    KeyValueRow(label: "Domain", value: domain, monospaced: true)
+                    Divider()
+                }
+                if let speaker = resolvedSpeaker {
+                    KeyValueRow(label: "Speaker", value: speaker)
+                    Divider()
+                }
+                KeyValueRow(
+                    label: "Evidence Reference",
+                    value: context?.evidenceId ?? citation.resolvedEvidenceId ?? citation.id,
+                    monospaced: true
+                )
+            }
+        }
+    }
+
+    private var excerptCard: some View {
+        SurfaceCard(
+            title: "Scrubbed Evidence Excerpt",
+            subtitle: "Passed through L0 deterministic secret scrubbing locally",
+            systemImage: "quote.opening"
+        ) {
+            StatusBadge(text: "L0 Scrubbed", level: .active, systemImage: "lock.shield")
+        } content: {
+            Text(resolvedExcerpt.isEmpty ? "(No excerpt available)" : resolvedExcerpt)
+                .font(.system(.callout, design: .monospaced))
+                .foregroundStyle(.primary)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(10)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(LavaniaTheme.codeSurface)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(LavaniaTheme.cardBorder, lineWidth: 1)
+                )
+        }
+    }
+
+    private var timelineContextCard: some View {
+        SurfaceCard(
+            title: "Surrounding Timeline Context (±5 min)",
+            subtitle: "Neighboring local activity captured around this exact moment",
+            systemImage: "clock.arrow.circlepath"
+        ) {
+            if isLoading {
+                ProgressView()
+                    .controlSize(.small)
+            } else if let count = context?.surroundingEvents.count {
+                PillTag(text: "\(count) events", tint: .accentColor)
+            }
+        } content: {
+            if isLoading {
+                HStack(spacing: 8) {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text("Loading surrounding timeline context...")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            } else if let loadError {
+                Text("Could not load extended ±5 min timeline context: \(loadError)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else if let events = context?.surroundingEvents, !events.isEmpty {
+                VStack(spacing: 8) {
+                    ForEach(events) { event in
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 8) {
+                                if let time = EvidenceFormatting.shortTime(event.timestamp) {
+                                    Text(time)
+                                        .font(.caption.weight(.semibold).monospacedDigit())
+                                        .foregroundStyle(Color.accentColor)
+                                }
+                                PillTag(
+                                    text: EvidenceFormatting.sourceLabel(
+                                        sourceType: event.sourceType,
+                                        appName: event.appName
+                                    ),
+                                    systemImage: EvidenceFormatting.sourceIcon(for: event.sourceType),
+                                    tint: EvidenceFormatting.sourceTint(for: event.sourceType)
+                                )
+                                if let window = nonEmpty(event.windowTitle) {
+                                    Text(window)
+                                        .font(.caption.weight(.medium))
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(1)
+                                }
+                                Spacer()
+                            }
+
+                            if !event.summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                Text(event.summary)
+                                    .font(.caption)
+                                    .foregroundStyle(.primary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+
+                            if !event.excerpt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                Text(event.excerpt)
+                                    .font(.caption2.monospaced())
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(3)
+                            }
+                        }
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(LavaniaTheme.subtleSurface)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .strokeBorder(LavaniaTheme.cardBorder, lineWidth: 1)
+                        )
+                    }
+                }
+            } else {
+                Text("No surrounding timeline events were found within ±5 minutes of this receipt.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func loadEvidenceContext() async {
+        guard let evidenceId = citation.resolvedEvidenceId else {
+            return
+        }
+        isLoading = true
+        loadError = nil
+        defer { isLoading = false }
+
+        do {
+            context = try await appState.fetchEvidenceContext(
+                evidenceId: evidenceId,
+                windowMinutes: 5
+            )
+        } catch {
+            loadError = error.localizedDescription
+        }
     }
 
     private func nonEmpty(_ value: String?) -> String? {

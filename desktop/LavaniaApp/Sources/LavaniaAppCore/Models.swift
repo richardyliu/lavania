@@ -10,6 +10,36 @@ public struct ApiEnvelope<T: Codable & Sendable>: Codable, Sendable {
         self.success = success
         self.data = data
     }
+
+    private enum CodingKeys: String, CodingKey {
+        case success
+        case status
+        case data
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        if let successValue = try container.decodeIfPresent(Bool.self, forKey: .success) {
+            self.success = successValue
+        } else if let statusValue = try container.decodeIfPresent(String.self, forKey: .status) {
+            self.success = statusValue.lowercased() == "ok"
+        } else {
+            throw DecodingError.keyNotFound(
+                CodingKeys.success,
+                DecodingError.Context(
+                    codingPath: container.codingPath,
+                    debugDescription: "Expected 'success' boolean or 'status' string in API envelope."
+                )
+            )
+        }
+        self.data = try container.decodeIfPresent(T.self, forKey: .data)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(success, forKey: .success)
+        try container.encodeIfPresent(data, forKey: .data)
+    }
 }
 
 extension ApiEnvelope: Equatable where T: Equatable {}
@@ -587,12 +617,41 @@ public struct BrowserBootstrapPayload: Codable, Sendable, Equatable {
 
 public struct AskCitation: Codable, Sendable, Equatable, Identifiable {
     public let id: String
+    public let evidenceId: String?
     public let sourceType: String
     public let appName: String?
+    public let windowTitle: String?
+    public let urlDomain: String?
+    public let speaker: String?
     public let timestamp: String?
     public let title: String
     public let quote: String
+    public let excerpt: String?
     public let isDirectEvidence: Bool
+
+    public var resolvedEvidenceId: String? {
+        if let evidenceId {
+            let trimmed = evidenceId.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty {
+                return trimmed
+            }
+        }
+        let trimmedId = id.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmedId.contains(":") {
+            return trimmedId
+        }
+        return nil
+    }
+
+    public var resolvedExcerpt: String {
+        if let excerpt {
+            let trimmed = excerpt.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty {
+                return trimmed
+            }
+        }
+        return quote
+    }
 
     public init(
         id: String,
@@ -601,15 +660,71 @@ public struct AskCitation: Codable, Sendable, Equatable, Identifiable {
         timestamp: String? = nil,
         title: String,
         quote: String,
-        isDirectEvidence: Bool = true
+        isDirectEvidence: Bool = true,
+        evidenceId: String? = nil,
+        windowTitle: String? = nil,
+        urlDomain: String? = nil,
+        speaker: String? = nil,
+        excerpt: String? = nil
     ) {
         self.id = id
+        self.evidenceId = evidenceId
         self.sourceType = sourceType
         self.appName = appName
+        self.windowTitle = windowTitle
+        self.urlDomain = urlDomain
+        self.speaker = speaker
         self.timestamp = timestamp
         self.title = title
         self.quote = quote
+        self.excerpt = excerpt
         self.isDirectEvidence = isDirectEvidence
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case evidenceId
+        case sourceType
+        case appName
+        case windowTitle
+        case urlDomain
+        case speaker
+        case timestamp
+        case title
+        case quote
+        case excerpt
+        case isDirectEvidence
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let decodedEvidenceId = try container.decodeIfPresent(String.self, forKey: .evidenceId)
+        let decodedId = try container.decodeIfPresent(String.self, forKey: .id) ?? decodedEvidenceId ?? ""
+        let decodedSourceType = try container.decodeIfPresent(String.self, forKey: .sourceType) ?? "memory"
+        let decodedAppName = try container.decodeIfPresent(String.self, forKey: .appName)
+        let decodedWindowTitle = try container.decodeIfPresent(String.self, forKey: .windowTitle)
+        let decodedUrlDomain = try container.decodeIfPresent(String.self, forKey: .urlDomain)
+        let decodedSpeaker = try container.decodeIfPresent(String.self, forKey: .speaker)
+        let decodedTimestamp = try container.decodeIfPresent(String.self, forKey: .timestamp)
+        let decodedTitle = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
+        let decodedExcerpt = try container.decodeIfPresent(String.self, forKey: .excerpt)
+        let decodedQuote = try container.decodeIfPresent(String.self, forKey: .quote) ?? decodedExcerpt ?? ""
+        let decodedIsDirect = try container.decodeIfPresent(Bool.self, forKey: .isDirectEvidence) ?? true
+
+        self.init(
+            id: decodedId,
+            sourceType: decodedSourceType,
+            appName: decodedAppName,
+            timestamp: decodedTimestamp,
+            title: decodedTitle,
+            quote: decodedQuote,
+            isDirectEvidence: decodedIsDirect,
+            evidenceId: decodedEvidenceId,
+            windowTitle: decodedWindowTitle,
+            urlDomain: decodedUrlDomain,
+            speaker: decodedSpeaker,
+            excerpt: decodedExcerpt
+        )
     }
 }
 
@@ -1311,5 +1426,402 @@ public struct VaultRestoreResult: Codable, Sendable, Equatable {
         self.pseudonymRowsVerified = pseudonymRowsVerified
         self.backupPath = backupPath
         self.message = message
+    }
+}
+
+// MARK: - Wave 3 Polish: Onboarding, Agent CLI, Privacy Guard, Evidence & Local Audio DTOs
+
+public struct OnboardingStateDTO: Codable, Sendable, Equatable {
+    public let completed: Bool
+    public let completedAt: String?
+    public let skippedCloudSetup: Bool
+    public let firstAskCompleted: Bool
+    public let shimInstalled: Bool
+    public let hardwareSummary: String
+    public let accessibilityGranted: Bool
+    public let edgeReady: Bool
+    public let captureRunning: Bool
+
+    public init(
+        completed: Bool,
+        completedAt: String? = nil,
+        skippedCloudSetup: Bool = true,
+        firstAskCompleted: Bool = false,
+        shimInstalled: Bool = false,
+        hardwareSummary: String = "",
+        accessibilityGranted: Bool = false,
+        edgeReady: Bool = false,
+        captureRunning: Bool = false
+    ) {
+        self.completed = completed
+        self.completedAt = completedAt
+        self.skippedCloudSetup = skippedCloudSetup
+        self.firstAskCompleted = firstAskCompleted
+        self.shimInstalled = shimInstalled
+        self.hardwareSummary = hardwareSummary
+        self.accessibilityGranted = accessibilityGranted
+        self.edgeReady = edgeReady
+        self.captureRunning = captureRunning
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let completed = try container.decode(Bool.self, forKey: .completed)
+        let completedAt = try container.decodeIfPresent(String.self, forKey: .completedAt)
+        let skippedCloudSetup = try container.decodeIfPresent(Bool.self, forKey: .skippedCloudSetup) ?? true
+        let firstAskCompleted = try container.decodeIfPresent(Bool.self, forKey: .firstAskCompleted) ?? false
+        let shimInstalled = try container.decodeIfPresent(Bool.self, forKey: .shimInstalled) ?? false
+        let hardwareSummary = try container.decodeIfPresent(String.self, forKey: .hardwareSummary) ?? ""
+        let accessibilityGranted = try container.decodeIfPresent(Bool.self, forKey: .accessibilityGranted) ?? false
+        let edgeReady = try container.decodeIfPresent(Bool.self, forKey: .edgeReady) ?? false
+        let captureRunning = try container.decodeIfPresent(Bool.self, forKey: .captureRunning) ?? false
+
+        self.init(
+            completed: completed,
+            completedAt: completedAt,
+            skippedCloudSetup: skippedCloudSetup,
+            firstAskCompleted: firstAskCompleted,
+            shimInstalled: shimInstalled,
+            hardwareSummary: hardwareSummary,
+            accessibilityGranted: accessibilityGranted,
+            edgeReady: edgeReady,
+            captureRunning: captureRunning
+        )
+    }
+}
+
+public struct AgentCliShimResultDTO: Codable, Sendable, Equatable {
+    public let installed: Bool
+    public let shimPath: String
+    public let claudeMdSnippet: String
+    public let cursorRulesSnippet: String
+    public let raycastScript: String
+
+    public init(
+        installed: Bool,
+        shimPath: String,
+        claudeMdSnippet: String,
+        cursorRulesSnippet: String,
+        raycastScript: String
+    ) {
+        self.installed = installed
+        self.shimPath = shimPath
+        self.claudeMdSnippet = claudeMdSnippet
+        self.cursorRulesSnippet = cursorRulesSnippet
+        self.raycastScript = raycastScript
+    }
+}
+
+public struct PrivacyGuardPresetCountsDTO: Codable, Sendable, Equatable {
+    public let passwordManagers: Int
+    public let bankingFinance: Int
+    public let privateBrowsingPatterns: Int
+
+    public init(
+        passwordManagers: Int,
+        bankingFinance: Int,
+        privateBrowsingPatterns: Int
+    ) {
+        self.passwordManagers = passwordManagers
+        self.bankingFinance = bankingFinance
+        self.privateBrowsingPatterns = privateBrowsingPatterns
+    }
+}
+
+public struct PrivacyGuardSkipStatsDTO: Codable, Sendable, Equatable {
+    public let skippedPrivateBrowsing: Int
+    public let skippedCategory: Int
+    public let skippedCustom: Int
+    public let totalSkipped: Int
+
+    public init(
+        skippedPrivateBrowsing: Int,
+        skippedCategory: Int,
+        skippedCustom: Int,
+        totalSkipped: Int
+    ) {
+        self.skippedPrivateBrowsing = skippedPrivateBrowsing
+        self.skippedCategory = skippedCategory
+        self.skippedCustom = skippedCustom
+        self.totalSkipped = totalSkipped
+    }
+}
+
+public struct StorageUsageReportDTO: Codable, Sendable, Equatable {
+    public let capturesBytes: Int
+    public let screenshotsBytes: Int
+    public let audioBytes: Int
+    public let indexDbBytes: Int
+    public let memoryBytes: Int
+    public let modelsBytes: Int
+    public let totalManagedBytes: Int
+    public let quotaBytes: Int
+    public let utilizationPct: Double
+
+    public init(
+        capturesBytes: Int,
+        screenshotsBytes: Int,
+        audioBytes: Int,
+        indexDbBytes: Int,
+        memoryBytes: Int,
+        modelsBytes: Int,
+        totalManagedBytes: Int,
+        quotaBytes: Int,
+        utilizationPct: Double
+    ) {
+        self.capturesBytes = capturesBytes
+        self.screenshotsBytes = screenshotsBytes
+        self.audioBytes = audioBytes
+        self.indexDbBytes = indexDbBytes
+        self.memoryBytes = memoryBytes
+        self.modelsBytes = modelsBytes
+        self.totalManagedBytes = totalManagedBytes
+        self.quotaBytes = quotaBytes
+        self.utilizationPct = utilizationPct
+    }
+}
+
+public struct PrivacyGuardStateDTO: Codable, Sendable, Equatable {
+    public let excludePrivateBrowsing: Bool
+    public let excludePasswordManagers: Bool
+    public let excludeBankingFinance: Bool
+    public let excludedApps: [String]
+    public let excludedDomains: [String]
+    public let maxStorageGb: Double
+    public let retentionDays: Int
+    public let autoPruneEnabled: Bool
+    public let presetCounts: PrivacyGuardPresetCountsDTO
+    public let skipStats: PrivacyGuardSkipStatsDTO
+    public let storage: StorageUsageReportDTO
+
+    public init(
+        excludePrivateBrowsing: Bool,
+        excludePasswordManagers: Bool,
+        excludeBankingFinance: Bool,
+        excludedApps: [String],
+        excludedDomains: [String],
+        maxStorageGb: Double,
+        retentionDays: Int,
+        autoPruneEnabled: Bool,
+        presetCounts: PrivacyGuardPresetCountsDTO,
+        skipStats: PrivacyGuardSkipStatsDTO,
+        storage: StorageUsageReportDTO
+    ) {
+        self.excludePrivateBrowsing = excludePrivateBrowsing
+        self.excludePasswordManagers = excludePasswordManagers
+        self.excludeBankingFinance = excludeBankingFinance
+        self.excludedApps = excludedApps
+        self.excludedDomains = excludedDomains
+        self.maxStorageGb = maxStorageGb
+        self.retentionDays = retentionDays
+        self.autoPruneEnabled = autoPruneEnabled
+        self.presetCounts = presetCounts
+        self.skipStats = skipStats
+        self.storage = storage
+    }
+}
+
+public struct StoragePruneResultDTO: Codable, Sendable, Equatable {
+    public let dryRun: Bool
+    public let deletedFiles: Int
+    public let freedBytes: Int
+    public let remainingBytes: Int
+
+    public init(
+        dryRun: Bool,
+        deletedFiles: Int,
+        freedBytes: Int,
+        remainingBytes: Int
+    ) {
+        self.dryRun = dryRun
+        self.deletedFiles = deletedFiles
+        self.freedBytes = freedBytes
+        self.remainingBytes = remainingBytes
+    }
+}
+
+public struct TimelineEventDTO: Codable, Sendable, Equatable, Identifiable {
+    public let evidenceId: String
+    public let sourceType: String
+    public let timestamp: String?
+    public let appName: String?
+    public let windowTitle: String?
+    public let urlDomain: String?
+    public let summary: String
+    public let excerpt: String
+
+    public var id: String { evidenceId }
+
+    public init(
+        evidenceId: String,
+        sourceType: String,
+        timestamp: String? = nil,
+        appName: String? = nil,
+        windowTitle: String? = nil,
+        urlDomain: String? = nil,
+        summary: String,
+        excerpt: String
+    ) {
+        self.evidenceId = evidenceId
+        self.sourceType = sourceType
+        self.timestamp = timestamp
+        self.appName = appName
+        self.windowTitle = windowTitle
+        self.urlDomain = urlDomain
+        self.summary = summary
+        self.excerpt = excerpt
+    }
+}
+
+public struct EvidenceContextDTO: Codable, Sendable, Equatable, Identifiable {
+    public let evidenceId: String
+    public let sourceType: String
+    public let timestamp: String?
+    public let appName: String?
+    public let windowTitle: String?
+    public let urlDomain: String?
+    public let speaker: String?
+    public let title: String
+    public let excerpt: String
+    public let surroundingEvents: [TimelineEventDTO]
+
+    public var id: String { evidenceId }
+
+    public init(
+        evidenceId: String,
+        sourceType: String,
+        timestamp: String? = nil,
+        appName: String? = nil,
+        windowTitle: String? = nil,
+        urlDomain: String? = nil,
+        speaker: String? = nil,
+        title: String,
+        excerpt: String,
+        surroundingEvents: [TimelineEventDTO]
+    ) {
+        self.evidenceId = evidenceId
+        self.sourceType = sourceType
+        self.timestamp = timestamp
+        self.appName = appName
+        self.windowTitle = windowTitle
+        self.urlDomain = urlDomain
+        self.speaker = speaker
+        self.title = title
+        self.excerpt = excerpt
+        self.surroundingEvents = surroundingEvents
+    }
+}
+
+public struct LocalAudioStatusDTO: Codable, Sendable, Equatable {
+    public let enabled: Bool
+    public let activeEngine: String
+    public let availableEngines: [String]
+    public let recommendedModel: String
+    public let vadEnabled: Bool
+    public let transcriptCount: Int
+    public let totalDurationSeconds: Double
+
+    public init(
+        enabled: Bool,
+        activeEngine: String,
+        availableEngines: [String],
+        recommendedModel: String,
+        vadEnabled: Bool,
+        transcriptCount: Int,
+        totalDurationSeconds: Double
+    ) {
+        self.enabled = enabled
+        self.activeEngine = activeEngine
+        self.availableEngines = availableEngines
+        self.recommendedModel = recommendedModel
+        self.vadEnabled = vadEnabled
+        self.transcriptCount = transcriptCount
+        self.totalDurationSeconds = totalDurationSeconds
+    }
+}
+
+public struct AudioTranscriptDTO: Codable, Sendable, Equatable, Identifiable {
+    public let id: String
+    public let sessionId: String
+    public let startedAt: String
+    public let endedAt: String
+    public let sourceKind: String
+    public let title: String
+    public let speaker: String
+    public let language: String
+    public let transcriptText: String
+    public let engine: String
+    public let confidence: Double
+    public let durationSeconds: Double
+    public let createdAt: String
+
+    public init(
+        id: String,
+        sessionId: String,
+        startedAt: String,
+        endedAt: String,
+        sourceKind: String,
+        title: String,
+        speaker: String,
+        language: String,
+        transcriptText: String,
+        engine: String,
+        confidence: Double,
+        durationSeconds: Double,
+        createdAt: String
+    ) {
+        self.id = id
+        self.sessionId = sessionId
+        self.startedAt = startedAt
+        self.endedAt = endedAt
+        self.sourceKind = sourceKind
+        self.title = title
+        self.speaker = speaker
+        self.language = language
+        self.transcriptText = transcriptText
+        self.engine = engine
+        self.confidence = confidence
+        self.durationSeconds = durationSeconds
+        self.createdAt = createdAt
+    }
+}
+
+public struct AudioImportResultDTO: Codable, Sendable, Equatable {
+    public let sessionId: String
+    public let engine: String
+    public let insertedCount: Int
+    public let durationSeconds: Double
+    public let transcripts: [AudioTranscriptDTO]
+
+    public init(
+        sessionId: String,
+        engine: String,
+        insertedCount: Int,
+        durationSeconds: Double,
+        transcripts: [AudioTranscriptDTO]
+    ) {
+        self.sessionId = sessionId
+        self.engine = engine
+        self.insertedCount = insertedCount
+        self.durationSeconds = durationSeconds
+        self.transcripts = transcripts
+    }
+}
+
+public struct AudioTranscriptsPayload: Codable, Sendable, Equatable {
+    public let transcripts: [AudioTranscriptDTO]
+
+    public init(transcripts: [AudioTranscriptDTO]) {
+        self.transcripts = transcripts
+    }
+}
+
+public struct AudioTranscriptDeletePayload: Codable, Sendable, Equatable {
+    public let deleted: Bool
+    public let id: String
+
+    public init(deleted: Bool, id: String) {
+        self.deleted = deleted
+        self.id = id
     }
 }

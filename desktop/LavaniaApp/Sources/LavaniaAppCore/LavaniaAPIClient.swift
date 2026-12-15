@@ -122,6 +122,40 @@ public protocol LavaniaAPIClientProtocol: Sendable {
         confirm: Bool,
         overwrite: Bool
     ) async throws -> VaultRestoreResult
+
+    // Wave 3 Polish API
+    func fetchOnboardingState() async throws -> OnboardingStateDTO
+    func completeOnboarding(
+        skippedCloudSetup: Bool,
+        firstAskCompleted: Bool
+    ) async throws -> OnboardingStateDTO
+    func resetOnboarding() async throws -> OnboardingStateDTO
+    func installAgentCliShim() async throws -> AgentCliShimResultDTO
+    func fetchPrivacyGuard() async throws -> PrivacyGuardStateDTO
+    func updatePrivacyGuard(
+        excludePrivateBrowsing: Bool,
+        excludePasswordManagers: Bool,
+        excludeBankingFinance: Bool,
+        excludedApps: [String],
+        excludedDomains: [String],
+        maxStorageGb: Double,
+        retentionDays: Int,
+        autoPruneEnabled: Bool
+    ) async throws -> PrivacyGuardStateDTO
+    func prunePrivacyStorage(dryRun: Bool) async throws -> StoragePruneResultDTO
+    func fetchEvidenceContext(
+        evidenceId: String,
+        windowMinutes: Int
+    ) async throws -> EvidenceContextDTO
+    func fetchAudioStatus() async throws -> LocalAudioStatusDTO
+    func toggleAudio(enabled: Bool, engine: String?) async throws -> LocalAudioStatusDTO
+    func importAudioFile(
+        filePath: String?,
+        title: String,
+        sourceKind: String
+    ) async throws -> AudioImportResultDTO
+    func fetchAudioTranscripts(limit: Int) async throws -> AudioTranscriptsPayload
+    func deleteAudioTranscript(id: String) async throws -> AudioTranscriptDeletePayload
 }
 
 public extension LavaniaAPIClientProtocol {
@@ -277,6 +311,43 @@ public extension LavaniaAPIClientProtocol {
             confirm: confirm,
             overwrite: overwrite
         )
+    }
+
+    func completeOnboarding(
+        skippedCloudSetup: Bool = true,
+        firstAskCompleted: Bool = false
+    ) async throws -> OnboardingStateDTO {
+        try await completeOnboarding(
+            skippedCloudSetup: skippedCloudSetup,
+            firstAskCompleted: firstAskCompleted
+        )
+    }
+
+    func prunePrivacyStorage(dryRun: Bool = true) async throws -> StoragePruneResultDTO {
+        try await prunePrivacyStorage(dryRun: dryRun)
+    }
+
+    func fetchEvidenceContext(
+        evidenceId: String,
+        windowMinutes: Int = 5
+    ) async throws -> EvidenceContextDTO {
+        try await fetchEvidenceContext(evidenceId: evidenceId, windowMinutes: windowMinutes)
+    }
+
+    func toggleAudio(enabled: Bool, engine: String? = nil) async throws -> LocalAudioStatusDTO {
+        try await toggleAudio(enabled: enabled, engine: engine)
+    }
+
+    func importAudioFile(
+        filePath: String? = nil,
+        title: String,
+        sourceKind: String = "file_import"
+    ) async throws -> AudioImportResultDTO {
+        try await importAudioFile(filePath: filePath, title: title, sourceKind: sourceKind)
+    }
+
+    func fetchAudioTranscripts(limit: Int = 30) async throws -> AudioTranscriptsPayload {
+        try await fetchAudioTranscripts(limit: limit)
     }
 }
 
@@ -469,6 +540,63 @@ private struct VaultRestoreRequest: Encodable, Sendable {
         case passphrase
         case confirm
         case overwrite
+    }
+}
+
+private struct OnboardingCompleteRequest: Encodable, Sendable {
+    let skippedCloudSetup: Bool
+    let firstAskCompleted: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case skippedCloudSetup = "skipped_cloud_setup"
+        case firstAskCompleted = "first_ask_completed"
+    }
+}
+
+private struct PrivacyGuardUpdateRequest: Encodable, Sendable {
+    let excludePrivateBrowsing: Bool
+    let excludePasswordManagers: Bool
+    let excludeBankingFinance: Bool
+    let excludedApps: [String]
+    let excludedDomains: [String]
+    let maxStorageGb: Double
+    let retentionDays: Int
+    let autoPruneEnabled: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case excludePrivateBrowsing = "exclude_private_browsing"
+        case excludePasswordManagers = "exclude_password_managers"
+        case excludeBankingFinance = "exclude_banking_finance"
+        case excludedApps = "excluded_apps"
+        case excludedDomains = "excluded_domains"
+        case maxStorageGb = "max_storage_gb"
+        case retentionDays = "retention_days"
+        case autoPruneEnabled = "auto_prune_enabled"
+    }
+}
+
+private struct StoragePruneRequest: Encodable, Sendable {
+    let dryRun: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case dryRun = "dry_run"
+    }
+}
+
+private struct AudioToggleRequest: Encodable, Sendable {
+    let enabled: Bool
+    let engine: String?
+}
+
+private struct AudioImportRequest: Encodable, Sendable {
+    let filePath: String?
+    let title: String
+    let sourceKind: String
+
+    enum CodingKeys: String, CodingKey {
+        case filePath = "file_path"
+        case title
+        case sourceKind = "source_kind"
     }
 }
 
@@ -1043,6 +1171,137 @@ public final class LavaniaAPIClient: LavaniaAPIClientProtocol, Sendable {
                 overwrite: overwrite
             )
         )
+    }
+
+    // MARK: - Wave 3 Polish API Methods
+
+    public func fetchOnboardingState() async throws -> OnboardingStateDTO {
+        try await send(method: "GET", path: "/desktop/onboarding/state")
+    }
+
+    public func completeOnboarding(
+        skippedCloudSetup: Bool,
+        firstAskCompleted: Bool
+    ) async throws -> OnboardingStateDTO {
+        try await send(
+            method: "POST",
+            path: "/desktop/onboarding/complete",
+            body: OnboardingCompleteRequest(
+                skippedCloudSetup: skippedCloudSetup,
+                firstAskCompleted: firstAskCompleted
+            )
+        )
+    }
+
+    public func resetOnboarding() async throws -> OnboardingStateDTO {
+        try await send(method: "POST", path: "/desktop/onboarding/reset")
+    }
+
+    public func installAgentCliShim() async throws -> AgentCliShimResultDTO {
+        try await send(method: "POST", path: "/desktop/agent-cli/install-shim")
+    }
+
+    public func fetchPrivacyGuard() async throws -> PrivacyGuardStateDTO {
+        try await send(method: "GET", path: "/desktop/privacy-guard")
+    }
+
+    public func updatePrivacyGuard(
+        excludePrivateBrowsing: Bool,
+        excludePasswordManagers: Bool,
+        excludeBankingFinance: Bool,
+        excludedApps: [String],
+        excludedDomains: [String],
+        maxStorageGb: Double,
+        retentionDays: Int,
+        autoPruneEnabled: Bool
+    ) async throws -> PrivacyGuardStateDTO {
+        try await send(
+            method: "PUT",
+            path: "/desktop/privacy-guard",
+            body: PrivacyGuardUpdateRequest(
+                excludePrivateBrowsing: excludePrivateBrowsing,
+                excludePasswordManagers: excludePasswordManagers,
+                excludeBankingFinance: excludeBankingFinance,
+                excludedApps: excludedApps,
+                excludedDomains: excludedDomains,
+                maxStorageGb: maxStorageGb,
+                retentionDays: retentionDays,
+                autoPruneEnabled: autoPruneEnabled
+            )
+        )
+    }
+
+    public func prunePrivacyStorage(dryRun: Bool) async throws -> StoragePruneResultDTO {
+        try await send(
+            method: "POST",
+            path: "/desktop/privacy-guard/prune",
+            body: StoragePruneRequest(dryRun: dryRun)
+        )
+    }
+
+    public func fetchEvidenceContext(
+        evidenceId: String,
+        windowMinutes: Int
+    ) async throws -> EvidenceContextDTO {
+        let encoded = try encodeEvidenceId(evidenceId)
+        return try await send(
+            method: "GET",
+            path: "/desktop/evidence/\(encoded)",
+            queryItems: [URLQueryItem(name: "window_minutes", value: String(windowMinutes))]
+        )
+    }
+
+    public func fetchAudioStatus() async throws -> LocalAudioStatusDTO {
+        try await send(method: "GET", path: "/desktop/audio/status")
+    }
+
+    public func toggleAudio(enabled: Bool, engine: String?) async throws -> LocalAudioStatusDTO {
+        try await send(
+            method: "POST",
+            path: "/desktop/audio/toggle",
+            body: AudioToggleRequest(enabled: enabled, engine: engine)
+        )
+    }
+
+    public func importAudioFile(
+        filePath: String?,
+        title: String,
+        sourceKind: String
+    ) async throws -> AudioImportResultDTO {
+        try await send(
+            method: "POST",
+            path: "/desktop/audio/import",
+            body: AudioImportRequest(
+                filePath: filePath,
+                title: title,
+                sourceKind: sourceKind
+            )
+        )
+    }
+
+    public func fetchAudioTranscripts(limit: Int) async throws -> AudioTranscriptsPayload {
+        try await send(
+            method: "GET",
+            path: "/desktop/audio/transcripts",
+            queryItems: [URLQueryItem(name: "limit", value: String(limit))]
+        )
+    }
+
+    public func deleteAudioTranscript(id: String) async throws -> AudioTranscriptDeletePayload {
+        let encoded = try encodePathSegment(id, label: "audio transcript")
+        return try await send(method: "DELETE", path: "/desktop/audio/transcripts/\(encoded)")
+    }
+
+    private func encodeEvidenceId(_ identifier: String) throws -> String {
+        let trimmed = identifier.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              !trimmed.hasPrefix("/"),
+              !trimmed.contains("\\"),
+              !trimmed.contains("..")
+        else {
+            throw LavaniaAPIError.invalidURL("Invalid evidence identifier: \(identifier)")
+        }
+        return trimmed
     }
 
     private func encodePathSegment(_ identifier: String, label: String) throws -> String {

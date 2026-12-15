@@ -6,6 +6,9 @@ struct AgentsMCPView: View {
 
     @State private var selectedTab: AgentsTab = .connectedAgents
     @State private var copiedGenericJSON = false
+    @State private var copiedClaudeRules = false
+    @State private var copiedCursorRules = false
+    @State private var copiedRaycastScript = false
     @State private var editingPolicyItem: PolicyEditItem?
     @State private var issuedTokenItem: IssuedTokenSheetItem?
     @State private var pendingRevokePolicy: AgentAccessPolicy?
@@ -247,9 +250,11 @@ struct AgentsMCPView: View {
         }
 
         if let payload = appState.mcpClients {
+            agentFirstCLICard
             clientsGrid(clients: payload.clients)
             genericConfigCard(json: payload.genericConfigJson)
         } else {
+            agentFirstCLICard
             SurfaceCard {
                 HStack(spacing: 10) {
                     ProgressView()
@@ -259,6 +264,147 @@ struct AgentsMCPView: View {
                         .foregroundStyle(.secondary)
                 }
                 .padding(.vertical, 8)
+            }
+        }
+    }
+
+    // MARK: - Wave 3: Agent-First CLI (Claude Code / Cursor / Raycast)
+
+    private static let fallbackClaudeMdSnippet = """
+    ## Lavania Local Personal Memory
+    Before asking the user to repeat recent work context, query their local Lavania memory:
+    - Search: `lavania query "<keywords>" --since 24h --json`
+    - Timeline: `lavania timeline --since 4h --json`
+    - Verify receipt: `lavania evidence <evidence_id> --json`
+    """
+
+    private static let fallbackCursorRulesSnippet = """
+    When you need local work history, decisions, or recent screen/calendar/audio context, run:
+    - `lavania query "<keywords>" --since 24h --json`
+    - `lavania timeline --since 4h --json`
+    Use `LAVANIA_AGENT_TOKEN` if a scoped agent policy token is configured.
+    """
+
+    private static let fallbackRaycastScript = """
+    #!/bin/bash
+    # Required parameters:
+    # @raycast.schemaVersion 1
+    # @raycast.title Ask Lavania Local Memory
+    # @raycast.mode fullOutput
+    # @raycast.packageName Lavania
+    # @raycast.argument1 { "type": "text", "placeholder": "Search local memory" }
+    "$HOME/.local/bin/lavania" query "$1" --since 7d --limit 8
+    """
+
+    private var agentFirstCLICard: some View {
+        let shimInstalled = appState.lastShimResult?.installed ?? appState.onboardingState?.shimInstalled ?? false
+        let shimPath = appState.lastShimResult?.shimPath ?? "~/.local/bin/lavania"
+
+        return SurfaceCard(
+            title: "Agent-First CLI (Claude Code / Cursor / Raycast)",
+            subtitle: "Zero-friction local CLI enforcing Lavania scoped policies and audit logs for terminal coding agents",
+            systemImage: "terminal.fill"
+        ) {
+            HStack(spacing: 8) {
+                StatusBadge(
+                    text: shimInstalled ? "Shim Installed" : "Not Installed",
+                    level: shimInstalled ? .active : .neutral,
+                    systemImage: shimInstalled ? "checkmark.circle.fill" : "terminal"
+                )
+
+                Button {
+                    Task {
+                        _ = await appState.installAgentCliShim()
+                    }
+                } label: {
+                    Label(
+                        shimInstalled ? "Reinstall ~/.local/bin/lavania Shim" : "Install ~/.local/bin/lavania Shim",
+                        systemImage: "arrow.down.circle.fill"
+                    )
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(appState.isBusyAction)
+            }
+        } content: {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 8) {
+                    Text("Shim Path:")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Text(shimPath)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.primary)
+                        .textSelection(.enabled)
+                    Spacer()
+                    PillTag(text: "lv_agt_* Scoped Policies Enforced", systemImage: "lock.shield", tint: .green)
+                }
+
+                Text("Example: `lavania query \"architecture decision\" --since 24h --json` · `lavania timeline --since 4h --json`")
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                    .padding(8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(LavaniaTheme.codeSurface)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(LavaniaTheme.cardBorder, lineWidth: 1)
+                    )
+
+                HStack(spacing: 8) {
+                    Button {
+                        let snippet = appState.lastShimResult?.claudeMdSnippet ?? Self.fallbackClaudeMdSnippet
+                        LavaniaTheme.copyToPasteboard(snippet)
+                        copiedClaudeRules = true
+                        Task {
+                            try? await Task.sleep(for: .seconds(2))
+                            copiedClaudeRules = false
+                        }
+                    } label: {
+                        Label(
+                            copiedClaudeRules ? "Copied CLAUDE.md Rules" : "Copy CLAUDE.md Rules",
+                            systemImage: copiedClaudeRules ? "checkmark" : "doc.on.doc"
+                        )
+                    }
+                    .buttonStyle(.bordered)
+
+                    Button {
+                        let snippet = appState.lastShimResult?.cursorRulesSnippet ?? Self.fallbackCursorRulesSnippet
+                        LavaniaTheme.copyToPasteboard(snippet)
+                        copiedCursorRules = true
+                        Task {
+                            try? await Task.sleep(for: .seconds(2))
+                            copiedCursorRules = false
+                        }
+                    } label: {
+                        Label(
+                            copiedCursorRules ? "Copied Cursor Rules" : "Copy Cursor Rules",
+                            systemImage: copiedCursorRules ? "checkmark" : "doc.on.doc"
+                        )
+                    }
+                    .buttonStyle(.bordered)
+
+                    Button {
+                        let script = appState.lastShimResult?.raycastScript ?? Self.fallbackRaycastScript
+                        LavaniaTheme.copyToPasteboard(script)
+                        copiedRaycastScript = true
+                        Task {
+                            try? await Task.sleep(for: .seconds(2))
+                            copiedRaycastScript = false
+                        }
+                    } label: {
+                        Label(
+                            copiedRaycastScript ? "Copied Raycast Script" : "Copy Raycast Script",
+                            systemImage: copiedRaycastScript ? "checkmark" : "bolt.horizontal.circle"
+                        )
+                    }
+                    .buttonStyle(.bordered)
+
+                    Spacer()
+                }
             }
         }
     }

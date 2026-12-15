@@ -42,6 +42,12 @@ struct LavaniaDesktopApp: App {
                 }
                 .keyboardShortcut("b", modifiers: [.command])
 
+                Button("Quick Setup...") {
+                    Task {
+                        await appState.presentQuickSetup()
+                    }
+                }
+
                 Divider()
 
                 Button("Refresh Now") {
@@ -194,6 +200,17 @@ private struct MainWindowView: View {
             }
 
             ToolbarItem(placement: .automatic) {
+                Button {
+                    Task {
+                        await appState.presentQuickSetup()
+                    }
+                } label: {
+                    Label("Quick Setup", systemImage: "wand.and.stars")
+                }
+                .help("Open 60-second Quick Setup")
+            }
+
+            ToolbarItem(placement: .automatic) {
                 ToolbarStatusIndicator(
                     text: LavaniaTheme.statusLabel(
                         daemonReachable: appState.daemonReachable,
@@ -242,6 +259,9 @@ private struct MainWindowView: View {
         .task {
             appState.startPolling(intervalSeconds: 3)
             await appState.refreshAll()
+        }
+        .sheet(isPresented: $appState.isOnboardingPresented) {
+            OnboardingSheetView(appState: appState)
         }
     }
 

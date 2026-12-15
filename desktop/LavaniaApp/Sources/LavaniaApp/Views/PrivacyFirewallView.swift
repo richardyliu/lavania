@@ -14,6 +14,10 @@ struct PrivacyFirewallView: View {
     @State private var lastRestoreResult: VaultRestoreResult?
     @State private var copiedExportSha256 = false
 
+    @State private var newExcludedApp: String = ""
+    @State private var newExcludedDomain: String = ""
+    @State private var showPruneConfirmAlert = false
+
     private struct VerifyRestoreBundleItem: Identifiable {
         let id = UUID()
         let bundlePath: String
@@ -44,6 +48,7 @@ struct PrivacyFirewallView: View {
 
                 if let privacy = appState.overview?.privacy, appState.daemonReachable {
                     layerStatusGrid(privacy: privacy)
+                    captureGuardrailsAndStorageCard
                     vaultSummaryCard(privacy: privacy)
                     sandboxCard
                     portableVaultCard
@@ -62,6 +67,21 @@ struct PrivacyFirewallView: View {
                 }
             }
             .padding(LavaniaTheme.pagePadding)
+        }
+        .task {
+            if appState.daemonReachable {
+                await appState.loadPrivacyGuard()
+            }
+        }
+        .alert("Prune Old Raw Captures Now?", isPresented: $showPruneConfirmAlert) {
+            Button("Cancel", role: .cancel) {}
+            Button("Prune Now", role: .destructive) {
+                Task {
+                    _ = await appState.prunePrivacyStorage(dryRun: false)
+                }
+            }
+        } message: {
+            Text("Lavania will delete eligible raw screenshots, raw audio chunks, and raw capture buffers beyond your retention window or storage quota. HUMAN.md, distilled memory, index.db, config.toml, and local edge models are never deleted.")
         }
         .alert("Purge Pseudonym Vault? (Step 1 of 2)", isPresented: $showPurgeStepOne) {
             Button("Cancel", role: .cancel) {}
@@ -139,6 +159,518 @@ struct PrivacyFirewallView: View {
                 statusLevel: privacy.failClosed ? .active : .offline
             )
         }
+    }
+
+    // MARK: - Wave 3: Capture Guardrails & Local Storage
+
+    private var captureGuardrailsAndStorageCard: some View {
+        SurfaceCard(
+            title: "Capture Guardrails & Local Storage",
+            subtitle: "Privacy-by-default exclusions and automatic local disk quota pruning",
+            systemImage: "shield.checkered"
+        ) {
+            HStack(spacing: 8) {
+                if let guardState = appState.privacyGuard {
+                    StatusBadge(
+                        text: "\(guardState.skipStats.totalSkipped) Skipped",
+                        level: .active,
+                        systemImage: "eye.slash.fill"
+                    )
+                }
+                Button {
+                    Task { await appState.loadPrivacyGuard() }
+                } label: {
+                    Label("Refresh", systemImage: "arrow.clockwise")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(appState.isBusyAction)
+            }
+        } content: {
+            if let guardState = appState.privacyGuard {
+                VStack(alignment: .leading, spacing: 16) {
+                    guardrailTogglesSection(guardState: guardState)
+
+                    Divider()
+
+                    customExclusionsSection(guardState: guardState)
+
+                    Divider()
+
+                    skipStatsSection(stats: guardState.skipStats)
+
+                    Divider()
+
+                    storageBreakdownSection(guardState: guardState)
+
+                    Divider()
+
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "lock.fill")
+                            .font(.caption)
+                            .foregroundStyle(.green)
+                        Text("Lavania never uploads raw captures to any cloud server. Use Portable Vault for your own encrypted backups.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            } else {
+                HStack(spacing: 10) {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text("Loading Capture Guardrails & Local Storage telemetry...")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 6)
+            }
+        }
+    }
+
+    private func guardrailTogglesSection(guardState: PrivacyGuardStateDTO) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Automatic Capture Exclusions")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+
+            guardrailToggleRow(
+                title: "Exclude Private / Incognito Windows",
+                detail: "Drops Safari Private, Chrome Incognito, Arc, Brave, Edge InPrivate, Firefox Private, and Tor windows before capture",
+                badgeText: "\(guardState.presetCounts.privateBrowsingPatterns) patterns",
+                isOn: guardState.excludePrivateBrowsing
+            ) { newValue in
+                saveGuardUpdate(guardState, excludePrivateBrowsing: newValue)
+            }
+
+            guardrailToggleRow(
+                title: "Exclude Password Managers",
+                detail: "Skips 1Password, Bitwarden, Apple Passwords, Keychain Access, KeePassXC, Dashlane, LastPass, and Enpass",
+                badgeText: "\(guardState.presetCounts.passwordManagers) apps",
+                isOn: guardState.excludePasswordManagers
+            ) { newValue in
+                saveGuardUpdate(guardState, excludePasswordManagers: newValue)
+            }
+
+            guardrailToggleRow(
+                title: "Exclude Banking & Finance",
+                detail: "Skips major banking, brokerage, payment, and crypto domains before screenshot, OCR, or buffer writes",
+                badgeText: "\(guardState.presetCounts.bankingFinance) domains",
+                isOn: guardState.excludeBankingFinance
+            ) { newValue in
+                saveGuardUpdate(guardState, excludeBankingFinance: newValue)
+            }
+        }
+    }
+
+    private func guardrailToggleRow(
+        title: String,
+        detail: String,
+        badgeText: String,
+        isOn: Bool,
+        onToggle: @escaping (Bool) -> Void
+    ) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 8) {
+                    Text(title)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.primary)
+                    PillTag(text: badgeText, tint: isOn ? .green : .secondary)
+                }
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 12)
+            Toggle(
+                title,
+                isOn: Binding(
+                    get: { isOn },
+                    set: { onToggle($0) }
+                )
+            )
+            .labelsHidden()
+            .toggleStyle(.switch)
+            .disabled(appState.isBusyAction)
+        }
+        .padding(10)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(LavaniaTheme.subtleSurface)
+        )
+    }
+
+    private func customExclusionsSection(guardState: PrivacyGuardStateDTO) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Custom Blocklists")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+
+            HStack(alignment: .top, spacing: 16) {
+                customTagColumn(
+                    title: "Excluded Apps",
+                    placeholder: "App name or bundle ID (e.g. Signal)",
+                    tags: guardState.excludedApps,
+                    inputText: $newExcludedApp,
+                    addLabel: "Add App",
+                    onAdd: { value in
+                        var updated = guardState.excludedApps
+                        if !updated.contains(where: { $0.caseInsensitiveCompare(value) == .orderedSame }) {
+                            updated.append(value)
+                            saveGuardUpdate(guardState, excludedApps: updated)
+                        }
+                    },
+                    onRemove: { value in
+                        let updated = guardState.excludedApps.filter { $0 != value }
+                        saveGuardUpdate(guardState, excludedApps: updated)
+                    }
+                )
+
+                Divider()
+
+                customTagColumn(
+                    title: "Excluded Domains",
+                    placeholder: "Domain pattern (e.g. mail.proton.me)",
+                    tags: guardState.excludedDomains,
+                    inputText: $newExcludedDomain,
+                    addLabel: "Add Domain",
+                    onAdd: { value in
+                        var updated = guardState.excludedDomains
+                        if !updated.contains(where: { $0.caseInsensitiveCompare(value) == .orderedSame }) {
+                            updated.append(value)
+                            saveGuardUpdate(guardState, excludedDomains: updated)
+                        }
+                    },
+                    onRemove: { value in
+                        let updated = guardState.excludedDomains.filter { $0 != value }
+                        saveGuardUpdate(guardState, excludedDomains: updated)
+                    }
+                )
+            }
+        }
+    }
+
+    private func customTagColumn(
+        title: String,
+        placeholder: String,
+        tags: [String],
+        inputText: Binding<String>,
+        addLabel: String,
+        onAdd: @escaping (String) -> Void,
+        onRemove: @escaping (String) -> Void
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+
+            HStack(spacing: 6) {
+                TextField(placeholder, text: inputText)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.caption)
+                    .onSubmit {
+                        let trimmed = inputText.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !trimmed.isEmpty else { return }
+                        inputText.wrappedValue = ""
+                        onAdd(trimmed)
+                    }
+
+                Button(addLabel) {
+                    let trimmed = inputText.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !trimmed.isEmpty else { return }
+                    inputText.wrappedValue = ""
+                    onAdd(trimmed)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(
+                    inputText.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        || appState.isBusyAction
+                )
+            }
+
+            if tags.isEmpty {
+                Text("No custom entries added.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(tags, id: \.self) { tag in
+                            HStack(spacing: 4) {
+                                Text(tag)
+                                    .font(.caption.monospaced())
+                                    .lineLimit(1)
+                                Button {
+                                    onRemove(tag)
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(appState.isBusyAction)
+                                .help("Remove \(tag)")
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(
+                                Capsule(style: .continuous)
+                                    .fill(LavaniaTheme.subtleSurface)
+                            )
+                            .overlay(
+                                Capsule(style: .continuous)
+                                    .strokeBorder(LavaniaTheme.cardBorder, lineWidth: 1)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func skipStatsSection(stats: PrivacyGuardSkipStatsDTO) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Live Skipped Captures")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+
+            HStack(spacing: 10) {
+                PillTag(
+                    text: "Total Skipped: \(stats.totalSkipped)",
+                    systemImage: "shield.slash",
+                    tint: .accentColor
+                )
+                PillTag(
+                    text: "Private Windows: \(stats.skippedPrivateBrowsing)",
+                    systemImage: "eye.slash",
+                    tint: .green
+                )
+                PillTag(
+                    text: "Category Presets: \(stats.skippedCategory)",
+                    systemImage: "lock.fill",
+                    tint: .blue
+                )
+                PillTag(
+                    text: "Custom Rules: \(stats.skippedCustom)",
+                    systemImage: "hand.raised",
+                    tint: .orange
+                )
+                Spacer()
+            }
+        }
+    }
+
+    private func storageBreakdownSection(guardState: PrivacyGuardStateDTO) -> some View {
+        let storage = guardState.storage
+        let quota = max(1, storage.quotaBytes)
+        let clampedPct = min(100.0, max(0.0, storage.utilizationPct))
+        let storageOptions = uniqueStorageOptions(including: guardState.maxStorageGb)
+        let retentionOptions = uniqueRetentionOptions(including: guardState.retentionDays)
+
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Local Storage Quota & Retention")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text(
+                    "\(LavaniaTheme.formatBytes(storage.totalManagedBytes)) of \(LavaniaTheme.formatBytes(storage.quotaBytes)) (\(String(format: "%.1f%%", clampedPct)))"
+                )
+                .font(.caption.weight(.semibold).monospacedDigit())
+                .foregroundStyle(clampedPct > 85 ? .orange : .primary)
+            }
+
+            GeometryReader { geometry in
+                let totalWidth = max(1, geometry.size.width)
+                let segments: [(bytes: Int, color: Color)] = [
+                    (storage.capturesBytes, .blue),
+                    (storage.screenshotsBytes, .orange),
+                    (storage.audioBytes, .purple),
+                    (storage.indexDbBytes, .green),
+                    (storage.memoryBytes, .teal)
+                ]
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(LavaniaTheme.subtleSurface)
+                    HStack(spacing: 1) {
+                        ForEach(Array(segments.enumerated()), id: \.offset) { _, segment in
+                            if segment.bytes > 0 {
+                                let fraction = min(1.0, Double(segment.bytes) / Double(quota))
+                                Rectangle()
+                                    .fill(segment.color)
+                                    .frame(width: max(3, totalWidth * fraction))
+                            }
+                        }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                }
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .strokeBorder(LavaniaTheme.cardBorder, lineWidth: 1)
+                )
+            }
+            .frame(height: 12)
+
+            HStack(spacing: 8) {
+                PillTag(text: "Captures: \(LavaniaTheme.formatBytes(storage.capturesBytes))", tint: .blue)
+                PillTag(text: "Screenshots: \(LavaniaTheme.formatBytes(storage.screenshotsBytes))", tint: .orange)
+                PillTag(text: "Audio: \(LavaniaTheme.formatBytes(storage.audioBytes))", tint: .purple)
+                PillTag(text: "Index DB: \(LavaniaTheme.formatBytes(storage.indexDbBytes))", tint: .green)
+                PillTag(text: "Memory: \(LavaniaTheme.formatBytes(storage.memoryBytes))", tint: .teal)
+                Spacer()
+            }
+
+            HStack(spacing: 8) {
+                PillTag(
+                    text: "Edge Models (Protected): \(LavaniaTheme.formatBytes(storage.modelsBytes))",
+                    systemImage: "cpu",
+                    tint: .secondary
+                )
+                Text("Downloaded edge models, HUMAN.md, distilled memory, and index.db are never removed by auto-prune.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+            }
+
+            HStack(spacing: 14) {
+                HStack(spacing: 6) {
+                    Text("Max Storage")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                    Picker(
+                        "Max Storage (GB)",
+                        selection: Binding(
+                            get: { guardState.maxStorageGb },
+                            set: { saveGuardUpdate(guardState, maxStorageGb: $0) }
+                        )
+                    ) {
+                        ForEach(storageOptions, id: \.self) { gb in
+                            Text(LavaniaTheme.formatGigabytes(gb)).tag(gb)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(width: 105)
+                    .disabled(appState.isBusyAction)
+                }
+
+                HStack(spacing: 6) {
+                    Text("Retention")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                    Picker(
+                        "Retention (Days)",
+                        selection: Binding(
+                            get: { guardState.retentionDays },
+                            set: { saveGuardUpdate(guardState, retentionDays: $0) }
+                        )
+                    ) {
+                        ForEach(retentionOptions, id: \.self) { days in
+                            Text("\(days) Days").tag(days)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(width: 110)
+                    .disabled(appState.isBusyAction)
+                }
+
+                Toggle(
+                    "Auto-Prune",
+                    isOn: Binding(
+                        get: { guardState.autoPruneEnabled },
+                        set: { saveGuardUpdate(guardState, autoPruneEnabled: $0) }
+                    )
+                )
+                .toggleStyle(.switch)
+                .font(.caption.weight(.medium))
+                .disabled(appState.isBusyAction)
+
+                Spacer()
+
+                Button {
+                    Task {
+                        _ = await appState.prunePrivacyStorage(dryRun: true)
+                    }
+                } label: {
+                    Label("Preview Prune", systemImage: "magnifyingglass")
+                }
+                .buttonStyle(.bordered)
+                .disabled(appState.isBusyAction)
+
+                Button {
+                    showPruneConfirmAlert = true
+                } label: {
+                    Label("Prune Now", systemImage: "trash")
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(appState.isBusyAction)
+            }
+
+            if let pruneResult = appState.lastStoragePrune {
+                HStack(spacing: 8) {
+                    StatusBadge(
+                        text: pruneResult.dryRun ? "Prune Preview" : "Prune Complete",
+                        level: pruneResult.dryRun ? .neutral : .active
+                    )
+                    Text(
+                        "\(pruneResult.deletedFiles) file(s) · \(LavaniaTheme.formatBytes(pruneResult.freedBytes)) \(pruneResult.dryRun ? "reclaimable" : "freed") · \(LavaniaTheme.formatBytes(pruneResult.remainingBytes)) remaining"
+                    )
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    Spacer()
+                }
+                .padding(8)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(LavaniaTheme.subtleSurface)
+                )
+            }
+        }
+    }
+
+    private func saveGuardUpdate(
+        _ current: PrivacyGuardStateDTO,
+        excludePrivateBrowsing: Bool? = nil,
+        excludePasswordManagers: Bool? = nil,
+        excludeBankingFinance: Bool? = nil,
+        excludedApps: [String]? = nil,
+        excludedDomains: [String]? = nil,
+        maxStorageGb: Double? = nil,
+        retentionDays: Int? = nil,
+        autoPruneEnabled: Bool? = nil
+    ) {
+        Task {
+            await appState.updatePrivacyGuard(
+                excludePrivateBrowsing: excludePrivateBrowsing ?? current.excludePrivateBrowsing,
+                excludePasswordManagers: excludePasswordManagers ?? current.excludePasswordManagers,
+                excludeBankingFinance: excludeBankingFinance ?? current.excludeBankingFinance,
+                excludedApps: excludedApps ?? current.excludedApps,
+                excludedDomains: excludedDomains ?? current.excludedDomains,
+                maxStorageGb: maxStorageGb ?? current.maxStorageGb,
+                retentionDays: retentionDays ?? current.retentionDays,
+                autoPruneEnabled: autoPruneEnabled ?? current.autoPruneEnabled
+            )
+        }
+    }
+
+    private func uniqueStorageOptions(including current: Double) -> [Double] {
+        var values: [Double] = [1.0, 5.0, 10.0, 25.0, 50.0, 100.0]
+        if !values.contains(where: { abs($0 - current) < 0.01 }) {
+            values.append(current)
+            values.sort()
+        }
+        return values
+    }
+
+    private func uniqueRetentionOptions(including current: Int) -> [Int] {
+        var values: [Int] = [7, 14, 30, 90, 180, 365]
+        if !values.contains(current) {
+            values.append(current)
+            values.sort()
+        }
+        return values
     }
 
     private func vaultSummaryCard(privacy: PrivacyStatusPayload) -> some View {

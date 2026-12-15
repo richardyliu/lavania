@@ -234,6 +234,77 @@ private final class FakeAPIClient: LavaniaAPIClientProtocol, @unchecked Sendable
     private var _lastRestoreConfirm: Bool?
     private var _lastRestoreOverwrite: Bool?
 
+    // Wave 3 Fake State
+    private var _onboardingState = OnboardingStateDTO(
+        completed: true,
+        completedAt: "2026-12-14T10:00:00Z",
+        skippedCloudSetup: true,
+        firstAskCompleted: true,
+        shimInstalled: false,
+        hardwareSummary: "Apple M4 Max · 64.0 GB Unified RAM · Tier XL",
+        accessibilityGranted: true,
+        edgeReady: true,
+        captureRunning: true
+    )
+    private var _privacyGuard = PrivacyGuardStateDTO(
+        excludePrivateBrowsing: true,
+        excludePasswordManagers: true,
+        excludeBankingFinance: true,
+        excludedApps: ["Signal"],
+        excludedDomains: ["mail.proton.me"],
+        maxStorageGb: 10.0,
+        retentionDays: 30,
+        autoPruneEnabled: true,
+        presetCounts: PrivacyGuardPresetCountsDTO(
+            passwordManagers: 8,
+            bankingFinance: 15,
+            privateBrowsingPatterns: 11
+        ),
+        skipStats: PrivacyGuardSkipStatsDTO(
+            skippedPrivateBrowsing: 4,
+            skippedCategory: 3,
+            skippedCustom: 1,
+            totalSkipped: 8
+        ),
+        storage: StorageUsageReportDTO(
+            capturesBytes: 1_048_576,
+            screenshotsBytes: 2_097_152,
+            audioBytes: 524_288,
+            indexDbBytes: 4_194_304,
+            memoryBytes: 262_144,
+            modelsBytes: 1_073_741_824,
+            totalManagedBytes: 8_126_464,
+            quotaBytes: 10_737_418_240,
+            utilizationPct: 0.08
+        )
+    )
+    private var _audioStatus = LocalAudioStatusDTO(
+        enabled: false,
+        activeEngine: "apple_speech",
+        availableEngines: ["apple_speech", "sherpa_onnx"],
+        recommendedModel: "SenseVoice-Small",
+        vadEnabled: true,
+        transcriptCount: 1,
+        totalDurationSeconds: 45.0
+    )
+    private var _audioTranscripts: [AudioTranscriptDTO] = [
+        AudioTranscriptDTO(
+            id: "tr-1",
+            sessionId: "sess-1",
+            startedAt: "2026-12-14T10:00:00Z",
+            endedAt: "2026-12-14T10:00:45Z",
+            sourceKind: "file_import",
+            title: "Standup Recording",
+            speaker: "Speaker 1",
+            language: "en",
+            transcriptText: "Reviewed Wave 3 UI polish.",
+            engine: "apple_speech",
+            confidence: 0.95,
+            durationSeconds: 45.0,
+            createdAt: "2026-12-14T10:01:00Z"
+        ),
+    ]
+
     private func withLocked<T>(_ body: () -> T) -> T {
         lock.withLock(body)
     }
@@ -284,6 +355,10 @@ private final class FakeAPIClient: LavaniaAPIClientProtocol, @unchecked Sendable
 
     func setAskResult(_ result: Result<AskResponsePayload, Error>) {
         withLocked { _askResult = result }
+    }
+
+    func setOnboardingState(_ state: OnboardingStateDTO) {
+        withLocked { _onboardingState = state }
     }
 
     func fetchOverview() async throws -> DesktopOverview {
@@ -898,6 +973,222 @@ private final class FakeAPIClient: LavaniaAPIClientProtocol, @unchecked Sendable
             message: "Restored encrypted vault and verified 9 pseudonym entries."
         )
     }
+
+    // MARK: - Wave 3 Fake Methods
+
+    func fetchOnboardingState() async throws -> OnboardingStateDTO {
+        withLocked { _onboardingState }
+    }
+
+    func completeOnboarding(
+        skippedCloudSetup: Bool,
+        firstAskCompleted: Bool
+    ) async throws -> OnboardingStateDTO {
+        withLocked {
+            _onboardingState = OnboardingStateDTO(
+                completed: true,
+                completedAt: "2026-12-14T15:00:00Z",
+                skippedCloudSetup: skippedCloudSetup,
+                firstAskCompleted: firstAskCompleted,
+                shimInstalled: _onboardingState.shimInstalled,
+                hardwareSummary: _onboardingState.hardwareSummary,
+                accessibilityGranted: _onboardingState.accessibilityGranted,
+                edgeReady: _onboardingState.edgeReady,
+                captureRunning: _onboardingState.captureRunning
+            )
+            return _onboardingState
+        }
+    }
+
+    func resetOnboarding() async throws -> OnboardingStateDTO {
+        withLocked {
+            _onboardingState = OnboardingStateDTO(
+                completed: false,
+                completedAt: nil,
+                skippedCloudSetup: true,
+                firstAskCompleted: false,
+                shimInstalled: _onboardingState.shimInstalled,
+                hardwareSummary: _onboardingState.hardwareSummary,
+                accessibilityGranted: _onboardingState.accessibilityGranted,
+                edgeReady: _onboardingState.edgeReady,
+                captureRunning: _onboardingState.captureRunning
+            )
+            return _onboardingState
+        }
+    }
+
+    func installAgentCliShim() async throws -> AgentCliShimResultDTO {
+        withLocked {
+            _onboardingState = OnboardingStateDTO(
+                completed: _onboardingState.completed,
+                completedAt: _onboardingState.completedAt,
+                skippedCloudSetup: _onboardingState.skippedCloudSetup,
+                firstAskCompleted: _onboardingState.firstAskCompleted,
+                shimInstalled: true,
+                hardwareSummary: _onboardingState.hardwareSummary,
+                accessibilityGranted: _onboardingState.accessibilityGranted,
+                edgeReady: _onboardingState.edgeReady,
+                captureRunning: _onboardingState.captureRunning
+            )
+        }
+        return AgentCliShimResultDTO(
+            installed: true,
+            shimPath: "/Users/tester/.local/bin/lavania",
+            claudeMdSnippet: "## Lavania\nlavania query --json",
+            cursorRulesSnippet: "lavania timeline --json",
+            raycastScript: "#!/bin/bash\nlavania query \"$1\""
+        )
+    }
+
+    func fetchPrivacyGuard() async throws -> PrivacyGuardStateDTO {
+        withLocked { _privacyGuard }
+    }
+
+    func updatePrivacyGuard(
+        excludePrivateBrowsing: Bool,
+        excludePasswordManagers: Bool,
+        excludeBankingFinance: Bool,
+        excludedApps: [String],
+        excludedDomains: [String],
+        maxStorageGb: Double,
+        retentionDays: Int,
+        autoPruneEnabled: Bool
+    ) async throws -> PrivacyGuardStateDTO {
+        withLocked {
+            _privacyGuard = PrivacyGuardStateDTO(
+                excludePrivateBrowsing: excludePrivateBrowsing,
+                excludePasswordManagers: excludePasswordManagers,
+                excludeBankingFinance: excludeBankingFinance,
+                excludedApps: excludedApps,
+                excludedDomains: excludedDomains,
+                maxStorageGb: maxStorageGb,
+                retentionDays: retentionDays,
+                autoPruneEnabled: autoPruneEnabled,
+                presetCounts: _privacyGuard.presetCounts,
+                skipStats: _privacyGuard.skipStats,
+                storage: _privacyGuard.storage
+            )
+            return _privacyGuard
+        }
+    }
+
+    func prunePrivacyStorage(dryRun: Bool) async throws -> StoragePruneResultDTO {
+        StoragePruneResultDTO(
+            dryRun: dryRun,
+            deletedFiles: 5,
+            freedBytes: 2_097_152,
+            remainingBytes: 6_029_312
+        )
+    }
+
+    func fetchEvidenceContext(
+        evidenceId: String,
+        windowMinutes: Int
+    ) async throws -> EvidenceContextDTO {
+        EvidenceContextDTO(
+            evidenceId: evidenceId,
+            sourceType: "capture",
+            timestamp: "2026-12-14T14:22:00Z",
+            appName: "Cursor",
+            windowTitle: "AskLavaniaView.swift",
+            urlDomain: nil,
+            speaker: nil,
+            title: "Verifiable Citations",
+            excerpt: "Rendered clickable provenance chips",
+            surroundingEvents: [
+                TimelineEventDTO(
+                    evidenceId: "audio:tr-1",
+                    sourceType: "audio",
+                    timestamp: "2026-12-14T14:20:00Z",
+                    appName: nil,
+                    windowTitle: nil,
+                    urlDomain: nil,
+                    summary: "Standup sync",
+                    excerpt: "Ship Wave 3 UI"
+                ),
+            ]
+        )
+    }
+
+    func fetchAudioStatus() async throws -> LocalAudioStatusDTO {
+        withLocked { _audioStatus }
+    }
+
+    func toggleAudio(enabled: Bool, engine: String?) async throws -> LocalAudioStatusDTO {
+        withLocked {
+            _audioStatus = LocalAudioStatusDTO(
+                enabled: enabled,
+                activeEngine: engine ?? _audioStatus.activeEngine,
+                availableEngines: _audioStatus.availableEngines,
+                recommendedModel: _audioStatus.recommendedModel,
+                vadEnabled: _audioStatus.vadEnabled,
+                transcriptCount: _audioTranscripts.count,
+                totalDurationSeconds: _audioStatus.totalDurationSeconds
+            )
+            return _audioStatus
+        }
+    }
+
+    func importAudioFile(
+        filePath: String?,
+        title: String,
+        sourceKind: String
+    ) async throws -> AudioImportResultDTO {
+        let added = AudioTranscriptDTO(
+            id: "tr-2",
+            sessionId: "sess-2",
+            startedAt: "2026-12-14T11:00:00Z",
+            endedAt: "2026-12-14T11:01:00Z",
+            sourceKind: sourceKind,
+            title: title,
+            speaker: "Speaker 1",
+            language: "en",
+            transcriptText: "Imported local audio recording.",
+            engine: "sherpa_onnx",
+            confidence: 0.94,
+            durationSeconds: 60.0,
+            createdAt: "2026-12-14T11:01:05Z"
+        )
+        withLocked {
+            _audioTranscripts.insert(added, at: 0)
+            _audioStatus = LocalAudioStatusDTO(
+                enabled: _audioStatus.enabled,
+                activeEngine: _audioStatus.activeEngine,
+                availableEngines: _audioStatus.availableEngines,
+                recommendedModel: _audioStatus.recommendedModel,
+                vadEnabled: _audioStatus.vadEnabled,
+                transcriptCount: _audioTranscripts.count,
+                totalDurationSeconds: _audioStatus.totalDurationSeconds + 60.0
+            )
+        }
+        return AudioImportResultDTO(
+            sessionId: "sess-2",
+            engine: "sherpa_onnx",
+            insertedCount: 1,
+            durationSeconds: 60.0,
+            transcripts: [added]
+        )
+    }
+
+    func fetchAudioTranscripts(limit: Int) async throws -> AudioTranscriptsPayload {
+        AudioTranscriptsPayload(transcripts: withLocked { Array(_audioTranscripts.prefix(limit)) })
+    }
+
+    func deleteAudioTranscript(id: String) async throws -> AudioTranscriptDeletePayload {
+        withLocked {
+            _audioTranscripts.removeAll { $0.id == id }
+            _audioStatus = LocalAudioStatusDTO(
+                enabled: _audioStatus.enabled,
+                activeEngine: _audioStatus.activeEngine,
+                availableEngines: _audioStatus.availableEngines,
+                recommendedModel: _audioStatus.recommendedModel,
+                vadEnabled: _audioStatus.vadEnabled,
+                transcriptCount: _audioTranscripts.count,
+                totalDurationSeconds: _audioStatus.totalDurationSeconds
+            )
+        }
+        return AudioTranscriptDeletePayload(deleted: true, id: id)
+    }
 }
 
 // MARK: - AppState Tests
@@ -1218,5 +1509,107 @@ struct AppStateTests {
         #expect(restored?.pseudonymRowsVerified == 9)
         #expect(client.lastRestoreConfirm == true)
         #expect(client.lastRestoreOverwrite == true)
+    }
+
+    @Test("Handles Wave 3 onboarding, CLI shim, privacy guard, evidence inspector, and local audio actions")
+    func wave3PolishActionsUpdateAppState() async throws {
+        let client = FakeAPIClient()
+        client.setOnboardingState(
+            OnboardingStateDTO(
+                completed: false,
+                completedAt: nil,
+                skippedCloudSetup: true,
+                firstAskCompleted: false,
+                shimInstalled: false,
+                hardwareSummary: "Apple M4 Max · 64.0 GB Unified RAM · Tier XL",
+                accessibilityGranted: false,
+                edgeReady: true,
+                captureRunning: true
+            )
+        )
+        let state = AppState(client: client, supervisor: makeSupervisor())
+
+        // First-run refresh auto-presents onboarding when incomplete
+        await state.refreshAll()
+        #expect(state.onboardingState?.completed == false)
+        #expect(state.isOnboardingPresented == true)
+
+        // Dismiss for now without completing, then re-open via Quick Setup
+        state.dismissOnboardingForNow()
+        #expect(state.isOnboardingPresented == false)
+
+        await state.presentQuickSetup()
+        #expect(state.isOnboardingPresented == true)
+
+        // Complete onboarding
+        await state.completeOnboarding(skippedCloudSetup: true, firstAskCompleted: true)
+        #expect(state.onboardingState?.completed == true)
+        #expect(state.onboardingState?.firstAskCompleted == true)
+        #expect(state.isOnboardingPresented == false)
+
+        // Reset onboarding re-opens Quick Setup
+        await state.resetOnboarding()
+        #expect(state.onboardingState?.completed == false)
+        #expect(state.isOnboardingPresented == true)
+
+        // Agent CLI shim installation
+        let shim = await state.installAgentCliShim()
+        #expect(shim?.installed == true)
+        #expect(state.lastShimResult?.shimPath.hasSuffix("/.local/bin/lavania") == true)
+        #expect(state.onboardingState?.shimInstalled == true)
+
+        // Privacy Guard & Local Storage Quota
+        await state.loadPrivacyGuard()
+        #expect(state.privacyGuard?.excludePrivateBrowsing == true)
+        #expect(state.privacyGuard?.skipStats.totalSkipped == 8)
+
+        await state.updatePrivacyGuard(
+            excludePrivateBrowsing: true,
+            excludePasswordManagers: true,
+            excludeBankingFinance: false,
+            excludedApps: ["Signal", "1Password"],
+            excludedDomains: ["mail.proton.me"],
+            maxStorageGb: 25.0,
+            retentionDays: 90,
+            autoPruneEnabled: true
+        )
+        #expect(state.privacyGuard?.excludeBankingFinance == false)
+        #expect(state.privacyGuard?.maxStorageGb == 25.0)
+        #expect(state.privacyGuard?.retentionDays == 90)
+
+        let previewPrune = await state.prunePrivacyStorage(dryRun: true)
+        #expect(previewPrune?.dryRun == true)
+        #expect(state.lastStoragePrune?.deletedFiles == 5)
+
+        let actualPrune = await state.prunePrivacyStorage(dryRun: false)
+        #expect(actualPrune?.dryRun == false)
+        #expect(state.infoBanner?.contains("Pruned 5 file(s)") == true)
+
+        // Evidence Inspector context
+        let evidence = try await state.fetchEvidenceContext(evidenceId: "capture:101", windowMinutes: 5)
+        #expect(evidence.appName == "Cursor")
+        #expect(evidence.surroundingEvents.count == 1)
+
+        // Local Audio & Meetings
+        await state.loadAudioState()
+        #expect(state.audioStatus?.enabled == false)
+        #expect(state.audioTranscripts.count == 1)
+
+        await state.toggleAudio(enabled: true, engine: "apple_speech")
+        #expect(state.audioStatus?.enabled == true)
+        #expect(state.audioStatus?.activeEngine == "apple_speech")
+
+        let imported = await state.importAudioFile(
+            filePath: "/tmp/design-review.wav",
+            title: "Design Review",
+            sourceKind: "file_import"
+        )
+        #expect(imported?.insertedCount == 1)
+        #expect(state.audioTranscripts.count == 2)
+        #expect(state.audioTranscripts.first?.title == "Design Review")
+
+        await state.deleteAudioTranscript(id: "tr-2")
+        #expect(state.audioTranscripts.count == 1)
+        #expect(!state.audioTranscripts.contains { $0.id == "tr-2" })
     }
 }

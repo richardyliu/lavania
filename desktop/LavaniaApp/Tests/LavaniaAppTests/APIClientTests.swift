@@ -1299,4 +1299,403 @@ struct APIClientTests {
             Issue.record("Unexpected error: \(error)")
         }
     }
+
+    // MARK: - Wave 3 Polish DTO Decoding & API Client Tests
+
+    @Test("Decodes all Wave 3 snake_case DTOs and supports both success and status envelopes")
+    func decodesWave3DTOEnvelopes() throws {
+        let decoder = LavaniaAPIClient.makeDecoder()
+
+        let onboardingJSON = """
+        {
+          "status": "ok",
+          "data": {
+            "completed": false,
+            "completed_at": null,
+            "skipped_cloud_setup": true,
+            "first_ask_completed": false,
+            "shim_installed": false,
+            "hardware_summary": "Apple M4 Max · 64.0 GB Unified RAM · Tier XL",
+            "accessibility_granted": true,
+            "edge_ready": true,
+            "capture_running": true
+          }
+        }
+        """
+        let onboardingEnv = try decoder.decode(
+            ApiEnvelope<OnboardingStateDTO>.self,
+            from: Data(onboardingJSON.utf8)
+        )
+        #expect(onboardingEnv.success)
+        let onboarding = try #require(onboardingEnv.data)
+        #expect(!onboarding.completed)
+        #expect(onboarding.skippedCloudSetup)
+        #expect(onboarding.accessibilityGranted)
+        #expect(onboarding.hardwareSummary.contains("Apple M4 Max"))
+
+        let shimJSON = """
+        {
+          "success": true,
+          "data": {
+            "installed": true,
+            "shim_path": "/Users/tester/.local/bin/lavania",
+            "claude_md_snippet": "## Lavania\\nUse lavania query --json",
+            "cursor_rules_snippet": "Run lavania timeline --json",
+            "raycast_script": "#!/bin/bash\\nlavania query \\"$1\\""
+          }
+        }
+        """
+        let shim = try #require(
+            try decoder.decode(ApiEnvelope<AgentCliShimResultDTO>.self, from: Data(shimJSON.utf8)).data
+        )
+        #expect(shim.installed)
+        #expect(shim.shimPath.hasSuffix("/.local/bin/lavania"))
+        #expect(shim.claudeMdSnippet.contains("lavania query"))
+
+        let guardJSON = """
+        {
+          "success": true,
+          "data": {
+            "exclude_private_browsing": true,
+            "exclude_password_managers": true,
+            "exclude_banking_finance": true,
+            "excluded_apps": ["Signal"],
+            "excluded_domains": ["mail.proton.me"],
+            "max_storage_gb": 10.0,
+            "retention_days": 30,
+            "auto_prune_enabled": true,
+            "preset_counts": {
+              "password_managers": 8,
+              "banking_finance": 15,
+              "private_browsing_patterns": 11
+            },
+            "skip_stats": {
+              "skipped_private_browsing": 4,
+              "skipped_category": 3,
+              "skipped_custom": 1,
+              "total_skipped": 8
+            },
+            "storage": {
+              "captures_bytes": 1048576,
+              "screenshots_bytes": 2097152,
+              "audio_bytes": 524288,
+              "index_db_bytes": 4194304,
+              "memory_bytes": 262144,
+              "models_bytes": 1073741824,
+              "total_managed_bytes": 8126464,
+              "quota_bytes": 10737418240,
+              "utilization_pct": 0.08
+            }
+          }
+        }
+        """
+        let guardState = try #require(
+            try decoder.decode(ApiEnvelope<PrivacyGuardStateDTO>.self, from: Data(guardJSON.utf8)).data
+        )
+        #expect(guardState.excludePrivateBrowsing)
+        #expect(guardState.excludedApps == ["Signal"])
+        #expect(guardState.presetCounts.passwordManagers == 8)
+        #expect(guardState.skipStats.totalSkipped == 8)
+        #expect(guardState.storage.modelsBytes == 1_073_741_824)
+
+        let pruneJSON = """
+        {
+          "success": true,
+          "data": {
+            "dry_run": true,
+            "deleted_files": 12,
+            "freed_bytes": 6291456,
+            "remaining_bytes": 1835008
+          }
+        }
+        """
+        let prune = try #require(
+            try decoder.decode(ApiEnvelope<StoragePruneResultDTO>.self, from: Data(pruneJSON.utf8)).data
+        )
+        #expect(prune.dryRun)
+        #expect(prune.deletedFiles == 12)
+
+        let evidenceJSON = """
+        {
+          "success": true,
+          "data": {
+            "evidence_id": "capture:101",
+            "source_type": "capture",
+            "timestamp": "2026-12-14T14:22:00Z",
+            "app_name": "Cursor",
+            "window_title": "LavaniaApp.swift",
+            "url_domain": null,
+            "speaker": null,
+            "title": "Editing SwiftUI views",
+            "excerpt": "Updated EvidenceInspectorSheet",
+            "surrounding_events": [
+              {
+                "evidence_id": "audio:rec-1",
+                "source_type": "audio",
+                "timestamp": "2026-12-14T14:20:00Z",
+                "app_name": null,
+                "window_title": null,
+                "url_domain": null,
+                "summary": "Standup sync about Wave 3 polish",
+                "excerpt": "Speaker 1: Let us ship verifiable citations."
+              }
+            ]
+          }
+        }
+        """
+        let evidence = try #require(
+            try decoder.decode(ApiEnvelope<EvidenceContextDTO>.self, from: Data(evidenceJSON.utf8)).data
+        )
+        #expect(evidence.id == "capture:101")
+        #expect(evidence.surroundingEvents.count == 1)
+        #expect(evidence.surroundingEvents.first?.sourceType == "audio")
+
+        let wave3CitationJSON = """
+        {
+          "evidence_id": "audio:rec-1",
+          "source_type": "audio",
+          "timestamp": "2026-12-14T10:15:00Z",
+          "app_name": null,
+          "window_title": "Architecture Sync",
+          "url_domain": null,
+          "speaker": "Speaker 1",
+          "title": "Weekly Architecture Sync",
+          "excerpt": "We keep all audio strictly opt-in and local."
+        }
+        """
+        let wave3Citation = try decoder.decode(AskCitation.self, from: Data(wave3CitationJSON.utf8))
+        #expect(wave3Citation.resolvedEvidenceId == "audio:rec-1")
+        #expect(wave3Citation.speaker == "Speaker 1")
+        #expect(wave3Citation.resolvedExcerpt.contains("opt-in"))
+
+        let audioStatusJSON = """
+        {
+          "success": true,
+          "data": {
+            "enabled": false,
+            "active_engine": "apple_speech",
+            "available_engines": ["apple_speech", "sherpa_onnx"],
+            "recommended_model": "SenseVoice-Small",
+            "vad_enabled": true,
+            "transcript_count": 2,
+            "total_duration_seconds": 185.5
+          }
+        }
+        """
+        let audioStatus = try #require(
+            try decoder.decode(ApiEnvelope<LocalAudioStatusDTO>.self, from: Data(audioStatusJSON.utf8)).data
+        )
+        #expect(!audioStatus.enabled)
+        #expect(audioStatus.vadEnabled)
+        #expect(audioStatus.availableEngines == ["apple_speech", "sherpa_onnx"])
+
+        let audioImportJSON = """
+        {
+          "success": true,
+          "data": {
+            "session_id": "sess-audio-1",
+            "engine": "sherpa_onnx",
+            "inserted_count": 1,
+            "duration_seconds": 42.0,
+            "transcripts": [
+              {
+                "id": "tr-1",
+                "session_id": "sess-audio-1",
+                "started_at": "2026-12-14T10:00:00Z",
+                "ended_at": "2026-12-14T10:00:42Z",
+                "source_kind": "file_import",
+                "title": "Design Review",
+                "speaker": "Speaker 1",
+                "language": "en",
+                "transcript_text": "All audio stays local.",
+                "engine": "sherpa_onnx",
+                "confidence": 0.96,
+                "duration_seconds": 42.0,
+                "created_at": "2026-12-14T10:01:00Z"
+              }
+            ]
+          }
+        }
+        """
+        let audioImport = try #require(
+            try decoder.decode(ApiEnvelope<AudioImportResultDTO>.self, from: Data(audioImportJSON.utf8)).data
+        )
+        #expect(audioImport.insertedCount == 1)
+        #expect(audioImport.transcripts.first?.id == "tr-1")
+    }
+
+    @Test("Executes all 13 Wave 3 authenticated API client calls with snake_case payloads")
+    func wave3AuthenticatedAPICalls() async throws {
+        let handlerID = UUID().uuidString
+        defer { MockURLProtocol.unregister(id: handlerID) }
+
+        let expectedToken = testToken
+        let onboardingJSON = #"{"completed":true,"completed_at":"2026-12-14T15:00:00Z","skipped_cloud_setup":true,"first_ask_completed":true,"shim_installed":true,"hardware_summary":"Apple M4 Max · 64 GB","accessibility_granted":true,"edge_ready":true,"capture_running":true}"#
+        let guardJSON = #"{"exclude_private_browsing":true,"exclude_password_managers":true,"exclude_banking_finance":true,"excluded_apps":["Signal"],"excluded_domains":["mail.proton.me"],"max_storage_gb":25.0,"retention_days":90,"auto_prune_enabled":true,"preset_counts":{"password_managers":8,"banking_finance":15,"private_browsing_patterns":11},"skip_stats":{"skipped_private_browsing":3,"skipped_category":2,"skipped_custom":1,"total_skipped":6},"storage":{"captures_bytes":1000,"screenshots_bytes":2000,"audio_bytes":500,"index_db_bytes":3000,"memory_bytes":400,"models_bytes":50000,"total_managed_bytes":6900,"quota_bytes":26843545600,"utilization_pct":0.01}}"#
+        let audioStatusJSON = #"{"enabled":true,"active_engine":"apple_speech","available_engines":["apple_speech","sherpa_onnx"],"recommended_model":"SenseVoice-Small","vad_enabled":true,"transcript_count":1,"total_duration_seconds":30.0}"#
+        let transcriptJSON = #"{"id":"tr-1","session_id":"sess-1","started_at":"2026-12-14T10:00:00Z","ended_at":"2026-12-14T10:00:30Z","source_kind":"file_import","title":"Sync","speaker":"Speaker 1","language":"en","transcript_text":"Hello team","engine":"apple_speech","confidence":0.95,"duration_seconds":30.0,"created_at":"2026-12-14T10:01:00Z"}"#
+
+        let session = makeMockSession(handlerID: handlerID) { request in
+            #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer \(expectedToken)")
+            let url = try #require(request.url)
+
+            let payload: String
+            switch (request.httpMethod, url.path) {
+            case ("GET", "/desktop/onboarding/state"):
+                payload = #"{"success":true,"data":\#(onboardingJSON)}"#
+            case ("POST", "/desktop/onboarding/complete"):
+                let body = try #require(requestBodyData(from: request))
+                let decoded = try JSONSerialization.jsonObject(with: body) as? [String: Any]
+                #expect(decoded?["skipped_cloud_setup"] as? Bool == true)
+                #expect(decoded?["first_ask_completed"] as? Bool == true)
+                payload = #"{"success":true,"data":\#(onboardingJSON)}"#
+            case ("POST", "/desktop/onboarding/reset"):
+                let resetJSON = #"{"completed":false,"completed_at":null,"skipped_cloud_setup":true,"first_ask_completed":false,"shim_installed":true,"hardware_summary":"Apple M4 Max · 64 GB","accessibility_granted":true,"edge_ready":true,"capture_running":true}"#
+                payload = #"{"success":true,"data":\#(resetJSON)}"#
+            case ("POST", "/desktop/agent-cli/install-shim"):
+                payload = ##"{"success":true,"data":{"installed":true,"shim_path":"/Users/tester/.local/bin/lavania","claude_md_snippet":"CLAUDE snippet","cursor_rules_snippet":"Cursor snippet","raycast_script":"#!/bin/bash"}}"##
+            case ("GET", "/desktop/privacy-guard"):
+                payload = #"{"success":true,"data":\#(guardJSON)}"#
+            case ("PUT", "/desktop/privacy-guard"):
+                let body = try #require(requestBodyData(from: request))
+                let decoded = try JSONSerialization.jsonObject(with: body) as? [String: Any]
+                #expect(decoded?["exclude_private_browsing"] as? Bool == true)
+                #expect(decoded?["max_storage_gb"] as? Double == 25.0)
+                #expect(decoded?["retention_days"] as? Int == 90)
+                payload = #"{"success":true,"data":\#(guardJSON)}"#
+            case ("POST", "/desktop/privacy-guard/prune"):
+                let body = try #require(requestBodyData(from: request))
+                let decoded = try JSONSerialization.jsonObject(with: body) as? [String: Any]
+                #expect(decoded?["dry_run"] as? Bool == true)
+                payload = #"{"success":true,"data":{"dry_run":true,"deleted_files":4,"freed_bytes":4096,"remaining_bytes":2804}}"#
+            case ("GET", "/desktop/evidence/capture:101"):
+                #expect(url.query == "window_minutes=5")
+                payload = #"{"success":true,"data":{"evidence_id":"capture:101","source_type":"capture","timestamp":"2026-12-14T14:22:00Z","app_name":"Cursor","window_title":"LavaniaApp.swift","url_domain":null,"speaker":null,"title":"Code Edit","excerpt":"Added Wave 3 UI","surrounding_events":[]}}"#
+            case ("GET", "/desktop/audio/status"):
+                payload = #"{"success":true,"data":\#(audioStatusJSON)}"#
+            case ("POST", "/desktop/audio/toggle"):
+                let body = try #require(requestBodyData(from: request))
+                let decoded = try JSONSerialization.jsonObject(with: body) as? [String: Any]
+                #expect(decoded?["enabled"] as? Bool == true)
+                #expect(decoded?["engine"] as? String == "apple_speech")
+                payload = #"{"success":true,"data":\#(audioStatusJSON)}"#
+            case ("POST", "/desktop/audio/import"):
+                let body = try #require(requestBodyData(from: request))
+                let decoded = try JSONSerialization.jsonObject(with: body) as? [String: Any]
+                #expect(decoded?["file_path"] as? String == "/tmp/sync.wav")
+                #expect(decoded?["title"] as? String == "Sync")
+                #expect(decoded?["source_kind"] as? String == "file_import")
+                payload = #"{"success":true,"data":{"session_id":"sess-1","engine":"apple_speech","inserted_count":1,"duration_seconds":30.0,"transcripts":[\#(transcriptJSON)]}}"#
+            case ("GET", "/desktop/audio/transcripts"):
+                #expect(url.query == "limit=30")
+                payload = #"{"success":true,"data":{"transcripts":[\#(transcriptJSON)]}}"#
+            case ("DELETE", "/desktop/audio/transcripts/tr-1"):
+                payload = #"{"success":true,"data":{"deleted":true,"id":"tr-1"}}"#
+            default:
+                Issue.record("Unexpected Wave 3 request: \(request.httpMethod ?? "?") \(url.absoluteString)")
+                payload = #"{"success":false,"data":null}"#
+            }
+
+            let response = HTTPURLResponse(
+                url: url,
+                statusCode: 200,
+                httpVersion: "HTTP/1.1",
+                headerFields: ["Content-Type": "application/json"]
+            )!
+            return (response, Data(payload.utf8))
+        }
+
+        let client = LavaniaAPIClient(
+            baseURL: URL(string: "http://127.0.0.1:8742")!,
+            token: testToken,
+            session: session
+        )
+
+        let state = try await client.fetchOnboardingState()
+        #expect(state.completed)
+
+        let completed = try await client.completeOnboarding(skippedCloudSetup: true, firstAskCompleted: true)
+        #expect(completed.firstAskCompleted)
+
+        let reset = try await client.resetOnboarding()
+        #expect(!reset.completed)
+
+        let shim = try await client.installAgentCliShim()
+        #expect(shim.installed)
+
+        let guardFetched = try await client.fetchPrivacyGuard()
+        #expect(guardFetched.maxStorageGb == 25.0)
+
+        let guardUpdated = try await client.updatePrivacyGuard(
+            excludePrivateBrowsing: true,
+            excludePasswordManagers: true,
+            excludeBankingFinance: true,
+            excludedApps: ["Signal"],
+            excludedDomains: ["mail.proton.me"],
+            maxStorageGb: 25.0,
+            retentionDays: 90,
+            autoPruneEnabled: true
+        )
+        #expect(guardUpdated.retentionDays == 90)
+
+        let pruned = try await client.prunePrivacyStorage(dryRun: true)
+        #expect(pruned.deletedFiles == 4)
+
+        let evidence = try await client.fetchEvidenceContext(evidenceId: "capture:101", windowMinutes: 5)
+        #expect(evidence.appName == "Cursor")
+
+        let audio = try await client.fetchAudioStatus()
+        #expect(audio.enabled)
+
+        let toggled = try await client.toggleAudio(enabled: true, engine: "apple_speech")
+        #expect(toggled.activeEngine == "apple_speech")
+
+        let imported = try await client.importAudioFile(
+            filePath: "/tmp/sync.wav",
+            title: "Sync",
+            sourceKind: "file_import"
+        )
+        #expect(imported.insertedCount == 1)
+
+        let transcripts = try await client.fetchAudioTranscripts(limit: 30)
+        #expect(transcripts.transcripts.count == 1)
+
+        let deleted = try await client.deleteAudioTranscript(id: "tr-1")
+        #expect(deleted.deleted)
+        #expect(deleted.id == "tr-1")
+    }
+
+    @Test("Rejects path traversal in Wave 3 evidence and audio transcript identifiers")
+    func wave3RejectsPathTraversalIdentifiers() async {
+        let client = LavaniaAPIClient(
+            baseURL: URL(string: "http://127.0.0.1:8742")!,
+            token: testToken
+        )
+
+        do {
+            _ = try await client.fetchEvidenceContext(evidenceId: "../secret", windowMinutes: 5)
+            Issue.record("Expected invalidURL error for traversal evidenceId")
+        } catch let error as LavaniaAPIError {
+            if case .invalidURL = error {
+                // Expected
+            } else {
+                Issue.record("Unexpected error: \(error)")
+            }
+        } catch {
+            Issue.record("Unexpected error: \(error)")
+        }
+
+        do {
+            _ = try await client.deleteAudioTranscript(id: "../tr-1")
+            Issue.record("Expected invalidURL error for traversal transcript id")
+        } catch let error as LavaniaAPIError {
+            if case .invalidURL = error {
+                // Expected
+            } else {
+                Issue.record("Unexpected error: \(error)")
+            }
+        } catch {
+            Issue.record("Unexpected error: \(error)")
+        }
+    }
 }

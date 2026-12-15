@@ -40,6 +40,18 @@ public final class AppState {
     public var lastVaultExport: VaultExportResult?
     public var lastFolderExport: ReadableFolderExportResult?
 
+    // MARK: - Wave 3 Polish State
+
+    public var onboardingState: OnboardingStateDTO?
+    public var isOnboardingPresented: Bool = false
+    public var didAutoPromptOnboarding: Bool = false
+    public var lastShimResult: AgentCliShimResultDTO?
+    public var privacyGuard: PrivacyGuardStateDTO?
+    public var lastStoragePrune: StoragePruneResultDTO?
+    public var audioStatus: LocalAudioStatusDTO?
+    public var audioTranscripts: [AudioTranscriptDTO] = []
+    public var lastAudioImport: AudioImportResultDTO?
+
     // MARK: - Dependencies
 
     @ObservationIgnored
@@ -130,6 +142,7 @@ public final class AppState {
             }
 
             await refreshKnocksSilently()
+            await refreshOnboardingSilently()
         } catch {
             daemonReachable = false
             errorBanner = error.localizedDescription
@@ -716,6 +729,225 @@ public final class AppState {
         }
     }
 
+    // MARK: - Wave 3 Polish Actions
+
+    public func loadOnboardingState(autoPresentIfIncomplete: Bool = false) async {
+        do {
+            let state = try await client.fetchOnboardingState()
+            onboardingState = state
+            if autoPresentIfIncomplete && !didAutoPromptOnboarding && !state.completed {
+                didAutoPromptOnboarding = true
+                isOnboardingPresented = true
+            }
+        } catch {
+            errorBanner = error.localizedDescription
+        }
+    }
+
+    public func presentQuickSetup() async {
+        didAutoPromptOnboarding = true
+        if daemonReachable, let state = try? await client.fetchOnboardingState() {
+            onboardingState = state
+        }
+        isOnboardingPresented = true
+    }
+
+    public func dismissOnboardingForNow() {
+        didAutoPromptOnboarding = true
+        isOnboardingPresented = false
+    }
+
+    public func completeOnboarding(
+        skippedCloudSetup: Bool = true,
+        firstAskCompleted: Bool = false
+    ) async {
+        await performAction { [self] in
+            let updated = try await client.completeOnboarding(
+                skippedCloudSetup: skippedCloudSetup,
+                firstAskCompleted: firstAskCompleted
+            )
+            onboardingState = updated
+            didAutoPromptOnboarding = true
+            isOnboardingPresented = false
+            infoBanner = "Quick Setup complete. Lavania is ready locally."
+        }
+    }
+
+    public func resetOnboarding() async {
+        await performAction { [self] in
+            let updated = try await client.resetOnboarding()
+            onboardingState = updated
+            didAutoPromptOnboarding = true
+            isOnboardingPresented = true
+            infoBanner = "Quick Setup reset."
+        }
+    }
+
+    public func installAgentCliShim() async -> AgentCliShimResultDTO? {
+        isBusyAction = true
+        errorBanner = nil
+        defer { isBusyAction = false }
+
+        do {
+            let result = try await client.installAgentCliShim()
+            lastShimResult = result
+            if result.installed {
+                infoBanner = "Installed Agent CLI shim at \(result.shimPath)."
+            } else {
+                errorBanner = "Agent CLI shim installation did not complete."
+            }
+            if let refreshed = try? await client.fetchOnboardingState() {
+                onboardingState = refreshed
+            }
+            return result
+        } catch {
+            errorBanner = error.localizedDescription
+            return nil
+        }
+    }
+
+    public func loadPrivacyGuard() async {
+        errorBanner = nil
+        do {
+            privacyGuard = try await client.fetchPrivacyGuard()
+        } catch {
+            errorBanner = error.localizedDescription
+        }
+    }
+
+    public func updatePrivacyGuard(
+        excludePrivateBrowsing: Bool,
+        excludePasswordManagers: Bool,
+        excludeBankingFinance: Bool,
+        excludedApps: [String],
+        excludedDomains: [String],
+        maxStorageGb: Double,
+        retentionDays: Int,
+        autoPruneEnabled: Bool
+    ) async {
+        await performAction { [self] in
+            let updated = try await client.updatePrivacyGuard(
+                excludePrivateBrowsing: excludePrivateBrowsing,
+                excludePasswordManagers: excludePasswordManagers,
+                excludeBankingFinance: excludeBankingFinance,
+                excludedApps: excludedApps,
+                excludedDomains: excludedDomains,
+                maxStorageGb: maxStorageGb,
+                retentionDays: retentionDays,
+                autoPruneEnabled: autoPruneEnabled
+            )
+            privacyGuard = updated
+            infoBanner = "Updated Capture Guardrails & Local Storage settings."
+        }
+    }
+
+    public func prunePrivacyStorage(dryRun: Bool) async -> StoragePruneResultDTO? {
+        isBusyAction = true
+        errorBanner = nil
+        defer { isBusyAction = false }
+
+        do {
+            let result = try await client.prunePrivacyStorage(dryRun: dryRun)
+            lastStoragePrune = result
+            let freedFormatted = ByteCountFormatter.string(
+                fromByteCount: Int64(max(0, result.freedBytes)),
+                countStyle: .file
+            )
+            if result.dryRun {
+                infoBanner =
+                    "Prune preview: \(result.deletedFiles) file(s) eligible (\(freedFormatted) reclaimable)."
+            } else {
+                infoBanner =
+                    "Pruned \(result.deletedFiles) file(s) and freed \(freedFormatted)."
+                if let refreshed = try? await client.fetchPrivacyGuard() {
+                    privacyGuard = refreshed
+                }
+            }
+            return result
+        } catch {
+            errorBanner = error.localizedDescription
+            return nil
+        }
+    }
+
+    public func fetchEvidenceContext(
+        evidenceId: String,
+        windowMinutes: Int = 5
+    ) async throws -> EvidenceContextDTO {
+        try await client.fetchEvidenceContext(
+            evidenceId: evidenceId,
+            windowMinutes: windowMinutes
+        )
+    }
+
+    public func loadAudioState(limit: Int = 30) async {
+        errorBanner = nil
+        do {
+            let status = try await client.fetchAudioStatus()
+            let payload = try await client.fetchAudioTranscripts(limit: limit)
+            audioStatus = status
+            audioTranscripts = payload.transcripts
+        } catch {
+            errorBanner = error.localizedDescription
+        }
+    }
+
+    public func toggleAudio(enabled: Bool, engine: String? = nil) async {
+        await performAction { [self] in
+            let updated = try await client.toggleAudio(enabled: enabled, engine: engine)
+            audioStatus = updated
+            infoBanner = updated.enabled
+                ? "Local audio transcription enabled (\(updated.activeEngine))."
+                : "Local audio transcription disabled."
+        }
+    }
+
+    public func importAudioFile(
+        filePath: String?,
+        title: String,
+        sourceKind: String = "file_import"
+    ) async -> AudioImportResultDTO? {
+        isBusyAction = true
+        errorBanner = nil
+        defer { isBusyAction = false }
+
+        do {
+            let result = try await client.importAudioFile(
+                filePath: filePath,
+                title: title,
+                sourceKind: sourceKind
+            )
+            lastAudioImport = result
+            infoBanner =
+                "Imported \(result.insertedCount) audio transcript segment(s) via \(result.engine)."
+            if let status = try? await client.fetchAudioStatus() {
+                audioStatus = status
+            }
+            if let payload = try? await client.fetchAudioTranscripts(limit: 30) {
+                audioTranscripts = payload.transcripts
+            }
+            return result
+        } catch {
+            errorBanner = error.localizedDescription
+            return nil
+        }
+    }
+
+    public func deleteAudioTranscript(id: String) async {
+        await performAction { [self] in
+            let result = try await client.deleteAudioTranscript(id: id)
+            if result.deleted {
+                audioTranscripts.removeAll { $0.id == id }
+                infoBanner = "Deleted local audio transcript."
+                if let status = try? await client.fetchAudioStatus() {
+                    audioStatus = status
+                }
+            } else {
+                errorBanner = "Audio transcript could not be deleted."
+            }
+        }
+    }
+
     // MARK: - Private Helpers
 
     private func replaceAskTurn(_ turn: AskChatTurn) {
@@ -746,6 +978,19 @@ public final class AppState {
         if let payload = try? await client.fetchKnocks() {
             pendingKnocks = payload.pending
             recentKnocks = payload.recent
+        }
+    }
+
+    private func refreshOnboardingSilently() async {
+        guard !didAutoPromptOnboarding || onboardingState == nil else {
+            return
+        }
+        if let state = try? await client.fetchOnboardingState() {
+            onboardingState = state
+            if !didAutoPromptOnboarding && !state.completed {
+                didAutoPromptOnboarding = true
+                isOnboardingPresented = true
+            }
         }
     }
 
