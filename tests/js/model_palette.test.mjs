@@ -82,14 +82,14 @@ test("keeps CSS, WebGL, and export palette roles aligned", () => {
   assert.equal(MODEL_COLORS.root, Number.parseInt(MODEL_PALETTE.root.slice(1), 16));
 });
 
-test("keeps the original semantic hues restrained on a deep-space canvas", () => {
-  assert.equal(MODEL_PALETTE.canvas, "#090b16");
-  assert.equal(MODEL_PALETTE.point, "#72d8c0");
-  assert.equal(MODEL_PALETTE.line, "#9f7a52");
-  assert.equal(MODEL_PALETTE.face, "#e47bc9");
-  assert.equal(MODEL_PALETTE.volume, "#8298ee");
-  assert.equal(MODEL_PALETTE.root, "#ff718f");
-  assert.ok(chroma(MODEL_PALETTE.canvas) >= 10, "canvas should remain blue-black, not charcoal");
+test("keeps the semantic hues restrained on a neutral macOS dark graphite canvas", () => {
+  assert.equal(MODEL_PALETTE.canvas, "#1c1c1e");
+  assert.equal(MODEL_PALETTE.point, "#5ac8b0");
+  assert.equal(MODEL_PALETTE.line, "#c29b61");
+  assert.equal(MODEL_PALETTE.face, "#bf8ce8");
+  assert.equal(MODEL_PALETTE.volume, "#6ea8fe");
+  assert.equal(MODEL_PALETTE.root, "#ff6961");
+  assert.ok(chroma(MODEL_PALETTE.canvas) <= 4, "canvas should remain neutral macOS dark graphite");
   assert.ok(chroma(MODEL_PALETTE.point) >= 60, "dense points should retain their mint hue");
   assert.ok(chroma(MODEL_PALETTE.line) >= 50, "dense lines should retain their warm amber hue");
   assert.ok(chroma(MODEL_PALETTE.root) >= 120, "the Root should stay clearly coral, not dusty pink");
@@ -124,7 +124,7 @@ test("keeps the original semantic hues restrained on a deep-space canvas", () =>
   );
 });
 
-test("keeps essential small text and controls legible on blue-black surfaces", () => {
+test("keeps essential small text and controls legible on macOS graphite surfaces", () => {
   for (const role of ["text", "muted", "dim"]) {
     assert.ok(
       contrast(MODEL_PALETTE[role], MODEL_PALETTE.surface) >= 4.5,

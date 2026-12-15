@@ -59,6 +59,7 @@ struct ConstellationView: View {
                 }
             }
         }
+        .background(LavaniaTheme.subtleSurface, ignoresSafeAreaEdges: [])
         .task {
             await loadBootstrapURL()
         }
@@ -110,7 +111,7 @@ struct ConstellationView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        .background(LavaniaTheme.cardBackground, ignoresSafeAreaEdges: [])
+        .background(LavaniaTheme.subtleSurface, ignoresSafeAreaEdges: [])
     }
 
     private func loadBootstrapURL() async {
@@ -172,6 +173,7 @@ private struct ConstellationWebView: NSViewRepresentable {
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = context.coordinator
         webView.uiDelegate = context.coordinator
+        webView.appearance = NSAppearance(named: .darkAqua)
         webView.setValue(false, forKey: "drawsBackground")
 
         context.coordinator.loadIfLoopback(url: url, nonce: reloadNonce, in: webView)

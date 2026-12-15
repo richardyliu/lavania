@@ -138,16 +138,13 @@ controls.dampingFactor = 0.07;
 controls.zoomToCursor = true;
 controls.target.set(0, 2.2, 0);
 
-scene.add(new THREE.HemisphereLight(COLORS.text, COLORS.canvas, 2.05));
-const keyLight = new THREE.DirectionalLight(COLORS.text, 2.35);
+scene.add(new THREE.HemisphereLight(0xf5f5f7, 0x1c1c1e, 2.0));
+const keyLight = new THREE.DirectionalLight(0xffffff, 2.2);
 keyLight.position.set(5, 11, 8);
 scene.add(keyLight);
-const pointLight = new THREE.PointLight(COLORS.points, 7, 22, 2);
-pointLight.position.set(-5, -1, 3);
-scene.add(pointLight);
-const violetLight = new THREE.PointLight(COLORS.volumes, 8, 24, 2);
-violetLight.position.set(5, 4, -4);
-scene.add(violetLight);
+const fillLight = new THREE.DirectionalLight(0xd1d1d6, 0.9);
+fillLight.position.set(-6, -2, -5);
+scene.add(fillLight);
 
 let graph = new THREE.Group();
 scene.add(graph);
@@ -257,31 +254,7 @@ function hash(text) {
 }
 
 function addAtmosphere() {
-  const count = 420;
-  const positions = new Float32Array(count * 3);
-  for (let index = 0; index < count; index += 1) {
-    const radius = 10 + hash(`star:${index}:radius`) * 22;
-    const theta = hash(`star:${index}:theta`) * Math.PI * 2;
-    const phi = Math.acos(2 * hash(`star:${index}:phi`) - 1);
-    positions[index * 3] = radius * Math.sin(phi) * Math.cos(theta);
-    positions[index * 3 + 1] = radius * Math.cos(phi);
-    positions[index * 3 + 2] = radius * Math.sin(phi) * Math.sin(theta);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-  const stars = new THREE.Points(
-    geometry,
-    new THREE.PointsMaterial({
-      color: COLORS.focus,
-      size: 0.035,
-      transparent: true,
-      opacity: 0.38,
-      depthWrite: false,
-      sizeAttenuation: true,
-    })
-  );
-  stars.rotation.z = 0.18;
-  scene.add(stars);
+  // Neutral macOS dark graphite canvas: keep the 3D scene clean without space starfields.
 }
 
 const glowTextures = new Map();

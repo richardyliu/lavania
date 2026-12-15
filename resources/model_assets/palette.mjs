@@ -1,31 +1,31 @@
 /**
  * Shared visual palette for the localhost model viewer and constellation card.
  *
- * The original semantic hues stay recognizable while their saturation and
- * luminance are restrained for a dense, deep-space canvas.
+ * Uses neutral macOS Dark Mode graphite surfaces paired with restrained
+ * system semantic accents for legible, native-feeling spatial inspection.
  */
 export const MODEL_PALETTE = Object.freeze({
-  canvas: "#090b16",
-  surface: "#111425",
-  surfaceRaised: "#181c33",
-  text: "#eceaf2",
-  muted: "#aaa6b8",
-  dim: "#878299",
-  point: "#72d8c0",
-  line: "#9f7a52",
-  lineUi: "#c5a16f",
-  face: "#e47bc9",
-  volume: "#8298ee",
-  root: "#ff718f",
-  focus: "#aa96ef",
-  entity: "#7f8196",
-  guide: "#34374d",
-  guideUi: "#898da4",
-  relation: "#68c69c",
-  historical: "#625f73",
-  success: "#59c995",
-  warning: "#d5b76a",
-  error: "#eb767f",
+  canvas: "#1c1c1e",
+  surface: "#262629",
+  surfaceRaised: "#2f2f33",
+  text: "#f5f5f7",
+  muted: "#b0b0b6",
+  dim: "#98989f",
+  point: "#5ac8b0",
+  line: "#c29b61",
+  lineUi: "#d4ae72",
+  face: "#bf8ce8",
+  volume: "#6ea8fe",
+  root: "#ff6961",
+  focus: "#0a84ff",
+  entity: "#8e8e93",
+  guide: "#48484a",
+  guideUi: "#98989f",
+  relation: "#5ac88a",
+  historical: "#636366",
+  success: "#30d158",
+  warning: "#ffd60a",
+  error: "#ff453a",
 });
 
 function colorNumber(value) {
