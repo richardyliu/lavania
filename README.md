@@ -10,10 +10,6 @@ Lavania turns focused desktop activity and imported knowledge into an evidence-l
 
 **Runs locally on your machine. Private by design. Yours to inspect, correct, export, and delete.**
 
-<p align="center">
-  <img src="docs/assets/readme/demo-preview.gif" alt="Preview of the Lavania 3D Constellation Viewer orbiting an evidence-linked personal model" width="100%">
-</p>
-
 [Quick Start](#quick-start) · [Architecture](ARCHITECTURE.md) · [Hardware Tiers](#hardware--memory-tier-discriminator) · [Privacy Firewall](#3-layer-zero-leak-privacy-firewall) · [MCP Integration](#works-with-claude-code-codex-cursor-agent-and-mcp-clients) · [Licensing](#licensing--commercial-compliance)
 
 ---
@@ -41,10 +37,6 @@ Lavania distills raw captures and imported Markdown notes through a deterministi
 | **Face** | A repeated behavioral pattern verified across at least 3 distinct calendar days |
 | **Volume** | A higher-order structure synthesizing related Faces across domains |
 | **Root** | The current integrated model of what matters now and how you work |
-
-![Concept illustration of a Lavania personal model with evidence-linked Points, Lines, Faces, Volumes, and a Root](docs/assets/readme/personal-model.png)
-
-_Concept illustration of a mature Lavania personal model._
 
 ---
 
