@@ -17,18 +17,9 @@ def test_readme_heroes_keep_branding_and_install_path_clear() -> None:
     assert hero.startswith("# Lavania (`lavania-core`)\n")
     assert sum(line.startswith("# ") for line in hero.splitlines()) == 1
     assert "<!-- mcp-name: io.lavania/lavania -->" in hero
-    preview = root / "docs/assets/readme/demo-preview.gif"
-    assert "docs/assets/readme/demo-preview.gif" in hero
-    preview_markup = hero.split("docs/assets/readme/demo-preview.gif", maxsplit=1)[1].split(
-        "</p>", maxsplit=1
-    )[0]
-    assert 'width="100%">' in preview_markup
-    assert preview.is_file()
-    assert preview.stat().st_size < 10_000_000
+    assert "docs/assets/readme/demo-preview.gif" not in hero
     assert "releases/download/v0.3.2/demo.mp4" not in hero
-    assert "docs/assets/readme/personal-model.png" in readme
-    assert (root / "docs/assets/readme/personal-model.png").is_file()
-    assert "Concept illustration" in readme
+    assert "docs/assets/readme/personal-model.png" not in readme
     assert "docs/assets/lavania-model-hero.png" not in readme
     assert "### 1. Five-minute synthetic demo" not in readme
     assert "(#1-five-minute-synthetic-demo)" not in hero

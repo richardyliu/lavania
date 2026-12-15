@@ -64,6 +64,7 @@ class TestRegistryEnabledPredicates:
             "daily-safety-net",
             "index-health",
             "wal-checkpoint",
+            "storage-quota-prune",
             "timeline",
             "flush",
             "mcp",
@@ -77,6 +78,7 @@ class TestRegistryEnabledPredicates:
             "daily-safety-net",
             "index-health",
             "wal-checkpoint",
+            "storage-quota-prune",
             "mcp",
         }
 
