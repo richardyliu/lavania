@@ -48,7 +48,7 @@ dependencies = [
     # paddlepaddle CPU runtime; weights are vendored in ocr_models/ and loaded from a
     # local dir (no network). Paddle's macOS wheel is arm64-only; Intel installs
     # use the system Apple Vision OCR helper instead.
-    "paddleocr==3.7.0; platform_system == 'Darwin' and platform_machine == 'arm64'",
+    "paddleocr==3.8.0; platform_system == 'Darwin' and platform_machine == 'arm64'",
     "paddlepaddle==3.3.1; platform_system == 'Darwin' and platform_machine == 'arm64'",
     # Vector retrieval and the OCR in-process decode path import numpy directly;
     # do not rely on the transitive copy pulled in by Paddle on arm64.
@@ -71,14 +71,14 @@ Documentation = "https://github.com/richardyliu/lavania/tree/main/docs"
 pypi-distribution = "lavania"
 
 [build-system]
-requires = ["hatchling==1.31.0"]
+requires = ["hatchling==1.33.0"]
 build-backend = "hatchling.build"
 
 [tool.uv]
 # Lock the complete PEP 517 backend closure for `uv sync`/`uv run`. Release
 # builds additionally verify the wheel hashes in build-constraints.txt.
 build-constraint-dependencies = [
-    "hatchling==1.31.0",
+    "hatchling==1.33.0",
     "packaging==26.2",
     "pathspec==1.1.1",
     "pluggy==1.6.0",
