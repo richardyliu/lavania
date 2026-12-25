@@ -13,20 +13,44 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    name: test (${{ matrix.os }})
+  rust-guard:
+    name: rust-guard (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        # ubuntu-latest: the Paddle OCR deps are skipped and the no-runtime
-        # fail-open path is exercised.
-        # macos-latest (arm64): full dependency set incl. local OCR runtime.
-        # macos-15-intel (x86_64): Apple Vision OCR fallback + Intel install path.
-        # Tests marked "macos" stay deselected in the default gate: CI has no
-        # Accessibility (AX) permission, so AX-capture tests cannot run there.
-        os: [ubuntu-latest, macos-latest, macos-15-intel]
+        os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Format check (cargo fmt)
+        working-directory: rust
+        run: cargo fmt --all -- --check
+
+      - name: Lint (cargo clippy -D warnings)
+        working-directory: rust
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Release tests (incl. trybuild compile-fail zero-leak proof)
+        working-directory: rust
+        run: cargo test --workspace --release
+
+      - name: Build release lavania-guard binary
+        working-directory: rust
+        run: cargo build --release --bin lavania-guard
+
+  training-and-compliance:
+    name: training-eval & security gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
         with:
@@ -37,164 +61,28 @@ jobs:
         with:
           version: "0.10.9"
           enable-cache: true
-          # Python version is pinned by .python-version (3.12).
 
-      - name: Sync dependencies
-        run: uv sync --all-extras --locked --no-install-project --no-build
+      - name: Sync dev dependencies
+        run: uv sync --locked
 
-      - name: Build and install project with hash-constrained backend
+      - name: Lint & format (ruff)
         run: |
-          uv build --wheel --out-dir "$RUNNER_TEMP/lavania-ci-dist" \
-            --build-constraints build-constraints.txt --require-hashes
-          uv pip install --python .venv/bin/python --no-deps --force-reinstall \
-            "$RUNNER_TEMP"/lavania-ci-dist/lavania_core-*.whl
+          uv run --no-sync ruff check training/ scripts/
+          uv run --no-sync ruff format --check training/ scripts/
 
-      - name: Audit locked runtime dependencies
+      - name: Training & eval pipeline tests
+        run: uv run --no-sync pytest -q
+
+      - name: Held-out benchmark eval & trainer dry-runs
         run: |
-          audit_args=()
-          # cryptography 49+ removed macOS x86_64 wheels, while Intel installs
-          # intentionally stay binary-only. These advisories affect PKCS#7
-          # decryption and X.509 verification; Lavania imports only AESGCM and
-          # InvalidTag for local screenshot encryption. Keep this exception
-          # platform-scoped and revisit it if Intel support or crypto usage grows.
-          if [[ "${{ matrix.os }}" == "macos-15-intel" ]]; then
-            audit_args+=(
-              --ignore-vuln PYSEC-2026-3552
-              --ignore-vuln PYSEC-2026-3553
-              --ignore-vuln PYSEC-2026-3554
-            )
-          fi
-          uv export --format requirements-txt --all-extras --no-dev --locked \
-            --no-emit-project --quiet --output-file "$RUNNER_TEMP/lavania-runtime.txt"
-          uv run --no-sync pip-audit --requirement "$RUNNER_TEMP/lavania-runtime.txt" \
-            --require-hashes --disable-pip --progress-spinner off "${audit_args[@]}"
+          uv run --no-sync python -m training.eval.run_eval --backend baseline-heuristic --num-heldout 60
+          uv run --no-sync python -m training.train.train_mlx_lora --dry-run
+          uv run --no-sync python -m training.train.train_trl_sft --dry-run
+          uv run --no-sync python -m training.train.train_trl_grpo --dry-run
 
-      - name: Lint (ruff check)
-        run: uv run --no-sync ruff check .
-
-      - name: Format (ruff check)
-        run: uv run --no-sync ruff format --check .
-
-      - name: Shell syntax
-        run: bash -n install.sh uninstall.sh resources/*.sh
-
-      - name: Apple Health Swift package
-        if: runner.os == 'macOS'
+      - name: Security & repo compliance gates
         run: |
-          swift test --package-path connectors/apple-health
-          cd connectors/apple-health
-          xcodebuild -scheme LavaniaAppleHealth \
-            -destination 'generic/platform=iOS' \
-            -derivedDataPath "$RUNNER_TEMP/lavania-health-derived" \
-            CODE_SIGNING_ALLOWED=NO build
-
-      - name: Contract drift tests (OpenAPI & SQLite schema)
-        env:
-          LAVANIA_LLM_MOCK: "1"
-        run: uv run --no-sync pytest tests/test_openapi_drift.py tests/test_db_schema_drift.py -q
-
-      - name: Tests (offline, mocked LLM)
-        # The default offline gate: no network, no API key. Markers deselected:
-        #   macos       — needs real AX permission / Swift capture helpers
-        #   integration — talks to real LLM providers
-        env:
-          LAVANIA_LLM_MOCK: "1"
-        run: uv run --no-sync pytest -m "not macos and not integration" -q
-
-      - name: Real Intel Vision OCR smoke
-        if: matrix.os == 'macos-15-intel'
-        run: uv run --no-sync pytest tests/test_vision_ocr.py -m macos -q
-
-      - name: PII scan
-        # Hard privacy gate: the whole tree (source + test fixtures) must be
-        # free of real names / emails / tokens. Must exit 0.
-        run: uv run --no-sync python scripts/pii_scan.py
-
-      - name: Secret and token scan
-        run: uv run --no-sync python scripts/secret_scan.py
-
-      - name: English-language source gate
-        run: uv run --no-sync python scripts/language_scan.py
-
-      - name: Commercial license compliance gate
-        run: uv run --no-sync python scripts/license_check.py
-
-      - name: Documentation links and assets
-        run: uv run --no-sync python scripts/check_doc_links.py
-
-      - name: Synthetic MCP transport smoke
-        env:
-          LAVANIA_LLM_MOCK: "1"
-        run: |
-          uv run --no-sync python scripts/sample_demo.py --no-open --port 18743 >/tmp/lavania-sample.log 2>&1 &
-          sample_pid=$!
-          trap 'kill "$sample_pid" 2>/dev/null || true' EXIT
-          attempts=30
-          while (( attempts > 0 )); do
-            if curl --fail --silent http://127.0.0.1:18743/health >/dev/null; then
-              break
-            fi
-            if ! kill -0 "$sample_pid" 2>/dev/null; then
-              cat /tmp/lavania-sample.log
-              exit 1
-            fi
-            attempts=$((attempts - 1))
-            sleep 1
-          done
-          curl --fail --silent http://127.0.0.1:18743/health >/dev/null
-          uv run --no-sync python scripts/verify_sample_mcp.py --url http://127.0.0.1:18743/mcp
-
-  package:
-    name: package smoke
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
-        with:
-          persist-credentials: false
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@11f9893b081a58869d3b5fccaea48c9e9e46f990 # v8.3.2
-        with:
-          version: "0.10.9"
-
-      - name: Verify lock and build artifacts
-        run: |
-          uv lock --check
-          uv build --build-constraints build-constraints.txt --require-hashes
-
-      - name: Install wheel outside the checkout
-        run: |
-          uv export --format requirements-txt --all-extras --no-dev --locked \
-            --no-emit-project --quiet --output-file /tmp/lavania-runtime.txt
-          uv venv /tmp/lavania-wheel --python 3.12
-          uv pip install --python /tmp/lavania-wheel/bin/python --require-hashes \
-            --no-build --requirement /tmp/lavania-runtime.txt
-          uv pip install --python /tmp/lavania-wheel/bin/python --no-deps \
-            dist/lavania_core-*.whl
-          cd /tmp
-          LAVANIA_ROOT=/tmp/lavania-smoke-root /tmp/lavania-wheel/bin/lavania --help >/dev/null
-          /tmp/lavania-wheel/bin/python - <<'PY'
-          from importlib.resources import files
-
-          bundled = files("lavania") / "_bundled"
-          required = (
-              "build-lavania-ax-helper.sh",
-              "build-lavania-ax-watcher.sh",
-              "lavania-ax-helper.swift",
-              "lavania-ax-watcher.swift",
-              "lavania-vision-ocr.swift",
-              "lavania-url-handlers.swift",
-              "model_assets/LICENSE",
-              "model_assets/three.module.js",
-              "model_assets/layout.mjs",
-              "model_assets/viewer.css",
-              "model_assets/viewer.js",
-              "model_assets/jsm/controls/OrbitControls.js",
-              "model_assets/jsm/renderers/CSS2DRenderer.js",
-              "ocr_models/PP-OCRv6_tiny_det/inference.pdiparams",
-              "ocr_models/PP-OCRv6_tiny_rec/inference.pdiparams",
-          )
-          for relative in required:
-              assert (bundled / relative).is_file(), relative
-          PY
+          uv run --no-sync python scripts/secret_scan.py
+          uv run --no-sync python scripts/pii_scan.py
+          uv run --no-sync python scripts/language_scan.py
+          uv run --no-sync python scripts/check_doc_links.py

@@ -67,13 +67,10 @@ const GCM_TAG_LEN: usize = 16;
 const EXCLUDED_FILENAMES: &[&str] = &[
     "env",
     ".env",
+    "audit_signing.key",
     ".pid",
     ".daemon.lock",
     ".wal-checkpoint.lock",
-    ".agent-funding-usage.lock",
-    "model-build.lock",
-    "session-model.lock",
-    "mobile-event-ingest.lock",
 ];
 
 const EXCLUDED_SUFFIXES: &[&str] = &[
@@ -377,16 +374,22 @@ fn collect_export_files(data_root: &Path) -> Result<CollectedExport, PrivacyErro
         excluded_secrets.insert(".env".to_string());
     }
 
-    // 1. Durable top-level files (never follow symlinks, never archive env/.env).
-    for filename in ["HUMAN.md", "config.toml", "index.db", "lavania.db"] {
+    // 1. Durable Guard top-level files (never follow symlinks, never archive env/.env/private keys).
+    for filename in [
+        "guard.db",
+        "lavania.db",
+        "config.toml",
+        "watchlist.json",
+        "audit_signing.pub",
+    ] {
         let candidate = data_root.join(filename);
         if is_regular_non_symlink(&candidate) {
             files.insert(filename.to_string(), fs::read(&candidate)?);
         }
     }
 
-    // 2. Durable subtrees (`memory/**`, `playbooks/**`).
-    for subdir in ["memory", "playbooks"] {
+    // 2. Durable Guard subtrees (`policies/**`).
+    for subdir in ["policies"] {
         let sub_root = data_root.join(subdir);
         if !is_dir_non_symlink(&sub_root) {
             continue;

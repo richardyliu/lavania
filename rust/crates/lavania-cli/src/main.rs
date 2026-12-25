@@ -1,9 +1,19 @@
-//! Binary entrypoint for `lavania-rs`.
+//! Binary entrypoint for `lavania-guard`.
+
+use std::process::ExitCode;
+
+use clap::Parser;
+use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
-async fn main() {
-    let exit_code = lavania_cli::run_from_env().await;
-    if exit_code != 0 {
-        std::process::exit(exit_code);
-    }
+async fn main() -> ExitCode {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("warn")),
+        )
+        .with_writer(std::io::stderr)
+        .init();
+
+    let cli = lavania_cli::Cli::parse();
+    lavania_cli::run(cli).await
 }

@@ -3,19 +3,17 @@ name = "lavania-cli"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Native <15ms Agent-First CLI binary (`lavania-rs`) for Lavania Rust Core."
+description = "Native CLI binary (`lavania-guard`) for Lavania Guard MCP & Agent Egress Security Gateway."
 
 [[bin]]
-name = "lavania-rs"
+name = "lavania-guard"
 path = "src/main.rs"
 
 [dependencies]
 chrono.workspace = true
 clap.workspace = true
 lavania-access.workspace = true
-lavania-capture.workspace = true
 lavania-edge.workspace = true
-lavania-memory.workspace = true
 lavania-privacy.workspace = true
 lavania-server.workspace = true
 lavania-store.workspace = true

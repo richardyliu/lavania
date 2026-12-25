@@ -3,10 +3,11 @@ name = "lavania-privacy"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Type-safe zero-leak privacy firewall, L0/L1/L2 vault, capture guardrails, quota manager, and portable vault."
+description = "Type-safe zero-leak privacy firewall, L0/L1/L2 vault, enterprise controlled watchlist, streaming SSE rehydrator, and LVVAULT1 portable archive."
 
 [dependencies]
 aes-gcm.workspace = true
+aho-corasick.workspace = true
 base64.workspace = true
 chrono.workspace = true
 flate2.workspace = true

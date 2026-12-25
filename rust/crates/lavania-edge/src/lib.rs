@@ -1,14 +1,16 @@
-//! Lavania Rust Core — Hardware Discriminator, Local Liquid AI LFM Sidecar Bridge,
-//! L1 PII Extractor, and Compile-Time Zero-Leak Cloud Egress.
+//! Lavania Guard Edge & Egress Layer — Hardware Discriminator, Local Liquid AI LFM
+//! Sidecar Bridge, Multi-Task Security Sentinel, and Compile-Time Zero-Leak Cloud Egress.
 
 pub mod cloud;
 pub mod hardware;
+pub mod sentinel;
 pub mod sidecar;
 
 use thiserror::Error;
 
 pub use cloud::{send_to_cloud, CloudClient, CloudResponse};
 pub use hardware::{classify_hardware, detect_hardware, HardwareProfile, HardwareTier};
+pub use sentinel::{GuardSentinel, SecurityVerdict, SentinelScanResult};
 pub use sidecar::{
     validate_loopback_url, EdgeInferenceBackend, LocalEdgeHttpBackend, LocalLfmPiiExtractor,
     MockEdgeBackend,

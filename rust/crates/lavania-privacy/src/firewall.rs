@@ -6,17 +6,21 @@
 //! semantic PII extraction, and L2 pseudonymization / redaction.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
+use parking_lot::RwLock;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use tracing::{debug, warn};
 
 use crate::scrub::{is_l0_hard_secret, scrub_l0, SECRET_REDACTED_MASK};
+use crate::stream_rehydrate::StreamingRehydrator;
 pub use crate::types::LocalPiiExtractor;
 use crate::types::{PiiSpan, PrivacyError, RawText, ScrubbedPayload};
 use crate::vault::{
     placeholder_regex, redact_placeholders_irreversible, PseudonymVault, IRREVERSIBLE_REDACTED_MASK,
 };
+use crate::watchlist::{ControlledWatchlist, WatchlistEntry};
 
 /// Configuration for the 3-layer [`PrivacyFirewall`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -39,17 +43,41 @@ impl Default for FirewallConfig {
     }
 }
 
-/// Fail-closed 3-layer outbound privacy firewall (`L0 -> L1 -> L2`).
+/// Fail-closed 3-layer outbound privacy firewall (`L0 -> Watchlist -> L1 -> L2`).
 #[derive(Debug)]
 pub struct PrivacyFirewall {
     config: FirewallConfig,
-    vault: PseudonymVault,
+    vault: Arc<PseudonymVault>,
+    watchlist: RwLock<ControlledWatchlist>,
 }
 
 impl PrivacyFirewall {
     /// Create a [`PrivacyFirewall`] with the given configuration and [`PseudonymVault`].
     pub fn new(config: FirewallConfig, vault: PseudonymVault) -> Self {
-        Self { config, vault }
+        Self {
+            config,
+            vault: Arc::new(vault),
+            watchlist: RwLock::new(ControlledWatchlist::empty()),
+        }
+    }
+
+    /// Attach an enterprise [`ControlledWatchlist`] (MNPI, Matter IDs, ITAR terms).
+    pub fn with_watchlist(self, watchlist: ControlledWatchlist) -> Self {
+        *self.watchlist.write() = watchlist;
+        self
+    }
+
+    /// Hot-reload the active [`ControlledWatchlist`] at runtime without restarting the gateway.
+    pub fn set_watchlist(&self, entries: Vec<WatchlistEntry>) -> Result<usize, PrivacyError> {
+        let compiled = ControlledWatchlist::compile(entries)?;
+        let count = compiled.entries().len();
+        *self.watchlist.write() = compiled;
+        Ok(count)
+    }
+
+    /// Return a snapshot of active enterprise watchlist entries.
+    pub fn watchlist_entries(&self) -> Vec<WatchlistEntry> {
+        self.watchlist.read().entries().to_vec()
     }
 
     /// Convenience constructor using a fresh in-memory [`PseudonymVault`].
@@ -66,6 +94,11 @@ impl PrivacyFirewall {
     /// Access the underlying L2 [`PseudonymVault`].
     pub fn vault(&self) -> &PseudonymVault {
         &self.vault
+    }
+
+    /// Create a [`StreamingRehydrator`] bound to this firewall's vault for SSE responses.
+    pub fn streaming_rehydrator(&self) -> StreamingRehydrator {
+        StreamingRehydrator::new(Arc::clone(&self.vault))
     }
 
     /// Prepare untrusted [`RawText`] for outbound cloud egress.
@@ -86,14 +119,25 @@ impl PrivacyFirewall {
     ) -> Result<ScrubbedPayload, PrivacyError> {
         let input = raw.expose();
 
-        // Layer 0: Deterministic hard-secret scrubbing BEFORE L1/L2 see the text.
+        // Layer 0: Deterministic hard-secret scrubbing BEFORE watchlist/L1/L2 see the text.
         let l0_result = scrub_l0(input);
-        let l0_text = l0_result.scrubbed_text;
+        let mut working_text = l0_result.scrubbed_text;
         let mut l0_hits = l0_result.hit_count;
 
+        // Controlled Enterprise Watchlist (linear-time Aho-Corasick scan for MNPI/Matter/ITAR).
+        let wl_matches = self.watchlist.read().scan(&working_text);
+        if !wl_matches.irreversible_spans.is_empty() {
+            let (masked, count) =
+                mask_irreversible_spans(&working_text, &wl_matches.irreversible_spans)?;
+            working_text = masked;
+            l0_hits += count;
+        }
+        let l0_text = working_text;
+
         // Layer 1: Local semantic PII span extraction (Fail-Closed by default).
-        let verified_spans = if self.config.enable_l1 {
-            match extractor {
+        let mut verified_spans = wl_matches.pseudonymize_spans;
+        if self.config.enable_l1 {
+            let l1_spans = match extractor {
                 None => {
                     if self.config.fail_closed {
                         warn!("privacy firewall blocked outbound payload: missing L1 extractor");
@@ -125,10 +169,9 @@ impl PrivacyFirewall {
                         }
                     }
                 }
-            }
-        } else {
-            Vec::new()
-        };
+            };
+            verified_spans.extend(l1_spans);
+        }
 
         // Layer 2: Reversible pseudonymization or irreversible redaction of L1 spans.
         let (mut protected_text, l1_hits, rejected_l0_hits) =
@@ -325,6 +368,45 @@ fn validate_l1_spans(
     }
 
     Ok(valid)
+}
+
+fn mask_irreversible_spans(text: &str, spans: &[PiiSpan]) -> Result<(String, usize), PrivacyError> {
+    let mut keys: Vec<&str> = spans
+        .iter()
+        .map(|s| s.value.as_str())
+        .filter(|v| !v.is_empty() && !is_protected_token(v.trim()))
+        .collect();
+    if keys.is_empty() {
+        return Ok((text.to_string(), 0));
+    }
+    keys.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
+    keys.dedup();
+
+    let mut pattern = String::from(r"\[(?:SECRET_REDACTED|REDACTED|[A-Z][A-Z0-9]*_\d+)\]");
+    for key in &keys {
+        pattern.push('|');
+        pattern.push_str(&regex::escape(key));
+    }
+    let rx = Regex::new(&pattern).map_err(|e| {
+        PrivacyError::FailClosedBlocked(format!("failed to compile watchlist mask regex: {e}"))
+    })?;
+
+    let mut out = String::with_capacity(text.len());
+    let mut last_end = 0usize;
+    let mut count = 0usize;
+    for m in rx.find_iter(text) {
+        out.push_str(&text[last_end..m.start()]);
+        let matched = m.as_str();
+        if is_protected_token(matched) {
+            out.push_str(matched);
+        } else {
+            out.push_str(SECRET_REDACTED_MASK);
+            count += 1;
+        }
+        last_end = m.end();
+    }
+    out.push_str(&text[last_end..]);
+    Ok((out, count))
 }
 
 fn is_protected_token(s: &str) -> bool {

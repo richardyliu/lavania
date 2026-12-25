@@ -3,21 +3,22 @@ name = "lavania-server"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Unified Axum 0.8 desktop control plane, Constellation static hosting, and Scoped MCP JSON-RPC server."
+description = "Lavania Guard Axum 0.8 transparent LLM egress proxy (OpenAI/Anthropic + SSE rehydration), MCP security proxy, and CISO audit control plane."
 
 [dependencies]
 axum.workspace = true
+bytes.workspace = true
 chrono.workspace = true
+futures-util.workspace = true
 hex.workspace = true
 http.workspace = true
 lavania-access.workspace = true
-lavania-capture.workspace = true
 lavania-edge.workspace = true
-lavania-memory.workspace = true
 lavania-privacy.workspace = true
 lavania-store.workspace = true
 parking_lot.workspace = true
 rand.workspace = true
+reqwest.workspace = true
 secrecy.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -31,5 +32,5 @@ tracing.workspace = true
 ulid.workspace = true
 
 [dev-dependencies]
-reqwest.workspace = true
+base64.workspace = true
 tempfile.workspace = true

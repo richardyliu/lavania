@@ -333,6 +333,16 @@ impl PseudonymVault {
         self.state.read().by_placeholder.len()
     }
 
+    /// Purge all pseudonym mappings currently held in memory and return how many were removed.
+    pub fn purge(&self) -> usize {
+        let mut st = self.state.write();
+        let removed = st.by_placeholder.len();
+        st.by_blind_index.clear();
+        st.by_placeholder.clear();
+        st.counters.clear();
+        removed
+    }
+
     /// Deterministically map `raw` of category `entity_type` to a stable
     /// `[CATEGORY_N]` placeholder, encrypting `raw` under AES-256-GCM.
     pub fn pseudonymize(&self, raw: &str, entity_type: &str) -> Result<String, PrivacyError> {

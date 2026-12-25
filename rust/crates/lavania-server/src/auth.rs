@@ -1,221 +1,167 @@
-//! Owner-only control-plane authentication via `lavania_access::PolicyStore`,
-//! scoped visitor rejection (`403`), standard `{ "success": true, "data": ... }`
-//! response envelopes, and `10 MiB` body limits.
+//! Constant-time Bearer token extractors separating Owner control-plane auth
+//! from Scoped Agent (`lv_agt_*`) proxy & MCP auth.
 
-use axum::extract::{DefaultBodyLimit, FromRequestParts};
+use axum::extract::FromRequestParts;
 use axum::http::header::AUTHORIZATION;
 use axum::http::request::Parts;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
-use lavania_access::{AccessError, AuthIdentity};
-use lavania_capture::CaptureError;
-use secrecy::ExposeSecret;
+use lavania_access::AuthIdentity;
 use serde::Serialize;
-use tower_http::limit::RequestBodyLimitLayer;
+use serde_json::json;
 
-use crate::state::{AppState, ServerError, MAX_BODY_BYTES};
+use crate::state::{ApiEnvelope, GuardState};
 
-/// Canonical error message returned when a scoped `lv_agt_*` token hits any control-plane route.
-pub const VISITOR_CONTROL_PLANE_FORBIDDEN_MSG: &str =
-    "Scoped visitor tokens cannot access the desktop control plane";
-
-/// Standard Lavania control-plane JSON response envelope decoded by `LavaniaAPIClient`.
-#[derive(Debug, Serialize)]
-pub struct ApiEnvelope<T: Serialize> {
-    pub success: bool,
-    pub data: T,
-}
-
-/// Standard Lavania error JSON envelope decoded by `LavaniaAPIClient.extractErrorDetail`.
-#[derive(Debug, Serialize)]
-pub struct ApiErrorEnvelope {
-    pub success: bool,
-    pub error: String,
-}
-
-/// Wrap `data` in `{ "success": true, "data": ... }`.
-pub fn ok_json<T: Serialize>(data: T) -> Json<ApiEnvelope<T>> {
-    Json(ApiEnvelope {
-        success: true,
-        data,
-    })
-}
-
-/// Typed HTTP error that always serializes to `{ "success": false, "error": "..." }`.
+/// Structured HTTP API error response.
 #[derive(Debug)]
 pub struct ApiError {
     pub status: StatusCode,
+    pub code: &'static str,
     pub message: String,
 }
 
 impl ApiError {
-    pub fn new(status: StatusCode, message: impl Into<String>) -> Self {
+    pub fn unauthorized(msg: impl Into<String>) -> Self {
         Self {
-            status,
-            message: message.into(),
+            status: StatusCode::UNAUTHORIZED,
+            code: "unauthorized",
+            message: msg.into(),
         }
     }
 
-    pub fn bad_request(message: impl Into<String>) -> Self {
-        Self::new(StatusCode::BAD_REQUEST, message)
+    pub fn forbidden(code: &'static str, msg: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::FORBIDDEN,
+            code,
+            message: msg.into(),
+        }
     }
 
-    pub fn unauthorized(message: impl Into<String>) -> Self {
-        Self::new(StatusCode::UNAUTHORIZED, message)
+    pub fn bad_request(msg: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::BAD_REQUEST,
+            code: "bad_request",
+            message: msg.into(),
+        }
     }
 
-    pub fn forbidden(message: impl Into<String>) -> Self {
-        Self::new(StatusCode::FORBIDDEN, message)
+    pub fn fail_closed(msg: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::SERVICE_UNAVAILABLE,
+            code: "fail_closed_blocked",
+            message: msg.into(),
+        }
     }
 
-    pub fn not_found(message: impl Into<String>) -> Self {
-        Self::new(StatusCode::NOT_FOUND, message)
-    }
-
-    pub fn service_unavailable(message: impl Into<String>) -> Self {
-        Self::new(StatusCode::SERVICE_UNAVAILABLE, message)
-    }
-
-    pub fn internal(message: impl Into<String>) -> Self {
-        Self::new(StatusCode::INTERNAL_SERVER_ERROR, message)
+    pub fn internal(msg: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::INTERNAL_SERVER_ERROR,
+            code: "internal_error",
+            message: msg.into(),
+        }
     }
 }
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        (
-            self.status,
-            Json(ApiErrorEnvelope {
-                success: false,
-                error: self.message,
-            }),
-        )
-            .into_response()
+        let body = json!({
+            "ok": false,
+            "error": {
+                "code": self.code,
+                "message": self.message,
+            }
+        });
+        (self.status, Json(body)).into_response()
     }
 }
 
-impl From<ServerError> for ApiError {
-    fn from(err: ServerError) -> Self {
-        Self::internal(err.to_string())
+/// Helper wrapping a serializable payload in `{ "ok": true, "data": ... }`.
+pub fn ok_json<T: Serialize>(data: T) -> Json<ApiEnvelope<T>> {
+    Json(ApiEnvelope { ok: true, data })
+}
+
+fn extract_bearer_token(parts: &Parts) -> Option<String> {
+    let raw = parts.headers.get(AUTHORIZATION)?.to_str().ok()?;
+    let token = raw
+        .strip_prefix("Bearer ")
+        .or_else(|| raw.strip_prefix("bearer "))?
+        .trim();
+    if token.is_empty() {
+        None
+    } else {
+        Some(token.to_string())
     }
 }
 
-impl From<AccessError> for ApiError {
-    fn from(err: AccessError) -> Self {
-        match err {
-            AccessError::Unauthorized(msg) => Self::unauthorized(msg),
-            AccessError::Forbidden(msg) => Self::forbidden(msg),
-            AccessError::NotFound(msg) => Self::not_found(msg),
-            AccessError::InvalidInput(msg) => Self::bad_request(msg),
-            other => Self::internal(other.to_string()),
-        }
-    }
-}
-
-impl From<CaptureError> for ApiError {
-    fn from(err: CaptureError) -> Self {
-        match err {
-            CaptureError::InvalidInput(msg) => Self::bad_request(msg),
-            CaptureError::Unavailable(msg) => Self::service_unavailable(msg),
-            other => Self::internal(other.to_string()),
-        }
-    }
-}
-
-impl From<lavania_store::StoreError> for ApiError {
-    fn from(err: lavania_store::StoreError) -> Self {
-        match err {
-            lavania_store::StoreError::NotFound(msg) => Self::not_found(msg),
-            lavania_store::StoreError::AccessDenied(msg) => Self::forbidden(msg),
-            other => Self::internal(other.to_string()),
-        }
-    }
-}
-
-impl From<lavania_privacy::PrivacyError> for ApiError {
-    fn from(err: lavania_privacy::PrivacyError) -> Self {
-        match err {
-            lavania_privacy::PrivacyError::InvalidInput(msg) => Self::bad_request(msg),
-            lavania_privacy::PrivacyError::PortableVaultError(msg) => Self::bad_request(msg),
-            other => Self::internal(other.to_string()),
-        }
-    }
-}
-
-impl From<lavania_memory::MemoryError> for ApiError {
-    fn from(err: lavania_memory::MemoryError) -> Self {
-        match err {
-            lavania_memory::MemoryError::InvalidInput(msg) => Self::bad_request(msg),
-            lavania_memory::MemoryError::NotFound(msg) => Self::not_found(msg),
-            other => Self::internal(other.to_string()),
-        }
-    }
-}
-
-/// Axum extractor enforcing Owner-Only authentication for all desktop control-plane routes.
-///
-/// Delegates constant-time verification to `lavania_access::PolicyStore::authenticate_bearer`:
-/// - `AuthIdentity::Owner` -> allowed
-/// - `AuthIdentity::Visitor(_)` (`lv_agt_*`) -> `403 Forbidden`
-/// - Missing, invalid, or revoked bearer -> `401 Unauthorized`
-#[derive(Debug, Clone, Copy)]
+/// Extractor requiring the Owner administrative bearer token (rejects scoped agent tokens with 403).
+#[derive(Debug, Clone)]
 pub struct OwnerAuth;
 
-impl FromRequestParts<AppState> for OwnerAuth {
+impl FromRequestParts<GuardState> for OwnerAuth {
     type Rejection = ApiError;
 
     async fn from_request_parts(
         parts: &mut Parts,
-        state: &AppState,
+        state: &GuardState,
     ) -> Result<Self, Self::Rejection> {
-        let Some(raw_header) = parts.headers.get(AUTHORIZATION) else {
-            return Err(ApiError::unauthorized("Missing Authorization bearer token"));
-        };
-        let Ok(header_str) = raw_header.to_str() else {
-            return Err(ApiError::unauthorized(
-                "Invalid Authorization header encoding",
-            ));
-        };
-        let Some(token) = parse_bearer_token(header_str) else {
-            return Err(ApiError::unauthorized(
-                "Authorization header must use 'Bearer <token>' format",
-            ));
-        };
-
+        let token = extract_bearer_token(parts)
+            .ok_or_else(|| ApiError::unauthorized("missing Authorization: Bearer token"))?;
         match state
             .policies
-            .authenticate_bearer(token, state.owner_token.expose_secret())
+            .authenticate_bearer(&token, state.owner_token())
         {
             Ok(AuthIdentity::Owner) => Ok(OwnerAuth),
-            Ok(AuthIdentity::Visitor(_)) => {
-                Err(ApiError::forbidden(VISITOR_CONTROL_PLANE_FORBIDDEN_MSG))
-            }
-            Err(AccessError::Forbidden(msg)) => Err(ApiError::forbidden(msg)),
-            Err(_) => Err(ApiError::unauthorized("Invalid owner bearer token")),
+            Ok(AuthIdentity::Visitor(_)) => Err(ApiError::forbidden(
+                "owner_required",
+                "scoped agent tokens cannot access admin control-plane endpoints",
+            )),
+            Err(_) => Err(ApiError::unauthorized("invalid bearer token")),
         }
     }
 }
 
-/// Extract a trimmed Bearer token from an `Authorization` header value.
-pub fn parse_bearer_token(header: &str) -> Option<&str> {
-    let trimmed = header.trim();
-    let mut parts = trimmed.splitn(2, char::is_whitespace);
-    let scheme = parts.next()?;
-    let token = parts.next()?.trim();
-    if scheme.eq_ignore_ascii_case("bearer") && !token.is_empty() {
-        Some(token)
-    } else {
-        None
+/// Extractor accepting either the Owner token or a valid scoped `lv_agt_*` agent token.
+#[derive(Debug, Clone)]
+pub struct CallerAuth {
+    pub identity: AuthIdentity,
+    pub actor_id: String,
+}
+
+impl FromRequestParts<GuardState> for CallerAuth {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &GuardState,
+    ) -> Result<Self, Self::Rejection> {
+        // Also support Anthropic `x-api-key` header for seamless drop-in Anthropic SDK proxying.
+        let token = extract_bearer_token(parts)
+            .or_else(|| {
+                parts
+                    .headers
+                    .get("x-api-key")
+                    .and_then(|v| v.to_str().ok())
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+            })
+            .ok_or_else(|| ApiError::unauthorized("missing Bearer or x-api-key token"))?;
+
+        match state
+            .policies
+            .authenticate_bearer(&token, state.owner_token())
+        {
+            Ok(AuthIdentity::Owner) => Ok(CallerAuth {
+                identity: AuthIdentity::Owner,
+                actor_id: "owner".to_string(),
+            }),
+            Ok(AuthIdentity::Visitor(policy)) => Ok(CallerAuth {
+                actor_id: policy.agent_id.clone(),
+                identity: AuthIdentity::Visitor(policy),
+            }),
+            Err(_) => Err(ApiError::unauthorized(
+                "invalid, revoked, or expired agent token",
+            )),
+        }
     }
-}
-
-/// Returns the Axum extractor body limit (`10 MiB`).
-pub fn default_body_limit() -> DefaultBodyLimit {
-    DefaultBodyLimit::max(MAX_BODY_BYTES)
-}
-
-/// Returns the Tower HTTP body limit layer (`10 MiB`, returning `413 Payload Too Large`).
-pub fn request_body_limit_layer() -> RequestBodyLimitLayer {
-    RequestBodyLimitLayer::new(MAX_BODY_BYTES)
 }

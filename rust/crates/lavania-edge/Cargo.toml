@@ -3,11 +3,14 @@ name = "lavania-edge"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Hardware discriminator, local Liquid AI LFM sidecar HTTP bridge, L1 PII extractor, and compile-time zero-leak cloud egress."
+description = "Hardware discriminator, local Liquid AI LFM sidecar bridge, GuardSentinel (indirect prompt injection + obfuscated secret detector), and compile-time zero-leak cloud egress."
 
 [dependencies]
 async-trait.workspace = true
+base64.workspace = true
+hex.workspace = true
 lavania-privacy.workspace = true
+regex.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -6,9 +6,7 @@ use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
-use ulid::Ulid;
 
-use crate::legacy_reader::{LegacyIndexReader, LegacyPolicyRecord};
 use crate::sqlite::SqliteStore;
 use crate::{parse_timestamp_epoch, AccessDecision, AgentAccessPolicy, StoreError};
 
@@ -33,7 +31,6 @@ struct PolicyRow {
     policy: AgentAccessPolicy,
     token_hash: Option<String>,
     expires_at: Option<String>,
-    from_legacy: bool,
 }
 
 /// Computes the lowercase hex SHA-256 hash of a raw `lv_agt_*` token string.
@@ -59,32 +56,19 @@ pub(crate) fn constant_time_hash_eq(left: &str, right: &str) -> bool {
     bool::from(a.as_bytes().ct_eq(b.as_bytes()))
 }
 
-/// Scoped visitor policy & token verification store backed by `SqliteStore`
-/// with optional read fallback to `LegacyIndexReader`.
+/// Scoped visitor policy & token verification store backed by [`SqliteStore`].
 #[derive(Clone, Debug)]
 pub struct AccessStore {
     sqlite: SqliteStore,
-    legacy: Option<LegacyIndexReader>,
 }
 
 impl AccessStore {
-    /// Creates an `AccessStore` backed by a clean v1 `SqliteStore`.
+    /// Creates an `AccessStore` backed by a clean Guard [`SqliteStore`].
     pub fn new(sqlite: SqliteStore) -> Self {
-        Self {
-            sqlite,
-            legacy: None,
-        }
+        Self { sqlite }
     }
 
-    /// Creates an `AccessStore` with a read-only fallback to a legacy Python `index.db`.
-    pub fn with_legacy_reader(sqlite: SqliteStore, legacy: LegacyIndexReader) -> Self {
-        Self {
-            sqlite,
-            legacy: Some(legacy),
-        }
-    }
-
-    /// Creates or updates an `AgentAccessPolicy` in `agent_access_policies` (preserving any existing `token_hash`).
+    /// Creates or updates an `AgentAccessPolicy` in `agent_access_policies`.
     pub fn upsert_policy(&self, policy: &AgentAccessPolicy) -> Result<(), StoreError> {
         let now = Utc::now().to_rfc3339();
         let domains_json = serde_json::to_string(&policy.allowed_domains)?;
@@ -110,8 +94,8 @@ impl AccessStore {
                     policy.display_name,
                     policy.status,
                     domains_json,
-                    if policy.allow_receipts { 1i64 } else { 0i64 },
-                    if policy.allow_writes { 1i64 } else { 0i64 },
+                    if policy.allow_receipts { 1 } else { 0 },
+                    if policy.allow_writes { 1 } else { 0 },
                     policy.max_lookback_days,
                     now,
                 ],
@@ -120,370 +104,153 @@ impl AccessStore {
         })
     }
 
-    /// Loads an `AgentAccessPolicy` by `agent_id` (checks v1 SQLite first, then optional legacy DB).
-    pub fn get_policy(&self, agent_id: &str) -> Result<Option<AgentAccessPolicy>, StoreError> {
-        Ok(self.load_policy_row(agent_id)?.map(|r| r.policy))
-    }
-
-    /// Lists all `AgentAccessPolicy` records stored in v1 SQLite.
-    pub fn list_policies(&self) -> Result<Vec<AgentAccessPolicy>, StoreError> {
-        self.sqlite.with_conn(|conn| {
-            let mut stmt = conn.prepare(
-                r#"
-                SELECT agent_id, display_name, token_hash, status, allowed_domains_json,
-                       allow_receipts, allow_writes, max_lookback_days, expires_at
-                FROM agent_access_policies
-                ORDER BY agent_id ASC
-                "#,
-            )?;
-            let rows = stmt
-                .query_map([], parse_sqlite_policy_row)?
-                .collect::<Result<Vec<_>, _>>()?;
-            Ok(rows.into_iter().map(|r| r.policy).collect())
-        })
-    }
-
-    /// Generates a new `lv_agt_*` scoped token for an existing `agent_id`, stores ONLY its
-    /// SHA-256 hex digest in `agent_access_policies.token_hash`, and returns the raw token once.
-    pub fn issue_token(&self, agent_id: &str) -> Result<String, StoreError> {
-        let raw_token = generate_scoped_token();
-        let token_hash = hash_token(&raw_token);
-        let now = Utc::now().to_rfc3339();
-
-        let updated = self.sqlite.with_conn(|conn| {
-            let rows = conn.execute(
-                r#"
-                UPDATE agent_access_policies
-                SET token_hash = ?1, updated_at = ?2
-                WHERE agent_id = ?3
-                "#,
-                params![token_hash, now, agent_id],
-            )?;
-            Ok(rows)
-        })?;
-
-        if updated == 0 {
-            return Err(StoreError::NotFound(format!(
-                "agent policy '{agent_id}' does not exist"
+    /// Stores the SHA-256 hash and safe prefix of a `lv_agt_*` token for `agent_id`.
+    pub fn set_policy_token(&self, agent_id: &str, raw_token: &str) -> Result<String, StoreError> {
+        if !raw_token.starts_with(TOKEN_PREFIX) {
+            return Err(StoreError::AccessDenied(format!(
+                "agent token must start with '{TOKEN_PREFIX}'"
             )));
         }
-        Ok(raw_token)
-    }
-
-    /// Revokes an agent's policy (`status = 'revoked'`) and clears its stored `token_hash`.
-    pub fn revoke_policy(&self, agent_id: &str) -> Result<bool, StoreError> {
+        let digest = hash_token(raw_token);
+        let prefix: String = raw_token.chars().take(12).collect();
         let now = Utc::now().to_rfc3339();
         self.sqlite.with_conn(|conn| {
-            let updated = conn.execute(
-                r#"
-                UPDATE agent_access_policies
-                SET status = 'revoked', token_hash = NULL, updated_at = ?1
-                WHERE agent_id = ?2
-                "#,
-                params![now, agent_id],
+            let changed = conn.execute(
+                "UPDATE agent_access_policies SET token_hash = ?2, token_prefix = ?3, updated_at = ?4 WHERE agent_id = ?1",
+                params![agent_id, digest, prefix, now],
             )?;
-            Ok(updated > 0)
+            if changed == 0 {
+                return Err(StoreError::NotFound(format!("agent policy '{agent_id}' not found")));
+            }
+            Ok(digest)
         })
     }
 
-    /// Authenticates an optional `lv_agt_*` token / `agent_id`, enforces active status,
-    /// domain scopes, `max_lookback_days`, `allow_receipts`, and `allow_writes`, and writes
-    /// EVERY allow/deny decision to `agent_access_audit`.
-    pub fn authenticate_and_check(
-        &self,
-        token: Option<&str>,
-        agent_id: Option<&str>,
-        requested_domains: &[String],
-        requested_since_epoch: Option<i64>,
-        action: &str,
-    ) -> Result<AccessDecision, StoreError> {
-        let cleaned_token = token.map(str::trim).filter(|s| !s.is_empty());
-        let cleaned_agent = agent_id.map(str::trim).filter(|s| !s.is_empty());
-        let audit_domain = if requested_domains.is_empty() {
-            "*".to_string()
-        } else {
-            requested_domains.join(",")
-        };
+    /// Verifies a raw `lv_agt_*` token in constant time and returns its policy if active & unexpired.
+    pub fn verify_token(&self, raw_token: &str) -> Result<Option<AgentAccessPolicy>, StoreError> {
+        if !raw_token.starts_with(TOKEN_PREFIX) {
+            return Ok(None);
+        }
+        let candidate_hash = hash_token(raw_token);
+        let rows = self.load_all_policy_rows()?;
+        let now_epoch = Utc::now().timestamp();
+        for row in rows {
+            if let Some(ref stored_hash) = row.token_hash {
+                if constant_time_hash_eq(&candidate_hash, stored_hash) {
+                    if row.policy.status != "active" {
+                        return Ok(None);
+                    }
+                    if let Some(ref exp) = row.expires_at {
+                        if let Some(exp_epoch) = parse_timestamp_epoch(exp) {
+                            if exp_epoch < now_epoch {
+                                return Ok(None);
+                            }
+                        }
+                    }
+                    return Ok(Some(row.policy));
+                }
+            }
+        }
+        Ok(None)
+    }
 
-        // Unscoped local owner call (neither token nor agent_id supplied).
-        if cleaned_token.is_none() && cleaned_agent.is_none() {
+    /// Enforces domain, receipts, writes, and lookback constraints for a token, recording audit.
+    pub fn enforce_request(
+        &self,
+        raw_token: &str,
+        tool_name: &str,
+        domain: &str,
+        requires_receipts: bool,
+        is_write: bool,
+        requested_lookback_days: Option<i64>,
+    ) -> Result<AccessDecision, StoreError> {
+        let Some(policy) = self.verify_token(raw_token)? else {
             self.record_audit(
-                "owner",
-                action,
-                &audit_domain,
-                "allowed",
+                "unknown",
+                tool_name,
+                domain,
+                "denied",
                 None,
-                Some("local owner access"),
+                Some("invalid_or_inactive_token"),
             )?;
             return Ok(AccessDecision {
-                allowed: true,
-                agent_id: None,
-                reason: "owner".to_string(),
-                allowed_domains: None,
-                allow_receipts: true,
-                max_lookback_days: None,
+                allowed: false,
+                reason: "invalid_or_inactive_token".to_string(),
+                policy: None,
+                clamped_lookback_days: None,
             });
-        }
-
-        let resolved: PolicyRow = if let Some(raw_token) = cleaned_token {
-            if !raw_token.starts_with(TOKEN_PREFIX) {
-                let who = cleaned_agent.unwrap_or("unknown");
-                self.record_audit(
-                    who,
-                    action,
-                    &audit_domain,
-                    "denied",
-                    None,
-                    Some("scoped token must start with lv_agt_"),
-                )?;
-                return Ok(deny_decision(
-                    cleaned_agent.map(ToString::to_string),
-                    "invalid_token_format",
-                ));
-            }
-            let Some(row) = self.find_policy_by_token(raw_token)? else {
-                let who = cleaned_agent.unwrap_or("unknown");
-                self.record_audit(
-                    who,
-                    action,
-                    &audit_domain,
-                    "denied",
-                    None,
-                    Some("invalid or unrecognized scoped token"),
-                )?;
-                return Ok(deny_decision(
-                    cleaned_agent.map(ToString::to_string),
-                    "invalid_token",
-                ));
-            };
-            if let Some(req_agent) = cleaned_agent {
-                if req_agent != row.policy.agent_id {
-                    self.record_audit(
-                        &row.policy.agent_id,
-                        action,
-                        &audit_domain,
-                        "denied",
-                        None,
-                        Some(&format!(
-                            "requested agent_id '{req_agent}' does not match token owner '{}'",
-                            row.policy.agent_id
-                        )),
-                    )?;
-                    return Ok(deny_decision(
-                        Some(row.policy.agent_id),
-                        "agent_id_mismatch",
-                    ));
-                }
-            }
-            row
-        } else {
-            let req_agent = cleaned_agent.unwrap_or("unknown");
-            let Some(row) = self.load_policy_row(req_agent)? else {
-                self.record_audit(
-                    req_agent,
-                    action,
-                    &audit_domain,
-                    "denied",
-                    None,
-                    Some("unknown agent policy"),
-                )?;
-                return Ok(deny_decision(Some(req_agent.to_string()), "unknown_agent"));
-            };
-            if row.token_hash.is_some() {
-                self.record_audit(
-                    &row.policy.agent_id,
-                    action,
-                    &audit_domain,
-                    "denied",
-                    None,
-                    Some("scoped token required for this agent policy"),
-                )?;
-                return Ok(deny_decision(Some(row.policy.agent_id), "token_required"));
-            }
-            row
         };
 
-        let policy = &resolved.policy;
-
-        // 1. Policy status check.
-        if !policy.status.eq_ignore_ascii_case("active") {
-            let reason = format!("policy_status_{}", policy.status.to_ascii_lowercase());
+        if is_write && !policy.allow_writes {
             self.record_audit(
                 &policy.agent_id,
-                action,
-                &audit_domain,
+                tool_name,
+                domain,
                 "denied",
                 None,
-                Some(&format!("policy is not active (status={})", policy.status)),
+                Some("writes_not_allowed"),
             )?;
-            return Ok(deny_with_policy(policy, &reason));
-        }
-
-        // 2. Expiration check if `expires_at` is present.
-        if let Some(ref exp_raw) = resolved.expires_at {
-            if let Some(exp_epoch) = parse_timestamp_epoch(exp_raw) {
-                if Utc::now().timestamp() > exp_epoch {
-                    self.record_audit(
-                        &policy.agent_id,
-                        action,
-                        &audit_domain,
-                        "denied",
-                        None,
-                        Some("policy has expired"),
-                    )?;
-                    return Ok(deny_with_policy(policy, "policy_expired"));
-                }
-            }
-        }
-
-        // 3. Receipt / evidence access check.
-        if requires_receipts(action) && !policy.allow_receipts {
-            self.record_audit(
-                &policy.agent_id,
-                action,
-                &audit_domain,
-                "denied",
-                None,
-                Some("receipt/evidence inspection is disallowed by policy"),
-            )?;
-            return Ok(deny_with_policy(policy, "receipts_not_allowed"));
-        }
-
-        // 4. Write / mutation check.
-        if requires_writes(action) && !policy.allow_writes {
-            self.record_audit(
-                &policy.agent_id,
-                action,
-                &audit_domain,
-                "denied",
-                None,
-                Some("write action is disallowed by policy"),
-            )?;
-            return Ok(deny_with_policy(policy, "writes_not_allowed"));
-        }
-
-        // 5. Domain scope check.
-        let has_wildcard = policy.allowed_domains.iter().any(|d| d == "*");
-        if !has_wildcard {
-            if policy.allowed_domains.is_empty() {
-                self.record_audit(
-                    &policy.agent_id,
-                    action,
-                    &audit_domain,
-                    "denied",
-                    None,
-                    Some("policy grants zero allowed domains"),
-                )?;
-                return Ok(deny_with_policy(policy, "no_allowed_domains"));
-            }
-            for req_dom in requested_domains {
-                let allowed = policy
-                    .allowed_domains
-                    .iter()
-                    .any(|d| d.eq_ignore_ascii_case(req_dom));
-                if !allowed {
-                    let detail = format!("domain '{req_dom}' is outside allowed scopes");
-                    self.record_audit(
-                        &policy.agent_id,
-                        action,
-                        req_dom,
-                        "denied",
-                        None,
-                        Some(&detail),
-                    )?;
-                    return Ok(deny_with_policy(
-                        policy,
-                        &format!("domain_not_allowed:{req_dom}"),
-                    ));
-                }
-            }
-        }
-
-        // 6. Lookback window enforcement (`max_lookback_days`).
-        if let Some(max_days) = policy.max_lookback_days {
-            if let Some(req_since) = requested_since_epoch {
-                let lookback_secs = max_days.max(0).saturating_mul(86_400);
-                let min_allowed_epoch = Utc::now().timestamp().saturating_sub(lookback_secs);
-                if req_since < min_allowed_epoch {
-                    let detail = format!(
-                        "requested since_epoch {req_since} exceeds max_lookback_days={max_days}"
-                    );
-                    self.record_audit(
-                        &policy.agent_id,
-                        action,
-                        &audit_domain,
-                        "denied",
-                        None,
-                        Some(&detail),
-                    )?;
-                    return Ok(deny_with_policy(policy, "lookback_exceeds_policy"));
-                }
-            }
-        }
-
-        // Allowed: update `last_used_at` (when policy lives in v1 SQLite) and write audit entry.
-        if !resolved.from_legacy {
-            let now = Utc::now().to_rfc3339();
-            let _ = self.sqlite.with_conn(|conn| {
-                conn.execute(
-                    "UPDATE agent_access_policies SET last_used_at = ?1 WHERE agent_id = ?2",
-                    params![now, policy.agent_id],
-                )?;
-                Ok(())
+            return Ok(AccessDecision {
+                allowed: false,
+                reason: "writes_not_allowed".to_string(),
+                policy: Some(policy),
+                clamped_lookback_days: None,
             });
         }
-        self.record_audit(
-            &policy.agent_id,
-            action,
-            &audit_domain,
-            "allowed",
-            None,
-            Some("policy check passed"),
-        )?;
+        if requires_receipts && !policy.allow_receipts {
+            self.record_audit(
+                &policy.agent_id,
+                tool_name,
+                domain,
+                "denied",
+                None,
+                Some("receipts_not_allowed"),
+            )?;
+            return Ok(AccessDecision {
+                allowed: false,
+                reason: "receipts_not_allowed".to_string(),
+                policy: Some(policy),
+                clamped_lookback_days: None,
+            });
+        }
+        let domain_ok = policy
+            .allowed_domains
+            .iter()
+            .any(|d| d == "*" || d.eq_ignore_ascii_case(domain));
+        if !domain_ok {
+            self.record_audit(
+                &policy.agent_id,
+                tool_name,
+                domain,
+                "denied",
+                None,
+                Some("domain_not_allowed"),
+            )?;
+            return Ok(AccessDecision {
+                allowed: false,
+                reason: "domain_not_allowed".to_string(),
+                policy: Some(policy),
+                clamped_lookback_days: None,
+            });
+        }
 
+        let clamped = match (requested_lookback_days, policy.max_lookback_days) {
+            (Some(r), Some(m)) => Some(r.max(1).min(m.max(1))),
+            (None, Some(m)) => Some(m.max(1)),
+            (Some(r), None) => Some(r.max(1)),
+            (None, None) => None,
+        };
+        self.record_audit(&policy.agent_id, tool_name, domain, "allowed", None, None)?;
         Ok(AccessDecision {
             allowed: true,
-            agent_id: Some(policy.agent_id.clone()),
             reason: "allowed".to_string(),
-            allowed_domains: Some(policy.allowed_domains.clone()),
-            allow_receipts: policy.allow_receipts,
-            max_lookback_days: policy.max_lookback_days,
+            policy: Some(policy),
+            clamped_lookback_days: clamped,
         })
     }
 
-    /// Lists recent entries from `agent_access_audit` ordered newest-first.
-    pub fn list_audit_entries(&self, limit: usize) -> Result<Vec<AccessAuditEntry>, StoreError> {
-        if limit == 0 {
-            return Ok(Vec::new());
-        }
-        self.sqlite.with_conn(|conn| {
-            let mut stmt = conn.prepare(
-                r#"
-                SELECT id, timestamp, agent_id, tool_name, domain, decision, knock_id, detail
-                FROM agent_access_audit
-                ORDER BY id DESC
-                LIMIT ?1
-                "#,
-            )?;
-            let rows = stmt
-                .query_map(params![limit as i64], |row| {
-                    Ok(AccessAuditEntry {
-                        id: row.get(0)?,
-                        timestamp: row.get(1)?,
-                        agent_id: row.get(2)?,
-                        tool_name: row.get(3)?,
-                        domain: row.get(4)?,
-                        decision: row.get(5)?,
-                        knock_id: row.get(6)?,
-                        detail: row.get(7)?,
-                    })
-                })?
-                .collect::<Result<Vec<_>, _>>()?;
-            Ok(rows)
-        })
-    }
-
-    fn record_audit(
+    /// Inserts a row into `agent_access_audit`.
+    pub fn record_audit(
         &self,
         agent_id: &str,
         tool_name: &str,
@@ -491,167 +258,107 @@ impl AccessStore {
         decision: &str,
         knock_id: Option<&str>,
         detail: Option<&str>,
-    ) -> Result<(), StoreError> {
-        let ts = Utc::now().to_rfc3339();
+    ) -> Result<i64, StoreError> {
+        let now = Utc::now().to_rfc3339();
         self.sqlite.with_conn(|conn| {
             conn.execute(
-                r#"
-                INSERT INTO agent_access_audit (
-                    timestamp, agent_id, tool_name, domain, decision, knock_id, detail
-                )
-                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-                "#,
-                params![ts, agent_id, tool_name, domain, decision, knock_id, detail],
+                "INSERT INTO agent_access_audit (timestamp, agent_id, tool_name, domain, decision, knock_id, detail)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![now, agent_id, tool_name, domain, decision, knock_id, detail],
             )?;
-            Ok(())
+            Ok(conn.last_insert_rowid())
         })
     }
 
-    fn load_policy_row(&self, agent_id: &str) -> Result<Option<PolicyRow>, StoreError> {
-        let local = self.sqlite.with_conn(|conn| {
+    /// Lists recent audit records (newest first).
+    pub fn list_audit(&self, limit: usize) -> Result<Vec<AccessAuditEntry>, StoreError> {
+        let limit = limit.clamp(1, 500) as i64;
+        self.sqlite.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT id, timestamp, agent_id, tool_name, domain, decision, knock_id, detail
+                 FROM agent_access_audit
+                 ORDER BY id DESC
+                 LIMIT ?1",
+            )?;
+            let rows = stmt.query_map(params![limit], |row| {
+                Ok(AccessAuditEntry {
+                    id: row.get(0)?,
+                    timestamp: row.get(1)?,
+                    agent_id: row.get(2)?,
+                    tool_name: row.get(3)?,
+                    domain: row.get(4)?,
+                    decision: row.get(5)?,
+                    knock_id: row.get(6)?,
+                    detail: row.get(7)?,
+                })
+            })?;
+            let mut out = Vec::new();
+            for r in rows {
+                out.push(r?);
+            }
+            Ok(out)
+        })
+    }
+
+    fn load_all_policy_rows(&self) -> Result<Vec<PolicyRow>, StoreError> {
+        self.sqlite.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT agent_id, display_name, token_hash, status, allowed_domains_json,
+                        allow_receipts, allow_writes, max_lookback_days, expires_at
+                 FROM agent_access_policies",
+            )?;
+            let rows = stmt.query_map([], |row| {
+                let domains_json: String = row.get(4)?;
+                let allowed_domains: Vec<String> =
+                    serde_json::from_str(&domains_json).unwrap_or_default();
+                Ok(PolicyRow {
+                    policy: AgentAccessPolicy {
+                        agent_id: row.get(0)?,
+                        display_name: row.get(1)?,
+                        status: row.get(3)?,
+                        allowed_domains,
+                        allow_receipts: row.get::<_, i64>(5)? != 0,
+                        allow_writes: row.get::<_, i64>(6)? != 0,
+                        max_lookback_days: row.get(7)?,
+                    },
+                    token_hash: row.get(2)?,
+                    expires_at: row.get(8)?,
+                })
+            })?;
+            let mut out = Vec::new();
+            for r in rows {
+                out.push(r?);
+            }
+            Ok(out)
+        })
+    }
+
+    /// Fetch a single policy by `agent_id`.
+    pub fn get_policy(&self, agent_id: &str) -> Result<Option<AgentAccessPolicy>, StoreError> {
+        self.sqlite.with_conn(|conn| {
             conn.query_row(
-                r#"
-                SELECT agent_id, display_name, token_hash, status, allowed_domains_json,
-                       allow_receipts, allow_writes, max_lookback_days, expires_at
-                FROM agent_access_policies
-                WHERE agent_id = ?1
-                "#,
+                "SELECT agent_id, display_name, status, allowed_domains_json,
+                        allow_receipts, allow_writes, max_lookback_days
+                 FROM agent_access_policies
+                 WHERE agent_id = ?1",
                 params![agent_id],
-                parse_sqlite_policy_row,
+                |row| {
+                    let domains_json: String = row.get(3)?;
+                    let allowed_domains: Vec<String> =
+                        serde_json::from_str(&domains_json).unwrap_or_default();
+                    Ok(AgentAccessPolicy {
+                        agent_id: row.get(0)?,
+                        display_name: row.get(1)?,
+                        status: row.get(2)?,
+                        allowed_domains,
+                        allow_receipts: row.get::<_, i64>(4)? != 0,
+                        allow_writes: row.get::<_, i64>(5)? != 0,
+                        max_lookback_days: row.get(6)?,
+                    })
+                },
             )
             .optional()
             .map_err(StoreError::from)
-        })?;
-        if local.is_some() {
-            return Ok(local);
-        }
-        if let Some(ref legacy) = self.legacy {
-            if let Some(rec) = legacy.load_policy_record(agent_id)? {
-                return Ok(Some(policy_row_from_legacy(rec)));
-            }
-        }
-        Ok(None)
-    }
-
-    fn find_policy_by_token(&self, raw_token: &str) -> Result<Option<PolicyRow>, StoreError> {
-        let candidate_hash = hash_token(raw_token);
-        let local = self.sqlite.with_conn(|conn| {
-            let mut stmt = conn.prepare(
-                r#"
-                SELECT agent_id, display_name, token_hash, status, allowed_domains_json,
-                       allow_receipts, allow_writes, max_lookback_days, expires_at
-                FROM agent_access_policies
-                WHERE token_hash IS NOT NULL
-                "#,
-            )?;
-            let rows = stmt.query_map([], parse_sqlite_policy_row)?;
-            let mut matched = None;
-            for row in rows {
-                let rec = row?;
-                if let Some(ref stored_hash) = rec.token_hash {
-                    if verify_token_hash(raw_token, stored_hash) {
-                        matched = Some(rec);
-                    }
-                }
-            }
-            Ok(matched)
-        })?;
-        if local.is_some() {
-            return Ok(local);
-        }
-        if let Some(ref legacy) = self.legacy {
-            if let Some(rec) = legacy.find_policy_record_by_token_hash(&candidate_hash)? {
-                return Ok(Some(policy_row_from_legacy(rec)));
-            }
-        }
-        Ok(None)
-    }
-}
-
-fn generate_scoped_token() -> String {
-    // Combine three CSPRNG-backed ULIDs (240 bits of random entropy) through SHA-256.
-    let mut hasher = Sha256::new();
-    for _ in 0..3 {
-        hasher.update(Ulid::generate().to_bytes());
-    }
-    let digest = hex::encode(hasher.finalize());
-    format!("{TOKEN_PREFIX}{digest}")
-}
-
-fn parse_sqlite_policy_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<PolicyRow> {
-    let agent_id: String = row.get(0)?;
-    let display_name: String = row.get(1)?;
-    let token_hash: Option<String> = row.get(2)?;
-    let status: String = row.get(3)?;
-    let domains_json: String = row.get(4)?;
-    let allow_receipts: i64 = row.get(5)?;
-    let allow_writes: i64 = row.get(6)?;
-    let max_lookback_days: Option<i64> = row.get(7)?;
-    let expires_at: Option<String> = row.get(8)?;
-
-    let allowed_domains: Vec<String> = serde_json::from_str(&domains_json).unwrap_or_default();
-    Ok(PolicyRow {
-        policy: AgentAccessPolicy {
-            agent_id,
-            display_name,
-            allowed_domains,
-            allow_receipts: allow_receipts != 0,
-            allow_writes: allow_writes != 0,
-            max_lookback_days,
-            status,
-        },
-        token_hash,
-        expires_at,
-        from_legacy: false,
-    })
-}
-
-fn policy_row_from_legacy(rec: LegacyPolicyRecord) -> PolicyRow {
-    PolicyRow {
-        policy: rec.policy,
-        token_hash: rec.token_hash,
-        expires_at: rec.expires_at,
-        from_legacy: true,
-    }
-}
-
-fn requires_receipts(action: &str) -> bool {
-    let lower = action.trim().to_ascii_lowercase();
-    lower == "evidence"
-        || lower == "receipt"
-        || lower == "get_evidence"
-        || lower == "read_receipt"
-        || lower.starts_with("evidence:")
-        || lower.starts_with("receipt:")
-}
-
-fn requires_writes(action: &str) -> bool {
-    let lower = action.trim().to_ascii_lowercase();
-    matches!(
-        lower.as_str(),
-        "write" | "upsert" | "delete" | "branch" | "compact" | "mutate"
-    ) || lower.starts_with("write:")
-        || lower.starts_with("mutate:")
-}
-
-fn deny_decision(agent_id: Option<String>, reason: &str) -> AccessDecision {
-    AccessDecision {
-        allowed: false,
-        agent_id,
-        reason: reason.to_string(),
-        allowed_domains: None,
-        allow_receipts: false,
-        max_lookback_days: None,
-    }
-}
-
-fn deny_with_policy(policy: &AgentAccessPolicy, reason: &str) -> AccessDecision {
-    AccessDecision {
-        allowed: false,
-        agent_id: Some(policy.agent_id.clone()),
-        reason: reason.to_string(),
-        allowed_domains: Some(policy.allowed_domains.clone()),
-        allow_receipts: policy.allow_receipts,
-        max_lookback_days: policy.max_lookback_days,
+        })
     }
 }

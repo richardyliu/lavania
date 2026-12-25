@@ -118,6 +118,5 @@ the project's Apache-2.0 license.
 
 ## License
 
-Contributions are accepted under [Apache-2.0](LICENSE). See [LICENSES.md](LICENSES.md)
-for the boundary between this Runtime and separate publication artifacts, and
-`NOTICE` / `THIRD_PARTY_NOTICES` for incorporated third-party work.
+Contributions are accepted under [Apache-2.0](LICENSE). See [NOTICE](NOTICE)
+and [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES) for incorporated third-party work.

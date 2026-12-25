@@ -1,21 +1,17 @@
-//! Axum 0.8 route modules for the Lavania Desktop Control Plane & Constellation viewer.
+//! Lavania Guard HTTP router composition.
 
-pub mod constellation;
-pub mod privacy_edge;
-pub mod product;
-pub mod sovereignty;
-pub mod system;
+pub mod control;
+pub mod mcp_proxy;
+pub mod proxy;
 
 use axum::Router;
 
-use crate::state::AppState;
+use crate::state::GuardState;
 
-/// Combine all Lavania control-plane and Constellation route groups into one [`Router`].
-pub fn all_routes() -> Router<AppState> {
+/// Assemble all Guard routes (transparent LLM proxy, MCP gateway, admin control plane).
+pub fn build_routes() -> Router<GuardState> {
     Router::new()
-        .merge(system::router())
-        .merge(privacy_edge::router())
-        .merge(sovereignty::router())
-        .merge(product::router())
-        .merge(constellation::router())
+        .merge(control::router())
+        .merge(proxy::router())
+        .merge(mcp_proxy::router())
 }

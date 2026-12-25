@@ -3,20 +3,23 @@ name = "lavania-store"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "SQLite OLTP store, SQLite FTS5 + vector hybrid search index, legacy read bridge, and scoped visitor access store."
+description = "Lavania Guard SQLite security policy store and cryptographic SHA-256 hash-chained Ed25519 signed audit ledger."
 
 [dependencies]
+base64.workspace = true
 chrono.workspace = true
+ed25519-dalek.workspace = true
 hex.workspace = true
 parking_lot.workspace = true
+rand.workspace = true
 rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 subtle.workspace = true
 thiserror.workspace = true
-tracing.workspace = true
 ulid.workspace = true
+zeroize.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
