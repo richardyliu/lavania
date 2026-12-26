@@ -11,6 +11,8 @@ error[E0308]: mismatched types
 note: method defined here
  --> src/cloud.rs
   |
+  | impl CloudClient {
+...
   |     pub async fn send_chat(
   |                  ^^^^^^^^^
 
